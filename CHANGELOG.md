@@ -2,6 +2,41 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.11.0] - 2026-10-15
+
+Driven by the transcripts of three `/flow` runs on 0.10.0. The specialist rounds were cheap (about 20k tokens per call, under 1% of a run). The cost was the spike: each call ran 76 to 158 steps and reached 317k to 604k tokens of context, re-read on every step, and together the spike calls were 80–90% of every run. Two causes: questions surfaced only after the spike had explored for dozens of steps (one slice returned 7 questions after finishing 3 items, one of them an interface the epic's own checklist announced), and the rule "continue the same agent" resumed those large contexts for every answer, fix and polish round. Each call also re-read the standards files and the whole epic (about 40k tokens together), and the orchestrating session ran on the session's model. The changes follow what others report: plan before code and keep context use at 40–60% (HumanLayer's research/plan/implement), one bounded unit per fresh context with state in files (Anthropic's harness for long-running agents), a fresh implementer per task with questions answered before it starts and a model per role (obra/superpowers' subagent-driven-development), and a clarify step before planning (GitHub Spec Kit). The spike stays on `opus`: the savings come from smaller contexts, not from a cheaper implementer, because a bug that reaches the pull request costs more than the tokens a cheaper model would save.
+
+### Added
+
+- `planner` **agent** (`plugins/workflow/agents/planner.md`, `model: opus`, tools `Read, Glob, Grep, Write`, `maxTurns: 40`): `/flow`'s readiness step. Read-only on product code, it reads an epic's pending phases and the code they touch, writes a plan file (context map, decisions in force, slices, and per item the files, approach, tests and register rule IDs), and returns `READY` or `QUESTIONS` with every question the implementation would stop on — `question`, `divergence`, `interface`, `rule-change`, and exceptions to MUST rules.
+- `flow-execution`: **E3.0 Readiness**. For an epic with more than 3 pending items, the planner runs before any spike call, and its questions are settled in one batch (one specialist round; `design-an-interface` for interfaces) and recorded as `DA-###` before the first slice. `/flow` appends `## Answers` to the plan.
+- `flow-execution`: **run directory** `.flow/<run>/` at the repository root, excluded from git through `.git/info/exclude` (the project's `.gitignore` is not touched): the rule register, one `plan.md` and one `progress.md` per epic, briefs shared by several agents, and long logs. It survives a new session, so a resumed run reuses the plan and the progress file.
+- `flow-execution`: **rule register built once per run** by a `sonnet` sub-agent, after the branch is created: one line per rule (ID, level, scope), obligations, glossary terms and ADRs in force. The planner, every spike and every review gate read it instead of the standards sources. It is rebuilt only when a source changed.
+- `spike` agent: **context budget** — about 60 tool calls per call, then a `HANDOFF` at an item boundary; the plan as its map; the register instead of the standards files; the epic read in parts when long; command output kept under about 100 lines (long output to a file); targeted tests while working, the whole suite once. Every block starts with `Calls: {n}`.
+- `spike` agent: **progress file** — one line per finished item and one entry per call, so a fresh call resumes from disk. Implementation notes, test lists and answers no longer go into the epic.
+- `scripts/usage-report.ps1`: recognizes the `planner` and the register builder, and reports `PlannerCalls` per session.
+
+### Changed
+
+- `spike` agent: stays on `opus`, now implementing from the planner's plan, with `maxTurns: 120` and `autoCompactWindow: 200000` as safety nets. Input blocks `[PLAN]`, `[PROGRESS]` and `[REGISTER]` replace `[STANDARDS SOURCES]` and `[PREVIOUS SLICES]`; `HANDOFF` notes live in the progress file.
+- `flow-execution`:
+  - **Models:** the skill declares `model: sonnet`, so the orchestrating turn runs on `sonnet` whatever model the session started with; every agent call runs in the foreground, so the run stays one turn. The planner and the spike run on `opus`, since their output becomes code; the register builder, the specialists and the review and design sub-agents on `sonnet`.
+  - **Slices:** one phase per slice; two or three phases together only when they add up to 6 pending items or fewer; a phase over 8 items is split (was: up to 3 phases or 12 items).
+  - **Continue or start fresh:** `SendMessage` continues the spike only when its last block reported 40 tool calls or fewer; otherwise a fresh call with the full block reads the progress file. A call that ends without a block (including one stopped by `maxTurns`) gets a fresh call from the progress file instead of a resume.
+  - **This session holds paths, not contents:** it never reads the plan, the progress file or the standards sources; a brief that goes to both specialists (or to the design sub-agents) is written once to a file; a CI log is saved to a file and only its failing part is read.
+  - **Session budget:** 16 agent calls before the pause at an epic boundary (was 12), to leave room for the readiness calls.
+  - E3.2 now settles both the planner's questions and a spike's `BLOCKED`; E3.3 resumes from the progress file; resume reuses the run directory.
+- `code-review` skill (adapted from [mattpocock/skills](https://github.com/mattpocock/skills), MIT; the `LICENSE` and attribution are kept). Modification in this version: in gate mode the Standards sub-agent builds its register from the run's rule register, opening a source file only to quote a rule it reports or for a touched file no source covers; the delta gate takes its rules from the same register.
+- `design-an-interface` skill (adapted from [mattpocock/skills](https://github.com/mattpocock/skills), MIT; the `LICENSE` and attribution are kept). Modification in this version: under `/flow`'s execution mode, two designs (house pattern, or common caller first when there is none, plus minimal), and a third (composition) only for a module shared across features; the brief is written once to a file. The module usually arrives from the planner, before any code.
+- `/spike` command: a "Keep the session's context small" rule (epic and large files read in parts, the register instead of re-reading the sources, short command output, targeted tests while working and the whole suite once), and implementation notes go to the commit message instead of the epic — the same rules the `spike` agent follows.
+- `/flow` command, `arquiteto` and `analyst` agents, `/infra`, `README.md` and `docs/CONTRIBUTING.md` describe the planner and the new run. `docs/CONTRIBUTING.md` gains "Keeping an autonomous run cheap" and the new numbers to compare.
+- `workflow` plugin version `0.10.0` → `0.11.0`; marketplace version `0.10.0` → `0.11.0`.
+
+### Upgrade notes
+
+- A run leaves `.flow/` at the repository root, ignored only on that machine. It is safe to delete once the run's pull request is merged.
+- Compare a run before and after with `pwsh scripts/usage-report.ps1 -Project <name> -Days 7`: `SpikeMaxCtxK` should stay under about 150k.
+
 ## [0.10.0] - 2026-10-10
 
 Driven by the transcripts of real `/flow` runs. The spike was not called too often; the cost was the loop implementation → gate → fix → gate, which existed because the spike was judged against rules it had never been given. In one measured epic, two fix rounds for four findings in test fixtures and a changelog cost more input tokens than the implementation and its first gate together. Everything ran on the session's model, the spike received seven phases in one call and filled its context window, and the orchestrating session grew past 250k tokens.

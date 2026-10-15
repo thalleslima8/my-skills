@@ -5,7 +5,8 @@
 
 .DESCRIPTION
   Use it to compare the workflow plugin before and after a change: review gates per epic,
-  spike calls, the largest context each session reached, and where the input tokens went.
+  planner and spike calls, the largest context each session reached, and where the input
+  tokens went.
 
   Limits: the numbers are input-side (cache reads, cache writes, uncached input). Transcripts
   under-report output tokens, sub-agents' most of all, so OutK is a floor, not a total.
@@ -68,6 +69,8 @@ function Get-Kind([string]$Prompt, [string]$AgentType) {
         if ($Prompt -match '\[HANDOFF\]\s*HANDOFF') { return 'spike-handoff' }
         return 'spike-slice'
     }
+    if ($AgentType -match '(^|:)planner$') { return 'planner' }
+    if ($Prompt -match "BUILD THE RUN'S RULE REGISTER") { return 'register' }
     if ($Prompt -match 'Open findings:') { return 'review-delta' }
     if ($Prompt -match 'register of every rule') { return 'review-standards' }
     if ($Prompt -match 'spec asks for that are missing|Spec reviewer') { return 'review-spec' }
@@ -156,6 +159,7 @@ $rows | Group-Object Session | ForEach-Object {
     [pscustomobject]@{
         Session = $_.Name
         SubAgents = @($g | Where-Object Kind -ne 'MAIN').Count
+        PlannerCalls = @($g | Where-Object Kind -eq 'planner').Count
         SpikeCalls = @($g | Where-Object Kind -like 'spike-*').Count
         FullReviews = @($g | Where-Object Kind -eq 'review-standards').Count
         DeltaReviews = @($g | Where-Object Kind -eq 'review-delta').Count

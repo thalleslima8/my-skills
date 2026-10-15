@@ -92,6 +92,13 @@ The delivery states the evidence in a few lines: the rules checked and any that 
 
 When fixing review findings, **fix the class, not the instance**: each finding names a rule, so sweep the whole change for every other occurrence of that rule, and check that the fix does not create a new breach around it.
 
+**Keep the session's context small.** Every step re-reads everything already in the session, so:
+
+- read a long epic or a large file in parts (locate the section with `grep -n`, then read it with an offset and a limit), not whole;
+- read the standards sources once for the register, then work from the register;
+- no command prints more than about 100 lines: send long output to a file and read the part you need (`tail`, `grep`), and run tests with the quietest verbosity that still names the failures;
+- run the tests of what you changed while working, and the whole suite once, in the definition of done.
+
 ---
 
 ## Mode: Investigation
@@ -147,7 +154,7 @@ Never implement in investigation mode without that explicit confirmation.
 4.1. If the implementation creates a migration, apply it to the local database immediately (see "Security and migrations" above) before moving to the next item
 4.2. When the phase's items are implemented, run the definition of done in full before delivering
 5. When each item is done, mark `- [x]` in the epic file **before** generating the commit message
-6. Update the epic's `Last reviewed:` field to the current date
+6. Update the epic's `Last reviewed:` field to the current date. Implementation notes, test lists and answers do not go into the epic — they go to the commit message; the epic keeps its decisions and its checklist
 7. When the epic's last phase is done and validated, move it to "done" and update the documentation index, if there is one
 8. **Never declare the epic as business-approved/closed** — moving to "done" is implementation bookkeeping, not functional sign-off; that is exclusively the user's decision
 9. If you find an inconsistency between the epic and the real code (a decision that no longer makes sense, an unmapped dependency), stop and report before proceeding — do not decide on your own about a divergence from what was closed in `/flow`

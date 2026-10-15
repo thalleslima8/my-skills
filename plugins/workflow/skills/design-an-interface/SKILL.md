@@ -94,10 +94,11 @@ When the user picks, restate the chosen interface in one block, the signature pl
 
 ## Under /flow's execution mode
 
-When `/flow` implements epics with no user in the loop, the implementer is the `spike` agent, a sub-agent that cannot spawn this skill's sub-agents. It stops and hands the module back to `/flow` (a `BLOCKED` block of kind `interface`), and `/flow` runs this skill in its own session with these overrides:
+When `/flow` implements epics with no user in the loop, the implementer is the `spike` agent, a sub-agent that cannot spawn this skill's sub-agents. The module comes back to `/flow` as a question of kind `interface` — usually from the `planner` agent, before any code is written, otherwise from a spike's `BLOCKED` block — and `/flow` runs this skill in its own session with these overrides:
 
-- **Step 1:** the framing goes into the architect's prompt instead of to the user. What the code and docs cannot answer goes to the architect and the analyst, never to the user.
-- **Steps 2–4:** unchanged.
+- **Step 1:** the framing goes into the architect's prompt instead of to the user. What the code and docs cannot answer goes to the architect and the analyst, never to the user. The technical brief is written once to a file, and each design sub-agent is told to read it.
+- **Step 2:** **two** designs, not three or four: Agent 4 (the house pattern; Agent 3, common caller first, when the project has no clear one) and Agent 1 (minimal). Add Agent 2 (composition) only when the module is shared across features or exported from a shared UI folder. The architect picking between a design that follows the codebase and one that challenges it gets most of the contrast's value, at half the cost.
+- **Steps 3–4:** unchanged.
 - **Step 5:** `/flow` gives no recommendation of its own. The **architect picks** one design or a stated hybrid, and the **analyst validates** it against the epic's use cases and states. An objection gets one counter-argument; if they still disagree, the architect's choice stands as a provisional decision, unless the question is critical under `/flow`'s criteria, in which case `/flow` stops and asks the user.
 - **Recording:** the choice becomes a `DA-###` in the epic, and the restated interface goes back to the spike as the reference for implementation.
 

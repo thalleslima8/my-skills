@@ -2,31 +2,34 @@
 name: flow-execution
 description: /flow's execution mode — the run that implements epics up to a single pull request (pre-flight, order, branch, spike slices, review gate, polish, commit, CI, pull request, comment rounds, stop and resume). Use ONLY when the /flow command tells you to load it, after an explicit request to implement or to continue a run. Never start it on your own, and never from another command or agent.
 user-invocable: false
+model: sonnet
 ---
 
 # /flow — execution mode
 
 This skill is the second half of the `/flow` command and is always read with it. The command decides the mode and holds the mediation rules; when this skill says "the mediation steps" or "the mediation round rules", it means the command's "Mediation mode" section. The command's "Both modes" rules apply here too.
 
-You **conduct** the run: the `spike` agent implements each epic, the architect and the analyst settle what the spike cannot decide alone, the `code-review` skill gates each epic, and you own the git side. You write no product code.
+You **conduct** the run: the `planner` agent plans each epic and surfaces its questions before any code is written, the architect and the analyst settle those questions and whatever else the implementation cannot decide alone, the `spike` agent implements each epic slice by slice, the `code-review` skill gates each epic, and you own the git side. You write no product code.
 
 ## Execution cycle
 
 ```
-[E0] PRE-FLIGHT          → clean session · clean tree or a run to resume · gh ready · CI triggers, standards sources and verify commands read
+[E0] PRE-FLIGHT          → clean session · clean tree or a run to resume · gh ready · CI triggers and verify commands read
 [E1] SCOPE AND ORDER     → in-progress first, then backlog; declared dependencies or an ordering round
-[E2] BRANCH              → flow/<yyyy-mm-dd> from the default branch (or the branch of the run being resumed)
+[E2] BRANCH + RUN DIR    → flow/<yyyy-mm-dd> from the default branch · .flow/<run>/ (git-excluded) · rule register built once
 [E3] PER EPIC, in order
-  [E3.1] SPIKE SLICES    → ≤ 3 phases per call + DA-### + standards sources + verify commands → DONE | BLOCKED | HANDOFF
-  [E3.2] BLOCKED         → specialist rounds (interface → design-an-interface here) → answer → continue the spike
+  [E3.0] READINESS       → planner (read-only) → plan.md + every question → one batch of specialist rounds
+           └─ (interface → design-an-interface here) → DA-### before any code
+  [E3.1] SPIKE SLICES    → the plan's slices (1 phase, ≤ ~60 tool calls) + plan + register + progress → DONE | BLOCKED | HANDOFF
+  [E3.2] BLOCKED         → specialist rounds → answer → continue the spike if it is small, else a fresh call
            └─ critical, no consensus → STOP
-  [E3.3] HANDOFF         → new spike call from the handoff and the checklist → [E3.1]
+  [E3.3] HANDOFF         → fresh spike call from the progress file and the checklist → [E3.1]
   [E3.4] REVIEW GATE     → code-review in this session, once per epic; blocking findings → fix round by class (max 2)
            ├─ re-gate on the delta only; 3rd fail → STOP
            └─ pass → one polish round for the non-blocking findings
   [E3.5] COMMIT + PUSH   → one commit per epic, by you; draft PR on the first push when CI is pull_request-only
   [E3.6] CI              → watch; flaky/infra → 1 re-run; red → spike + triage → fix commit (max 2) → 3rd fail → STOP
-  [E3.7] SESSION BUDGET  → 12 or more agent calls in this session → STOP at this boundary; a new session resumes
+  [E3.7] SESSION BUDGET  → 16 or more agent calls in this session → STOP at this boundary; a new session resumes
 [E4] CHECKPOINT          → PR description, PR opened or marked ready → STOP: hand over to the user
 [E5] COMMENT ROUND       → only when the user says so, in a new session: unresolved comments → spike → gate → commit → CI → reply with SHA → [E4]
 [E6] APPROVED            → the user says it is approved → END (the merge is the user's)
@@ -34,22 +37,26 @@ You **conduct** the run: the `spike` agent implements each epic, the architect a
 
 There is no approval inside the cycle: the order of the epics, the decisions settled by the specialists and the provisional ones all go into the pull request description, which is the single checkpoint.
 
-**Sub-agents cannot spawn sub-agents.** The spike runs as a sub-agent, so everything that spawns agents runs in **this** session: the `code-review` skill (two sub-agents) and the `design-an-interface` skill (three or four). The spike never runs them.
+**Sub-agents cannot spawn sub-agents.** The planner and the spike run as sub-agents, so everything that spawns agents runs in **this** session: the `code-review` skill (two sub-agents) and the `design-an-interface` skill (two or three). They never run them.
+
+**Every call runs in the foreground** (`run_in_background: false`): the run is one long turn, which keeps this skill's model for the whole run, and nothing else happens in this session while an agent works.
 
 ---
 
 ## Models
 
-Every call names its model, or takes it from its agent definition, so the cost of a run does not depend on the model this session happens to use:
+Every call names its model, or takes it from its agent definition, so the cost of a run does not depend on the model this session happens to use. The two agents whose output becomes code — the planner and the spike — run on the strongest model: a bug that reaches the pull request costs more than the tokens a cheaper model would save. Everything that only reads, judges or orchestrates runs on `sonnet`.
 
 | Call | Model |
 |---|---|
-| `spike` — implementation and fix rounds | The agent's own (`opus`): the implementation is where a stronger model saves rounds |
+| `planner` — readiness | The agent's own (`opus`): a bad line of a plan becomes many bad lines of code |
+| `spike` — slices and fix rounds | The agent's own (`opus`), implementing from the plan |
+| Rule register builder | `model: "sonnet"` |
 | `arquiteto`, `analyst` | The agents' own (`sonnet`) |
 | `code-review` and `design-an-interface` sub-agents | `model: "sonnet"`, as those skills say |
-| This session | The user's choice. It follows a procedure and writes no product code, so it runs well on `sonnet` |
+| This session | `sonnet`, set by this skill's frontmatter for the turn that runs it. It follows a procedure and writes no product code |
 
-Pass a different `model` on a call only when the user asked for it in the request ("run the spike on sonnet"). If this session runs on a larger model than `sonnet`, say once, in your first status line, that the run works the same with `/model sonnet` and that the spike keeps its own model. Do not stop for it.
+Pass a different `model` on a call only when the user asked for it in the request.
 
 ---
 
@@ -65,7 +72,7 @@ Pass a different `model` on a call only when the user asked for it in the reques
    - neither (no workflows, or none reaches this branch or its pull request) → **no CI**: the spike's local test runs are the only validation, and the pull request says so.
    A `paths` / `paths-ignore` filter can leave a commit without a run: that is "no run for this commit", not a failure, and the pull request says so.
 5. **Project conventions.** Commit, pull request title and branch rules in the project's `CLAUDE.md` apply on top of this cycle where they do not contradict it (the branch name and the one-commit-per-epic rule are this cycle's).
-6. **Standards sources — collected once per run.** Run step 2 of the `code-review` skill ("Collect the standards sources") now, over the whole repository instead of one diff's touched files. Keep the list: each file's path, what it is and its scope — never its contents. It goes to every spike call in `[STANDARDS SOURCES]`, so the spike builds its rule register from the same sources the review uses, and to every gate, which picks from it by touched files instead of collecting again. No `docs/standards/` in the project → the list says so.
+6. **Standards.** Not read here: the rule register is built once, after the branch is created (E2), by a sub-agent, so neither this session nor any spike reads the standards files in full.
 7. **Verification commands — a fact, never a question.** From the workflows read in step 4, take the commands the CI runs to build, lint/format and test (the `run:` steps), in order. With no CI, take the build, lint and test commands the project's `CLAUDE.md` declares (or its README, Makefile or package manifest). They go to every spike call in `[VERIFY]`: the spike validates with what the CI will run, on the whole suite. Nothing declared anywhere → `[VERIFY]` says "none declared".
 
 ---
@@ -105,7 +112,7 @@ Converged → that order. Still diverging after the counter-argument → the arc
 
 ---
 
-## E2 — Branch
+## E2 — Branch, run directory and rule register
 
 ```
 git fetch origin
@@ -114,14 +121,133 @@ git switch -c flow/<yyyy-mm-dd> origin/<default-branch>
 
 If `flow/<yyyy-mm-dd>` already exists (locally or on `origin`): with an open pull request, it is the run to resume (see "Stop and resume"); with a merged or closed one, use the next free suffix (`flow/<yyyy-mm-dd>-2`). Read the epics after switching, so the run starts from the default branch's state.
 
+### Run directory
+
+The run's working state lives on disk, not in anyone's context: `.flow/<run>/` at the repository root, where `<run>` is the branch name with `/` replaced by `-` (`.flow/flow-2026-10-15/`). Before writing anything there, make sure git ignores it **locally**, without touching the project's `.gitignore`:
+
+```
+exclude=$(git rev-parse --git-path info/exclude)
+grep -qx '/.flow/' "$exclude" 2>/dev/null || echo '/.flow/' >> "$exclude"
+```
+
+Then `git status --porcelain` and `git add -A` never see it, and it survives a new session on the same machine.
+
+```
+.flow/<run>/
+  register.md              the rule register (below)
+  briefs/                  prompts that go to more than one agent
+  <epic-slug>/plan.md      the planner's plan (E3.0)
+  <epic-slug>/progress.md  the spike's ledger: one line per finished item, one entry per call
+  <epic-slug>/logs/        long command output the spike keeps out of its context
+```
+
+Create `<epic-slug>/progress.md` with a one-line header (`# Progress — {epic title}`) when the epic starts.
+
+### Rule register — built once per run
+
+One sub-agent reads every standards source and writes a compact register; the spikes, the planner and the review gates read the register instead of the sources. Reuse an existing `register.md` when its `Built from` commit and the current `HEAD` agree on every source it lists (`git diff --quiet <sha> HEAD -- <sources>`, and none of them modified in the working tree); otherwise build it:
+
+```
+Agent(subagent_type: "general-purpose", model: "sonnet", prompt: <block below>)
+```
+
+```
+[BUILD THE RUN'S RULE REGISTER]
+Repository root: {path}. Write the register to {.flow/<run>/register.md}. Do not edit any other file.
+
+Sources — read the project's CLAUDE.md first: it may name other files, override these locations or declare that a convention does not apply.
+- CLAUDE.md at the root, in .claude/ and in any subdirectory (a nested one scopes its rules to its subtree); AGENTS.md, CLAUDE.local.md and .claude/rules/*.md
+- docs/standards/ when present: its README.md index first, then every file it lists
+- CONTRIBUTING, coding standards, style guides, and anything under docs/ named standards, conventions, guidelines or style
+- accepted ADRs (docs/adr/ or where CLAUDE.md says); superseded ones are not rules
+- the glossary (GLOSSARY.md or where CLAUDE.md says)
+- other agent rule files: .github/copilot-instructions.md, .cursor/rules/, .cursorrules, .windsurfrules
+- .github/pull_request_template.md: its checklist items are obligations
+- linter, formatter and analyzer configs: list them only; what they enforce stays out of the register
+
+Format:
+# Rule register
+Built from: {git rev-parse HEAD} · {yyyy-mm-dd}
+## Sources
+- {path} — {what it is} — scope: {the paths or layers it covers}
+## Tooling
+- {config file} — {what it enforces, a few words}
+## Rules
+### {source path} — scope: {scope}
+- {rule ID, or file:line} {MUST | SHOULD | MAY | (no level)} — {the rule}
+## Obligations
+- {what must be present} — when: {trigger} — {rule ID or file:line}
+## Glossary
+- {canonical term} — avoid: {terms}
+## ADRs in force
+- {ADR id} — {decision, one line} — scope: {scope}
+
+Each rule on one line of at most 25 words, keeping its ID and its declared level (MUST / SHOULD / MAY, or DEVE / DEVERIA / PODE). Keep its meaning exact: shorten the wording, never soften, widen or drop a condition. A rule that does not fit: a short summary plus "— see {file:line}". Skip removed rules (struck through). A rule in a nested file keeps its subtree as scope. When there is no docs/standards/, the register says so under Sources.
+
+Reply with only: the path written, the counts of rules, obligations and glossary terms, and the Sources section. Under 200 words.
+```
+
+Keep from the reply only the path and the Sources list: the gates pick from it by touched files. When an epic's commit changes one of the sources, rebuild the register before the next epic.
+
+---
+
+## E3.0 — Readiness: plan and questions before any code
+
+An implementer that finds a question halfway through has already spent most of its context exploring, and every stop costs a specialist round plus a restart of a large agent. So each epic is planned first, by an agent that writes no code, and every question the plan finds is settled before the first slice.
+
+**Skip it** when the epic has 3 or fewer pending items (the spike plans inline, with `[PLAN]` "none"), or when `.flow/<run>/<epic-slug>/plan.md` already exists and still covers the pending items (a resumed run).
+
+```
+Agent(subagent_type: "planner", prompt: <block below>)
+```
+
+`planner` is this plugin's agent (listed as `workflow:planner`); it carries its own instructions.
+
+```
+[EPIC]
+{path} — {title}
+
+[PENDING]
+{each pending phase — its number of pending `- [ ]` items}
+
+[REGISTER]
+{.flow/<run>/register.md}
+
+[VERIFY]
+{the E0 verification commands}
+
+[PLAN FILE]
+{.flow/<run>/<epic-slug>/plan.md}
+
+[NEXT QUESTION NUMBER]
+Q{n}
+
+[TASK]
+Plan the pending phases, cut the slices and return every question the implementation would stop on. End with exactly one READY or QUESTIONS block.
+```
+
+You read only the block it returns, never the plan file: the plan is for the spike.
+
+| The planner returns | Next |
+|---|---|
+| `READY` | E3.1 with its slices |
+| `QUESTIONS` | Resolve them all now, as one batch, by kind (E3.2): the `question`, `divergence` and `rule-change` ones in one specialist round, the `interface` ones through `design-an-interface` — after the round when an interface depends on the other answers. Record each decision as a `DA-###` in the epic, then append to the plan file `## Answers` with one line per question: `Q{n} → DA-### — {decision, one line}`. Then E3.1. A critical question without consensus stops the run before any code (see "Stop and resume") |
+| No block, or a malformed one | Continue it once with "End with one READY or QUESTIONS block." A second miss: go on without a plan (`[PLAN]` "none"); do not stop the run |
+
 ---
 
 ## E3.1 — Calling the spike
 
-**Slice first.** The spike gets a bounded slice per call. You decide the slices from the epic's checklist; the spike's own sense of its context is not the limit. A slice is at most **3 pending phases or 12 pending `- [ ]` items**, whichever comes first, in the epic's order; a phase with more than 12 pending items goes alone. Each slice is a fresh call, and the review gate runs once per epic, after the last slice.
+**Slices.** Take the slices from the planner's block, in order, and check each against these limits; without a plan, cut them yourself from the epic's checklist the same way:
+
+- one phase per slice;
+- two or three consecutive phases together only when they add up to 6 pending items or fewer;
+- a phase with more than 8 pending items is split at an item boundary.
+
+Each slice is a fresh call, and the review gate runs once per epic, after the last slice. Inside a call the spike holds itself to about 60 tool calls and hands off at an item boundary beyond that.
 
 ```
-Agent(subagent_type: "spike", prompt: <block below>)
+Agent(subagent_type: "spike", run_in_background: false, prompt: <block below>)
 ```
 
 `spike` is this plugin's agent (listed as `workflow:spike`). It carries its own instructions: never paste the `/spike` command's file into the prompt, nor tell the agent to read it.
@@ -134,17 +260,20 @@ Agent(subagent_type: "spike", prompt: <block below>)
 {this slice: each phase with its pending `- [ ]` items, read from the epic file now}
 Slice {i} of {n}{ — last slice: write the commit message for the whole epic}
 
-[PREVIOUS SLICES]
-{each earlier slice's `Summary` and `Bug fixes on the way`, verbatim from its DONE block — or "none"}
+[PLAN]
+{.flow/<run>/<epic-slug>/plan.md — slice {i}: {its line from the plan's Slices}; or "none — plan inline within your budget"}
+
+[PROGRESS]
+{.flow/<run>/<epic-slug>/progress.md}
 
 [DECISIONS IN FORCE]
-{DA-### — one line — (epic | consensus | user | architect, provisional | analyst, provisional)}
+{"The plan's 'Decisions in force' and 'Answers' sections", plus the DA-### settled in this run after the plan was written that bear on the slice — one line each — or, without a plan, the DA-### that bear on the slice}
 
 [ANSWERS]
 {Qn — answer — (consensus | user | architect, provisional | analyst, provisional) — recorded as DA-###; or "none"}
 
-[STANDARDS SOURCES]
-{the E0 list: path — what it is — scope; or "no documented standards found"}
+[REGISTER]
+{.flow/<run>/register.md}
 
 [VERIFY]
 {the E0 verification commands, in order, exactly as the CI runs them — or "none declared: use the commands the project documents"}
@@ -159,27 +288,34 @@ Slice {i} of {n}{ — last slice: write the commit message for the whole epic}
 Q{n}
 
 [TASK]
-{a slice: "Build the rule register, implement the phases in order and run the definition of done." | fix round: "Address the fix request." | after a block: "Continue from where you stopped, applying the answers."}
+{a slice: "Implement the slice from the plan and run the definition of done." | fix round: "Address the fix request." | after a block: "Continue from where you stopped, applying the answers."}
 End with exactly one DONE, BLOCKED or HANDOFF block.
 ```
 
-Send only what the call needs: the slice's phases (not the done ones, not the later ones), the `DA-###` that bear on them, and this run's answers. Never the run's history.
+Send only what the call needs: the slice's phases (not the done ones, not the later ones), paths instead of contents, and this run's answers. Never the run's history: what earlier calls did is in the progress file.
 
-**Continuing the same agent.** When the spike's next input belongs to the work it just did — the answers to its `BLOCKED`, an incomplete `DONE`, a `review` fix round, a `polish` round — continue that agent with `SendMessage` (to the agent id its result gave) instead of starting a new one: it keeps what it read and wrote. Send only the blocks that changed (`[ANSWERS]`, `[FIX REQUEST]`, `[TASK]`). Make a fresh call with the full block when the agent cannot be continued: a new session, `SendMessage` not available or failing, a `HANDOFF`, a new slice, or a `ci` or `pr-comments` round. For a review or polish round after the last slice, the agent to continue is the last slice's.
+### Continue the agent, or start a fresh one
+
+Every spike block starts with `Calls: {n}`, the tool calls it made. A resumed agent re-reads its whole context on every step, so continuing pays only while that context is small:
+
+- **Continue** the spike that did the work with `SendMessage` (to the agent id its result gave) when its last block reported **40 calls or fewer** and the next input belongs to that work: the answers to its `BLOCKED`, an incomplete `DONE`, a `review` fix round, a `polish` round. Send only the blocks that changed (`[ANSWERS]`, `[FIX REQUEST]`, `[TASK]`). For a review or polish round after the last slice, the agent to continue is the last slice's.
+- **Start a fresh call** with the full block in every other case: more than 40 calls (or no `Calls` line), a new session, `SendMessage` not available or failing, a `HANDOFF`, a new slice, or a `ci` or `pr-comments` round. The progress file, the checklist and the working tree carry the state; for a fix round, `[PHASES]` is "none — fix round".
 
 | The spike returns | Next |
 |---|---|
-| `DONE`, more slices pending | Check that the epic's checklist shows the slice's items as `- [x]` and that `git status` shows the changes; keep its `Summary` for `[PREVIOUS SLICES]`; next slice |
+| `DONE`, more slices pending | Check that the epic's checklist shows the slice's items as `- [x]` and that `git status` shows the changes; next slice |
 | `DONE`, last slice | The same checks; then E3.4 (or, in a fix round, back to the step that asked for it) |
 | `BLOCKED` | E3.2 |
 | `HANDOFF` | E3.3 |
-| No block, or a malformed one | Continue the agent once with "End with one DONE, BLOCKED or HANDOFF block." A second miss stops the run |
+| No block, or a malformed one (including a call stopped by its turn limit) | 40 calls or fewer: continue it once with "End with one DONE, BLOCKED or HANDOFF block." Otherwise, or on a second miss: a fresh call from the progress file and the checklist, as after a `HANDOFF`. A miss after that stops the run |
 
 ---
 
-## E3.2 — Resolving a BLOCKED
+## E3.2 — Resolving questions (the planner's or a BLOCKED)
 
-The block carries one or more questions, each with its `Kind`: `question`, `divergence`, `interface` or `rule-change`. Resolve them together, each by its kind, and answer them all in one message to the spike (E3.1, "Continuing the same agent"). A question whose answer is a fact the spike could have looked up in the code goes back to it as an instruction to look it up.
+The same rules settle the questions the planner returns in E3.0 and the ones a spike returns in a `BLOCKED` block. Each question has its `Kind`: `question`, `divergence`, `interface` or `rule-change`. Resolve them together, each by its kind. For a `BLOCKED`, answer them all in one message to the spike, or in a fresh call when the spike is past 40 calls (E3.1, "Continue the agent, or start a fresh one"). A question whose answer is a fact that can be looked up in the code goes back as an instruction to look it up.
+
+**A prompt that goes to both specialists is written once** to `.flow/<run>/briefs/{Q numbers}.md`, and each call says only: "Read the round brief at {path}; it is the whole prompt for this call. Your perspective: {architect: technical architecture | analyst: functional/domain, with your default critical stance}." The same holds for the design brief that goes to the `design-an-interface` sub-agents.
 
 ### Kind `question` or `divergence` — specialist rounds
 
@@ -187,7 +323,7 @@ Run the mediation rounds on the questions (steps 2–5: independent calls, cross
 
 ```
 [EPIC]
-{path} — {title}; phase in progress: {phase}
+{path} — {title}; phase {in progress | to implement}: {phase}
 
 [DECISIONS IN FORCE]
 {the DA-### that bear on the questions, one line each}
@@ -243,7 +379,7 @@ To revert: {what changes in the code if the user picks the other side, 1 line}
 
 ### Kind `interface` — design-an-interface, run here
 
-The spike stops before writing the code of a frontend module whose interface is not decided yet. Run the `design-an-interface` skill in this session, on the module, callers and constraints in the block, with the overrides in its "Under /flow's execution mode" section: the framing goes to the architect instead of the user, you give no recommendation of your own, the **architect picks**, the **analyst validates**, and the choice becomes a `DA-###`.
+The planner (or, when it missed one, the spike) returns a frontend module whose interface is not decided yet. Run the `design-an-interface` skill in this session, on the module, callers and constraints in the block, with the overrides in its "Under /flow's execution mode" section: two designs (three when the module is shared across features), the framing goes to the architect instead of the user, you give no recommendation of your own, the **architect picks**, the **analyst validates**, and the choice becomes a `DA-###`. Write the restated interface to `.flow/<run>/<epic-slug>/interface-Q{n}.md` and point the spike to it from `[ANSWERS]` (or from the plan's `## Answers`) instead of pasting it.
 
 ```
 [EPIC]
@@ -292,7 +428,7 @@ An existing test fails because the implementation changes the rule it covers. It
 
 ## E3.3 — HANDOFF
 
-The spike stopped before the end of its slice because its context got heavy. Make a fresh spike call with the `HANDOFF` block verbatim and the slice's still-pending phases read **from the epic's checklist now** — the checklist is the source of truth for where to resume; when the handoff disagrees with it, the checklist wins. Two handoffs in a row with no item newly marked `- [x]` mean no progress: **STOP**.
+The spike stopped before the end of its slice because it reached its budget of tool calls. Make a fresh spike call with the `HANDOFF` block verbatim, the same `[PLAN]` and `[PROGRESS]`, and the slice's still-pending phases read **from the epic's checklist now** — the checklist is the source of truth for where to resume; when the handoff or the progress file disagrees with it, the checklist wins. Two handoffs in a row with no item newly marked mean no progress: **STOP**.
 
 ---
 
@@ -300,10 +436,10 @@ The spike stopped before the end of its slice because its context got heavy. Mak
 
 When the last slice returns `DONE` for the epic:
 
-0. **Check the `DONE` block before spending a review.** `Verify` shows every `[VERIFY]` command run on the whole suite and passing, `Rules`, `Obligations` and `Claims` are filled in, and `Gaps` is "none". Anything missing or failing → continue the spike: "Finish the definition of done: {what is missing}." This is allowed once per epic; a second incomplete `DONE` counts as a failed gate.
-1. **First gate.** Run the `code-review` skill in this session, in its **gate mode**: scope `git diff HEAD` plus the untracked files, spec = the epic's path, the standards sources from E0, no closing question. Its "Gate mode" section defines which findings are blocking. Then run `git add -A`: the index is now the snapshot of what this gate reviewed, and what the spike changes next shows up as `git diff`.
+0. **Check the `DONE` block before spending a review.** `Verify` shows every `[VERIFY]` command run on the whole suite and passing, `Rules`, `Obligations` and `Claims` are filled in, and `Gaps` is "none". Anything missing or failing → back to the spike (continued or fresh, E3.1): "Finish the definition of done: {what is missing}." This is allowed once per epic; a second incomplete `DONE` counts as a failed gate.
+1. **First gate.** Run the `code-review` skill in this session, in its **gate mode**: scope `git diff HEAD` plus the untracked files, spec = the epic's path, the run's rule register (`.flow/<run>/register.md`) and its Sources list, no closing question. Its "Gate mode" section defines which findings are blocking. Then run `git add -A`: the index is now the snapshot of what this gate reviewed, and what the spike changes next shows up as `git diff`.
 2. **Pass** → step 6 (polish).
-3. **Fail** → a fix round: continue the spike (E3.1, "Continuing the same agent") with
+3. **Fail** → a fix round: the spike that did the work, continued or fresh by E3.1's rule, with
 
    ```
    [FIX REQUEST]
@@ -344,7 +480,7 @@ When the last slice returns `DONE` for the epic:
 
    **A new exception to a MUST rule** is not arbitrated here. The spike asks for it in a `BLOCKED` block (kind `question`, citing the rule ID and the reason), and it goes through E3.2 like any other question: consensus → a `DA-###` that cites the rule ID, which makes the violation `excepted`; critical without consensus → **STOP**; not critical without consensus → the area's specialist decides, as a provisional `DA-###`. When the exception is not granted, the finding keeps failing the gate and counts toward the review limit below.
 5. **Re-gate on the delta.** Run the gate again as a **delta gate** (see the skill's "Gate mode"), passing the open findings (F number, rule, locations) and the deviations the architect accepted so far. It confirms each open finding is closed across the whole change, and looks for new findings only in what changed since the snapshot (`git diff` plus the untracked files). A new finding in code the fix round did not touch is a **late finding**: it never blocks and goes to the polish round. Then `git add -A` again. **At most 2 fix rounds per epic for the review**: the third failed gate stops the run.
-6. **Polish — one round per commit, after the gate passes** (the epic's commit, or the commit of a `ci` or `pr-comments` round). The gate leaves non-blocking findings: MAY rules, baseline judgement calls, Spec findings (claims included) and late findings. With none, go to E3.5. Otherwise continue the spike with
+6. **Polish — one round per commit, after the gate passes** (the epic's commit, or the commit of a `ci` or `pr-comments` round). The gate leaves non-blocking findings: MAY rules, baseline judgement calls, Spec findings (claims included) and late findings. With none, go to E3.5. Otherwise send the spike (continued or fresh, E3.1)
 
    ```
    [FIX REQUEST]
@@ -385,7 +521,7 @@ After every push, unless the run has **no CI**:
 
 **Green** → E3.7, then the next epic. **Red** →
 
-1. Read the failure: `gh run view <id> --log-failed`.
+1. Read the failure without flooding this session: `gh run view <id> --log-failed > .flow/<run>/<epic-slug>/logs/ci-<id>.log`, then read its failing part (`grep -n -i -E "error|fail" … | head -40`, and the lines around the first hit).
 2. **Flaky or infra** (runner or network error, a service outage, a timeout, a cancelled job, a failure unrelated to the change): `gh run rerun <id> --failed` **once** before counting it. The same applies when the spike's triage classifies it as category C without a code change.
 3. Otherwise, a fix round, in a fresh spike call (E3.1's block, with `[PHASES]` "none — fix round"):
 
@@ -395,6 +531,7 @@ After every push, unless the run has **no CI**:
    Workflow / job / step: {names}
    Run: {url}
    Log excerpt: {the failing part, at most 60 lines}
+   Full log: {.flow/<run>/<epic-slug>/logs/ci-<id>.log}
    ```
 
    The spike applies `test-failure-triage` (a category B returns as a `BLOCKED` of kind `rule-change`), fixes, and returns `DONE` with a `fix(scope): ...` message that references the epic's slug.
@@ -405,7 +542,7 @@ After every push, unless the run has **no CI**:
 
 ## E3.7 — Session budget
 
-At every epic boundary (the epic is committed, pushed and green), count the `Agent` and `SendMessage` calls this session has made since it started. **12 or more → stop here**, even with epics left, and show the resume message from "Context control" below. It is a count, not an impression: a session that has driven that many sub-agents re-reads a long history on every step, and a new session rebuilds the run from the epics' checklists, the branch and the pull request at a fraction of the cost. Never stop in the middle of an epic for this.
+At every epic boundary (the epic is committed, pushed and green), count the `Agent` and `SendMessage` calls this session has made since it started. **16 or more → stop here**, even with epics left, and show the resume message from "Context control" below. It is a count, not an impression: a session that has driven that many sub-agents re-reads a long history on every step, and a new session rebuilds the run from the epics' checklists, the branch, the pull request and the run directory at a fraction of the cost. The limit leaves room for an epic's readiness calls (the planner, one specialist round, a design), since this session holds paths instead of plans, briefs and logs. Never stop in the middle of an epic for this.
 
 ---
 
@@ -513,7 +650,7 @@ When the user says the pull request is approved, end the session: "The merge is 
 
 **The run stops** on: a critical question still without consensus after the counter-argument, a third failed review gate or a third red CI on the same epic, a spike with no progress or no valid block twice, a rejected push, or a dirty tree that is not a run to resume. The pull request (E4) is the planned stop, and the session budget (E3.7) is a planned pause at an epic boundary, with nothing pending.
 
-**What stays:** the epics already approved stay committed and pushed. The partial work of the stopped epic **stays in the working tree, uncommitted** (part of it may be staged: the index is the last gate's snapshot). For a question, write it into that epic as a pending decision, following the epic's format, so a new session finds it:
+**What stays:** the epics already approved stay committed and pushed. The partial work of the stopped epic **stays in the working tree, uncommitted** (part of it may be staged: the index is the last gate's snapshot), and its plan and progress file stay in the run directory. For a question, write it into that epic as a pending decision, following the epic's format, so a new session finds it:
 
 > Pending decision (critical): Q{n} — {question} — Architect: {1 line} · Analyst: {1 line}
 
@@ -532,29 +669,36 @@ When the user says the pull request is approved, end the session: "The merge is 
 To go on: answer here, or start a new session and ask `/flow` to resume the implementation, with your answer.
 ```
 
-**Resume.** There is no state file: the state is rebuilt from the epics' checklists, the `flow/*` branch and its pull request.
+**Resume.** The state is rebuilt from the epics' checklists, the `flow/*` branch, its pull request and the run directory (`.flow/<run>/`), which this machine kept. Nothing is remembered.
 
 1. Find the run: the current branch if it is `flow/*`, otherwise the most recent `flow/*` branch with an open pull request (`gh pr list --head <branch> --state open`). Switch to it only when the tree is clean.
 2. A dirty tree on that branch is the stopped epic's partial work: accept it. A dirty tree anywhere else is E0's stop. What is staged there is an earlier gate's snapshot and means nothing to the new session: the resumed epic's first gate reviews the whole `git diff HEAD` again.
-2.1. Run E0's steps 4, 6 and 7 again: the CI triggers, the standards sources and the verification commands are read from the repository, not remembered.
-3. Rebuild: the commits on the branch (`git log origin/<default-branch>..HEAD`, each epic commit carries `Epic: {slug}`), the epics in `done/`, the pending `- [ ]` items, the `Pending decision (critical)` lines, and the pull request description (order, decisions, findings, CI).
-4. The user's answer to a pending decision becomes a `DA-###` (user) that replaces the pending line; without an answer in the request, ask that question before calling the spike.
+2.1. Run E0's steps 4 and 7 again (the CI triggers and the verification commands are read from the repository, not remembered), make sure `.flow/` is still excluded, and reuse or rebuild the rule register as E2 says.
+3. Rebuild: the commits on the branch (`git log origin/<default-branch>..HEAD`, each epic commit carries `Epic: {slug}`), the epics in `done/`, the pending `- [ ]` items, the `Pending decision (critical)` lines, and the pull request description (order, decisions, findings, CI). For the stopped epic, its `plan.md` and `progress.md` stay valid: E3.0 is skipped when the plan still covers the pending items, and the next spike call is a fresh one that reads the progress file.
+4. The user's answer to a pending decision becomes a `DA-###` (user) that replaces the pending line, and a line in the plan's `## Answers`; without an answer in the request, ask that question before calling the spike.
 5. The order of the remaining epics comes from the pull request description when there is one; otherwise apply E1 again to the remaining epics. When there is no pull request yet (push CI), what the description needs from the epics committed earlier — decisions, deviations, non-blocking findings and Spec findings — comes from their commit bodies (E3.5), read with `git log`.
 6. A ready pull request with every epic committed means the run is at the checkpoint: wait for the comment round or the approval.
+7. A run directory with no `flow/*` branch left (merged and deleted) is stale: it is safe to delete, and you may say so; never delete it yourself during a run.
 
 ---
 
 ## Execution-mode token economy
 
-- **The spike is given the review's rules up front**: the standards sources and the CI's commands go in every call, and the spike returns a `DONE` only after checking its own work against them. A finding the gate sends back costs a spike round and a review; the same check inside the spike costs a few steps.
-- **Each spike call carries only its slice**: at most 3 phases, the `DA-###` that bear on them, this run's answers, and a handoff or a fix request. Never the run's history, never another epic. You set the slice; the `HANDOFF` is only the safety valve.
-- **Work that follows from a call continues that agent** (`SendMessage`): answers, review fix rounds and polish do not pay for a cold start.
-- **Blocked questions are batched**: one `BLOCKED` block may carry several questions, and they go to the specialists in one round.
+What a run costs is decided mostly by how large each agent's context gets, because every step re-reads it. The rules below keep each context small and put the questions before the code.
+
+- **Plan before code** (E3.0): the planner explores once, on the model that plans best, and every question it finds is settled in one batch before the first slice. A question found mid-slice costs a specialist round plus a restart of a large agent; found in the plan, it costs one line.
+- **State lives on disk, not in contexts**: the register, the plan, the progress file, briefs and long logs are files under `.flow/<run>/`, and every call gets their paths. This session never reads the plan or the progress file; the spike never re-derives what the planner already found.
+- **One register per run**: the standards are read once, by one sub-agent on `sonnet`, into a compact register that the planner, every spike and every gate read instead of the sources.
+- **Small spike calls**: one phase per slice, about 60 tool calls per call, and the agent's `autoCompactWindow` as the safety net. Tool output stays short, targeted tests run while working, and the whole suite once at the end.
+- **Continue only small agents**: `SendMessage` while the spike's last block reports 40 calls or fewer; beyond that a fresh call from the progress file costs less than resuming a large context.
+- **The strongest model only where its output becomes code**: the planner and the spike on `opus`; the register builder, the specialists, the review and design sub-agents and this session on `sonnet`. The spike's savings come from small contexts, not from a cheaper model.
+- **The spike is given the review's rules up front**: the register and the CI's commands go in every call, and the spike returns a `DONE` only after checking its own work against them. A finding the gate sends back costs a spike round and a review; the same check inside the spike costs a few steps.
+- **Questions are batched**: the planner's questions go out in one round, and one `BLOCKED` block may carry several questions, which go to the specialists in one round. A brief that goes to both specialists is written once.
 - **One full review per epic**, not per phase or slice. Every later gate is a delta gate: the open findings plus what changed since the snapshot, and the Spec sub-agent only when there are Spec items to confirm. Arbitration is one call per specialist, no counter-argument.
 - **Findings come by class**: the gate lists every occurrence of a violated rule, and the fix request asks for a sweep, so the same rule does not come back at another location in the next gate.
 - **Non-blocking findings are fixed before the commit**, in one polish round, instead of travelling to the pull request and coming back as a comment round.
-- **Each call runs on the model its work needs** (see "Models").
-- **Hard limits**: 1 counter-argument per question, 2 fix rounds per epic for the review and 2 for CI, 1 polish round per commit, 1 re-run per CI failure, 12 agent calls per session before the pause at an epic boundary.
+- **This session runs on `sonnet`** (this skill's frontmatter), in the foreground, holding paths instead of contents.
+- **Hard limits**: 1 counter-argument per question, 2 fix rounds per epic for the review and 2 for CI, 1 polish round per commit, 1 re-run per CI failure, about 60 tool calls per spike call, 16 agent calls per session before the pause at an epic boundary.
 
 ---
 
@@ -562,8 +706,8 @@ To go on: answer here, or start a new session and ask `/flow` to resume the impl
 
 Track internally (no need to expose it to the user every turn):
 
-- The scope, the order and its source; the branch, the CI triggers, the standards sources, the verification commands and the pull request number
-- Per epic: its status (pending / in progress / committed / green), its slices and their `DONE` summaries, the id of the spike agent to continue, its commits, its review and CI fix-round counters and whether its polish round was used
+- The scope, the order and its source; the branch, the run directory, the CI triggers, the register's path and Sources list, the verification commands and the pull request number
+- Per epic: its status (pending / in progress / committed / green), whether it has a plan, its slices and their `DONE` summaries, the id and last `Calls` count of the spike agent to continue, its commits, its review and CI fix-round counters and whether its polish round was used
 - The open findings of the current gate (F and N numbers) and the deviations the architect accepted
 - The next `Q` number, every answer and `DA-###` of the run (provisional ones flagged), the non-blocking findings still open and the CI results — everything the pull request description needs
 - The number of `Agent` and `SendMessage` calls made in this session
@@ -571,24 +715,27 @@ Track internally (no need to expose it to the user every turn):
 ## What NOT to do
 
 - Do not enter execution mode without an explicit request to implement
-- Do not write product code yourself — the spike implements; you write git history, the pull request and the epics' `DA-###` and pending decisions
+- Do not write product code yourself — the spike implements; you write git history, the pull request, the epics' `DA-###` and pending decisions, and the run directory's briefs and `## Answers` lines
 - Do not let the spike commit, push or stage — every commit is yours, one per epic plus the fix commits, and the index is your gate snapshot
-- Do not paste the `/spike` command's file into a spike call, nor send a slice larger than 3 phases or 12 items
-- Do not start a new spike for a review or polish round when the agent that did the work can be continued
+- Do not paste the `/spike` command's file into a spike call, nor send a slice larger than E3.1 allows
+- Do not call the spike on an epic with more than 3 pending items before its readiness step, unless the planner failed twice
+- Do not read the plan, the progress file or the standards sources into this session — pass their paths
+- Do not continue a spike past 40 tool calls with `SendMessage` — start a fresh call
 - Do not run a full review where a delta gate applies, nor let a late finding block
 - Do not open more than one pull request per run, nor one per epic
 - Do not force-push, merge, delete the branch or resolve a review thread
 - Do not ask the user anything outside a stop (critical question, third failure, git/GitHub failure) — the order, the non-critical decisions and the review outcome go into the pull request
-- Do not run `code-review` or `design-an-interface` inside the spike — they spawn sub-agents and run in this session
+- Do not run `code-review` or `design-an-interface` inside the planner or the spike — they spawn sub-agents and run in this session
 - Do not exceed 2 fix rounds per epic for the review or for CI, 1 polish round per commit, nor re-run a CI failure more than once
 - Do not apply a pull request comment that contradicts a project standard without flagging it in the thread first
 - Do not poll the pull request — the user tells you when there is something to read
 - Do not go past the session budget, nor start a run or a comment round in a session that already carries other work
+- Do not add `.flow/` to the project's `.gitignore` or commit anything under it — it is excluded locally only
 
 ## Context control — MANDATORY
 
-The pause is decided by the count in E3.7, never by an impression of how heavy the session is. At an epic boundary with 12 or more agent calls made in this session, stop there — never in the middle of an epic — and show:
+The pause is decided by the count in E3.7, never by an impression of how heavy the session is. At an epic boundary with 16 or more agent calls made in this session, stop there — never in the middle of an epic — and show:
 
-> ⚠️ **This session has reached its budget.** Everything up to `{slug}` is committed and pushed on `{branch}`. Start a new session and ask `/flow` to resume the implementation: it picks up from the epics' checklists, the `flow/*` branch and the open pull request.
+> ⚠️ **This session has reached its budget.** Everything up to `{slug}` is committed and pushed on `{branch}`. Start a new session and ask `/flow` to resume the implementation: it picks up from the epics' checklists, the `flow/*` branch, the open pull request and the run directory.
 
 A run that fits in the budget goes straight to the pull request without this pause.

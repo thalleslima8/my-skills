@@ -24,7 +24,9 @@ Example in this repository: `arquiteto` and `analyst` exist as agents because `/
 
 `spike` is an agent for the same reason: `/flow`'s execution mode calls it with no human in the middle. It is not a copy of the `/spike` command: the agent holds only what an implementer needs when nobody is there to answer (its input blocks, the rule register, the definition of done, the `DONE` / `BLOCKED` / `HANDOFF` blocks), and the command holds the session a person converses with. Rules the two share are stated in both, in each one's own terms; when you change one, check the other.
 
-An agent's frontmatter also sets what a call costs. Give it the `model` its work needs and only the `tools` it uses: an agent that only gives an opinion does not need the session's largest model nor tools that write.
+`planner` exists for the same reason, as a separate agent rather than a mode of `spike`: it runs on a stronger model with read-only access to product code, and its output is a plan file the spike reads, so the expensive exploration happens once.
+
+An agent's frontmatter also sets what a call costs. Give it the `model` its work needs and only the `tools` it uses: an agent that only gives an opinion does not need the session's largest model nor tools that write. An agent that runs long (like `spike`) also gets `maxTurns` and `autoCompactWindow` (a plain integer, e.g. `200000`), so a call that overruns its own budget cannot grow its context without limit.
 
 **Rule of thumb:** if the question is "does another agent/command need to call this, with no human in the middle?", it is an agent. If the question is "will a human type this and converse for several turns?", it is a command.
 
@@ -57,6 +59,16 @@ Say in the change description if you could not run them — do not report them a
 
 A command's whole file is loaded when the user types it and stays in the session's context for every later step. When a command has a mode that most sessions never enter, move that mode's rules to a skill the command loads on demand, and say in the skill's `description` that only that command starts it. Example: `/flow` holds the mediation rules, and its execution mode lives in the `flow-execution` skill.
 
+## Keeping an autonomous run cheap
+
+What an agent call costs is decided mostly by how large its context gets, because every step re-reads all of it. When you change `/flow`'s execution mode or an agent it calls:
+
+- put state in files (`.flow/<run>/`) and pass paths, not contents;
+- surface questions before code (the planner), not in the middle of an implementation;
+- keep each implementer call small and bounded by a count (tool calls), not by the agent's impression of its own context;
+- continue an agent with `SendMessage` only while its context is small; otherwise start a fresh call from the files;
+- give each call the cheapest model that does its job, except where its output becomes code (the planner and the spike stay on `opus`: a bug that reaches the pull request costs more than the tokens saved).
+
 ## Measuring a workflow change
 
 A change to `/flow`, the `spike` agent or the review gate is meant to cost fewer rounds or fewer tokens, so measure it. `scripts/usage-report.ps1` reads the local transcripts of a project where the plugin runs (`~/.claude/projects/`):
@@ -68,8 +80,8 @@ pwsh scripts/usage-report.ps1 -Project <name> -Session <id prefix> -Detail
 
 Compare, for a run before and a run after the change:
 
-- **Rounds per epic** — `FullReviews` should be 1 per epic, with the rest as `DeltaReviews`; `SpikeCalls` plus the `SendMessage` count in `MainTools` shows how many times the implementation went back.
-- **Context** — `SpikeMaxCtxK` (a slice that fills the window loses details) and `MainMaxCtxK` (every step of a long session re-reads its whole history).
+- **Rounds per epic** — `FullReviews` should be 1 per epic, with the rest as `DeltaReviews`; `PlannerCalls` should be 1 per epic with more than 3 pending items; `SpikeCalls` plus the `SendMessage` count in `MainTools` shows how many times the implementation went back.
+- **Context** — `SpikeMaxCtxK` (every step re-reads it, so cost grows faster than the work; a spike call should stay under about 150k, and one past 300k means the budget of tool calls did not hold) and `MainMaxCtxK` (every step of a long session re-reads its whole history).
 - **Where the input tokens went** — "Totals by kind". The numbers are input-side: transcripts under-report output tokens, so `OutK` is a floor.
 - **Comments on the pull request** — not in the transcripts: count the review comments the run got. That is what the definition of done and the polish round are there to reduce.
 
@@ -85,7 +97,7 @@ When adapting a skill, command or agent from another project, check its license 
 - [ ] Every convention that varies per project is written as "as defined in the project's CLAUDE.md" — never hardcoded
 - [ ] Any reference to a structural convention (e.g. where epics live) is marked "if the project uses that convention"
 - [ ] The skill/agent `description` is specific enough to fire / be called at the right time
-- [ ] An agent declares its `model`, and its `tools` when it does not need all of them
+- [ ] An agent declares its `model`, and its `tools` when it does not need all of them; a long-running one also its `maxTurns` and `autoCompactWindow`
 - [ ] A rule shared by the `/spike` command and the `spike` agent was changed in both
 - [ ] Everything is written in English
 - [ ] Third-party content keeps its license and attribution
