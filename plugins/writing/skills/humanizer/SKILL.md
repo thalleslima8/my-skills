@@ -15,6 +15,10 @@ metadata:
 
 Rewrite AI-sounding text so it reads like the writer, not a chatbot. Keep what it says. Do not make anything up.
 
+## Precedence over this skill
+
+If the `ste-writing` skill (from the `workflow` plugin) is in force, for example because the text is a reply to the user, a `.md` file or a pull request description in a project that uses it, that skill wins wherever the two disagree. Apply this skill only for its content patterns (§1 to §5, §12 to §18, §22 to §25), before the STE pass. Voice matching, varied sentence length, contractions, asides and this skill's output format are suspended. Without `ste-writing`, ignore this section.
+
 ## Why AI text sounds the way it does
 
 A language model writes whatever is most likely to come next, so by default it makes the choice that fits the widest range of readers and subjects. A human writer chooses for one reader and one subject, so their choices are uneven and specific. Every pattern below is one form of the default choice:

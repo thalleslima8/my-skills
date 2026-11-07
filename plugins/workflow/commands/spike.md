@@ -66,6 +66,10 @@ Whenever the work touches frontend code (as the project's `CLAUDE.md` defines it
 - **If it does not** (styling, markup, internal state, a fix that keeps the contract, a private one-off subcomponent): say so in one line and go on.
 - **If the interface is already decided** (a `DA-###` in the epic, an ADR, a design approved earlier in this session): follow it and cite where it was decided; do not run the skill again.
 
+## Prose — MANDATORY
+
+Reply to the user in the language the user writes in (pt-BR when it is Portuguese), in STE, following the `ste-writing` skill. Apply the same skill to every piece of prose you add or change: a `.md` file (README, CHANGELOG, docs, epic text), a code comment, the commit body and a pull request description. Change only the lines you add or edit in an existing document. Where the `humanizer` skill and `ste-writing` disagree, `ste-writing` wins.
+
 ## Rule register and definition of done — MANDATORY
 
 A review checks the change against **every rule the repository documents**. Build that same register before writing code, and check the work against it before delivering: a detail caught here costs minutes, the same detail caught by a review or by the test suite costs a round.
@@ -86,6 +90,7 @@ A review checks the change against **every rule the repository documents**. Buil
 3. **Claims.** Every factual statement the change adds or edits — in docs, changelogs, comments, test names, error messages — is true against the repository: the version exists, the named type, member, command or file exists, a compatibility or behavior claim is demonstrated by a test or by the code. What cannot be confirmed from the repository (a statement about an external system) is worded as something to verify and listed in the delivery.
 4. **Acceptance.** Every item marked `- [x]` and every acceptance criterion maps to code and to a test.
 5. **Leftovers.** Read the diff once from top to bottom: debug code, TODOs, commented-out code, names made stale by a rename (search the old name across the repository, docs included).
+5.1. **Prose.** Every sentence you added or edited in a `.md` file, a code comment, the commit body and the pull request description passes the `ste-writing` skill's flags (V1 to V12). Run its pass over each one; a README, a CHANGELOG entry or a pull request description that was not checked is not delivered.
 6. **Verify.** Run the project's formatter/linter, build and **whole** test suite with the commands the project declares (the ones its CI runs, when there is one). Fix what the change broke. A new warning is a failure.
 
 The delivery states the evidence in a few lines: the rules checked and any that is not `ok` (with the recorded exception or the reason), the obligations met and where, any unconfirmed claim, and each verification command with its result. Never report a check that was not run.
@@ -171,7 +176,7 @@ When the user describes the task with no associated epic:
 2. Implement the complete feature per the described goal, following the register and the project's conventions (`CLAUDE.md`)
 3. Create or update the corresponding unit tests (see rule above)
 3.1. If the implementation creates a migration, apply it to the local database immediately (see "Security and migrations" above)
-4. Run the definition of done in full: rules by class, obligations, claims, acceptance, leftovers
+4. Run the definition of done in full: rules by class, obligations, claims, acceptance, leftovers, prose
 5. Its last check: the project's formatter/linter, build and whole test suite, fixing any warning or failure caused by the changes
 6. At the end, generate the commit message following the `conventional-commit` skill
 7. Include a **"What this solves"** section in direct language explaining the practical impact

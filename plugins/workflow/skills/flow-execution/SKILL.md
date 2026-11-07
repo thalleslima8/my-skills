@@ -177,6 +177,7 @@ Built from: {git rev-parse HEAD} · {yyyy-mm-dd}
 - {rule ID, or file:line} {MUST | SHOULD | MAY | (no level)} — {the rule}
 ## Obligations
 - {what must be present} — when: {trigger} — {rule ID or file:line}
+- Always add this one, whatever the sources say: STE-1 SHOULD — prose the change adds or edits in a .md file, a code comment or the commit body follows the ste-writing skill (flags V1 to V12) — when: the change adds or edits prose — skill ste-writing
 ## Glossary
 - {canonical term} — avoid: {terms}
 ## ADRs in force
@@ -508,7 +509,7 @@ Spec findings never block; they go to the polish round, and what is left of them
    Leave out a heading that would be empty. The project's `CLAUDE.md` commit rules apply on top.
 3. `git add -A`, then `git commit -F <message file>`. Never `--no-verify`: a failing hook is treated like a failed review gate (fix round, same limit).
 4. `git push -u origin <branch>` the first time, `git push` after. **Never force-push.** A rejected push means someone else wrote to the branch: **STOP** and report.
-5. **PR-only CI and no pull request yet:** `gh pr create --draft --base <default-branch> --head <branch> --title "<title>" --body-file <file>`, with the description template filled in as far as the run has got. After each later epic, refresh it with `gh pr edit <n> --body-file <file>` so the pull request carries the run's state. Title: the project's convention if `CLAUDE.md` has one, otherwise `flow {yyyy-mm-dd}: {epic slugs, or "N epics"}`.
+5. **PR-only CI and no pull request yet:** `gh pr create --draft --base <default-branch> --head <branch> --title "<title>" --body-file <file>`, with the description template filled in as far as the run has got, in STE (`ste-writing` skill). After each later epic, refresh it with `gh pr edit <n> --body-file <file>` so the pull request carries the run's state. Title: the project's convention if `CLAUDE.md` has one, otherwise `flow {yyyy-mm-dd}: {epic slugs, or "N epics"}`.
 
 ---
 
@@ -550,7 +551,7 @@ At every epic boundary (the epic is committed, pushed and green), count the `Age
 
 When every epic in scope is committed, pushed and green (or the run has no CI):
 
-1. Write the description (template below). If the repository has `.github/pull_request_template.md`, keep its sections and checklist and fit this content into them.
+1. Write the description (template below) in STE, following the `ste-writing` skill in File mode: check every sentence you add against its flags V1 to V12 before you save the file. If the repository has `.github/pull_request_template.md`, keep its sections and checklist and fit this content into them.
 2. PR-only CI: `gh pr edit <n> --body-file <file>`, then `gh pr ready <n>`. Push CI or no CI: `gh pr create --base <default-branch> --head <branch> --title "<title>" --body-file <file>`.
 3. **Stop** and hand over:
 

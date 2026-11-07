@@ -221,6 +221,10 @@ What it does, in one paragraph: it starts in a clean session on `sonnet`, reads 
 
 # Both modes
 
+## Prose — MANDATORY
+
+Reply to the user in the language the user writes in (pt-BR when it is Portuguese), in STE, following the `ste-writing` skill. The same skill governs the text you write yourself: the epic, glossary and ADR prose, and the pull request description (File mode). The agents' answers and the blocks that agents return to you are not in scope. The spike applies the skill to the prose it writes, and the review gate checks it as an obligation. Where the `humanizer` skill and `ste-writing` disagree, `ste-writing` wins.
+
 ## Internal session state
 
 Track internally (no need to expose it to the user every turn):

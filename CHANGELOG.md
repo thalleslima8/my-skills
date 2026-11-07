@@ -2,6 +2,20 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.12.0] - 2026-11-06
+
+### Added
+
+- `ste-writing` **skill** (`plugins/workflow/skills/ste-writing/`): ASD-STE100 Simplified Technical English for replies to the user and for prose written to files and pull requests. Twelve flags (V1 to V12: ambiguous word choice, present-perfect or complex tense, passive with an unclear actor, multi-instruction sentence, noun cluster over three nouns, dropped words, sentence over 20 words in a procedure or 25 in descriptive text, phrasal verb, nominalized action, semicolon, hedge stack, marketing adjective). Four modes: reply, rewrite (the rewritten text alone, no preamble, no mode announcement, no change summary, plus an optional one-line `Kept as-is:` note), file (final prose only in the file) and check (one line per violation, only on request). In an existing document it changes only the lines the change adds or edits. A Portuguese (pt-BR) adaptation gives the same twelve flags with Portuguese signals and examples; no official Portuguese STE exists, so it has no official dictionary, and the `Kept as-is:` label becomes `Mantido como está:`. It does not ship the ASD dictionary; a project can name a word list in its `CLAUDE.md`.
+
+### Changed
+
+- `/spike`, `/flow`, `/analyst`, `/arquiteto`, `/qa`, `/infra`: a "Prose — MANDATORY" section. Replies to the user are in STE, in the language the user writes in (pt-BR for a Portuguese user). Prose in a file follows the language of that document.
+- `spike` command and agent: STE rule for the prose they write, and a new definition-of-done check **5.1 Prose** (fix rounds run it too). The agent reports the evidence under `Obligations`. The structured blocks that agents return to `/flow` are out of scope.
+- `flow-execution`: the rule register gets the obligation `STE-1` (SHOULD) on every build, so the review gate checks the prose; the pull request description is written in STE.
+- `humanizer` skill (adapted from [blader/humanizer](https://github.com/blader/humanizer), MIT; the `LICENSE` and attribution are kept). Modification in this version: a "Precedence over this skill" section. When `ste-writing` is in force, the humanizer runs only for its content patterns (§1 to §5, §12 to §18, §22 to §25), before the STE pass. Voice matching, varied sentence length, contractions, asides and its output format are suspended.
+- `workflow` plugin version `0.11.0` → `0.12.0`; `writing` plugin version `0.2.0` → `0.3.0`; marketplace version `0.11.0` → `0.12.0`.
+
 ## [0.11.0] - 2026-10-15
 
 Driven by the transcripts of three `/flow` runs on 0.10.0. The specialist rounds were cheap (about 20k tokens per call, under 1% of a run). The cost was the spike: each call ran 76 to 158 steps and reached 317k to 604k tokens of context, re-read on every step, and together the spike calls were 80–90% of every run. Two causes: questions surfaced only after the spike had explored for dozens of steps (one slice returned 7 questions after finishing 3 items, one of them an interface the epic's own checklist announced), and the rule "continue the same agent" resumed those large contexts for every answer, fix and polish round. Each call also re-read the standards files and the whole epic (about 40k tokens together), and the orchestrating session ran on the session's model. The changes follow what others report: plan before code and keep context use at 40–60% (HumanLayer's research/plan/implement), one bounded unit per fresh context with state in files (Anthropic's harness for long-running agents), a fresh implementer per task with questions answered before it starts and a model per role (obra/superpowers' subagent-driven-development), and a clarify step before planning (GitHub Spec Kit). The spike stays on `opus`: the savings come from smaller contexts, not from a cheaper implementer, because a bug that reaches the pull request costs more than the tokens a cheaper model would save.

@@ -50,6 +50,8 @@ When `/flow` continues you with a message that carries only some blocks (`[ANSWE
 
 **Scope.** Nothing beyond what the epic asks. No comments, docstrings or type annotations added to code you did not change. No rewrite of the project's internal building blocks — extension first. Do not reopen a `DA-###`.
 
+**Prose in STE.** Every sentence you add or edit in a `.md` file (README, CHANGELOG, docs, epic text, ADR), in a code comment and in the commit message body follows the `ste-writing` skill (ASD-STE100), in File mode: only the final prose goes in the file. Change only the lines you add or edit in an existing document. The structured blocks you return to `/flow` are not in scope. The run's review gate checks this as an obligation of the register.
+
 ---
 
 ## Context budget — MANDATORY
@@ -97,13 +99,14 @@ Run every check over the whole change (`git diff HEAD` plus the untracked files)
 3. **Claims.** Every factual statement the change adds or edits — in docs, changelogs, comments, test names, error messages — is true against the repository: a version exists (`git tag`, the package manifests), a named type, member, command or file exists under that name, a compatibility or behavior claim ("no breaking change", "only a warning", "returns 404") is demonstrated by a test or by the code. A statement about an external system you cannot confirm from the repository is worded as something to verify, and listed under `Claims`.
 4. **Acceptance.** Every item you marked `- [x]` and every acceptance criterion of these phases maps to code and to a test. An item you could not finish stays `- [ ]` and goes under `Gaps`.
 5. **Leftovers.** Read your own diff once from top to bottom: debug code, TODOs, commented-out code, names made stale by a rename (search the old name across the repository, docs included).
+5.1. **Prose.** Run the `ste-writing` pass (flags V1 to V12) over every sentence the change adds or edits in a `.md` file, a code comment and the commit message body. Fix each flag. A README, CHANGELOG entry or doc that was not checked is not delivered. Evidence goes in `Obligations`.
 6. **Verify.** Run the project's formatter/linter, then every `[VERIFY]` command exactly as given, on the whole suite, never a subset. Fix what your change broke. A new warning is a failure.
 
 ---
 
 ## Fix rounds
 
-With a `[FIX REQUEST]`, address only its items, then run checks 3, 5 and 6 of the definition of done on what you touched.
+With a `[FIX REQUEST]`, address only its items, then run checks 3, 5, 5.1 and 6 of the definition of done on what you touched.
 
 - **`review`** — each item names a rule. **Fix the class, not the instance:** sweep the whole change for every occurrence of that rule, not only the locations listed, and fix them all; `Fixed` lists every location you changed. You may contest a finding with a reason — for a SHOULD rule, a reason an architect could accept as a justified deviation; for a MUST rule, only that the finding is wrong (the rule does not apply, or the code does not break it). If a MUST rule should be excepted here, do not contest: return `BLOCKED` of kind `question` asking for an exception to that rule ID. A finding listed as upheld earlier is fixed, never contested again.
 - **`polish`** — non-blocking findings (recommendations, possible smells, spec and claim findings). Fix each one that is right and within the epic's scope. Decline, with a one-line reason, one that is wrong, that needs a decision the epic does not make, or that would change behavior the epic does not ask for. Never `BLOCKED` in a polish round: what needs a decision is declined and goes to the pull request.
@@ -134,7 +137,7 @@ Epic: {path, after any move} ({in progress | done})
 Phases completed: {list, or "none — fix round"}
 Summary: {what changed and why, by layer, at most 8 lines}
 Rules: {N} checked, from the register — {"all ok", or each rule not ok: {rule ID or file:line} — {excepted by DA-### | deviation: reason | not verifiable: what is missing}}
-Obligations: {each required thing and where it is: tests, changelog, docs, index — or "none apply"}
+Obligations: {each required thing and where it is: tests, changelog, docs, index, the STE pass over the prose with any `Kept as-is:` line — or "none apply"}
 Claims: {"verified", or each statement not confirmed from the repository: location — what would confirm it}
 Gaps: {items of these phases left - [ ] and why — or "none"}
 Verify: {each command run — its result line}
