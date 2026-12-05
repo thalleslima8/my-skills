@@ -1,0 +1,105 @@
+"""Build bounded work requests and advance authenticated workflow stages."""
+from __future__ import annotations
+
+from collections.abc import Mapping
+import json
+
+from runtime import CORE, delivery_errors, ready_stages, schema_check
+
+MAX_HANDOFF_BYTES = 24_000
+
+
+def load_workflow(name):
+    if name not in {"mediate", "plan", "implement-slice", "review-full",
+                    "review-delta", "delivery", "resume"}:
+        raise ValueError("unknown workflow")
+    return json.loads((CORE / "workflows" / (name + ".json")).read_text())
+
+
+def workflow_state(run_id, branch, revision, workflow):
+    load_workflow(workflow)
+    state = dict(version=1, run_id=run_id, branch=branch, revision=revision,
+                 workflow=workflow, reports={})
+    schema_check("run", state)
+    return state
+
+
+def get_requests(state, context, role_scopes):
+    """Host supplies minimal identifiers and context, not full transcripts."""
+    schema_check("run", state)
+    if not isinstance(context, Mapping):
+        raise ValueError("context must be a mapping")
+    flow = load_workflow(state["workflow"])
+    if {k for k, v in state["reports"].items() if v["status"] == "done"} - {
+        stage["id"] for stage in flow["stages"]
+    }:
+        raise ValueError("unknown stored stage")
+    done = {k for k, v in state["reports"].items() if v["status"] == "done"}
+    pending = ready_stages(flow, done)
+    requests = []
+    for stage in pending:
+        if stage["id"] in state["reports"]:
+            continue  # Host must explicitly retry or resume a non-done stage.
+        role = stage["role"]
+        allowed_context = role_scopes.get(role, ())
+        visible = {k: context[k] for k in allowed_context if k in context}
+        prior = {k: state["reports"][k]["evidence"] for k in stage["after"]}
+        request = dict(id=stage["id"], role=role, procedure=stage["procedure"],
+                       context=visible, prior=prior, revision=state["revision"],
+                       run_id=state["run_id"], expected=stage["evidence"])
+        if len(json.dumps(request).encode()) > MAX_HANDOFF_BYTES:
+            raise ValueError("stage context is over budget; use narrower artifact references")
+        requests.append(request)
+    return requests
+
+
+def submit(state, stage_id, role, report, *, trusted_evidence,
+           gate_context=None):
+    """Accept normalized results only from the host-bound role channel."""
+    schema_check("run", state)
+    schema_check("stage-report", report)
+    if report["revision"] != state["revision"]:
+        raise ValueError("stale stage result")
+    flow = load_workflow(state["workflow"])
+    done = {k for k, v in state["reports"].items() if v["status"] == "done"}
+    available = {s["id"]: s for s in ready_stages(flow, done)}
+    if stage_id not in available or stage_id in state["reports"]:
+        raise ValueError("stage is not open")
+    stage = available[stage_id]
+    if role != stage["role"]:
+        raise PermissionError("wrong role for the stage")
+    if len(json.dumps(report).encode()) > MAX_HANDOFF_BYTES:
+        raise ValueError("stage result is over budget")
+    if report["status"] == "done":
+        actual = set(report["evidence"])
+        if actual != set(stage["evidence"]) or not actual <= set(trusted_evidence):
+            raise ValueError("missing host-verified stage evidence")
+        if stage_id in {"full-gate", "delta-gate", "check-evidence"}:
+            if not gate_context:
+                raise ValueError("gate stages require trusted delivery facts")
+            errors = delivery_errors(
+                gate_context["requirements"], gate_context["evidence"],
+                trusted_revision=state["revision"], repository=gate_context["repository"],
+                approval_key=gate_context.get("approval_key"), maintainers=gate_context.get("maintainers", ()),
+            )
+            if errors:
+                raise ValueError("delivery blocked: " + "; ".join(errors))
+        if stage_id == "counter-round":
+            rounds = trusted_evidence["counter-round-disposition"]
+            if type(rounds) is not int or not 0 <= rounds <= 1:
+                raise ValueError("a question permits at most one counter-argument")
+        if stage_id == "approve-readiness" and trusted_evidence["readiness-record"] is not True:
+            raise ValueError("critical prerequisites for implementation are unresolved")
+    result = {**state, "reports": {**state["reports"], stage_id: report}}
+    schema_check("run", result)
+    return result
+
+
+def reopen(state, stage_id, role):
+    """Explicitly resume the same blocked or handed-off stage, never a done one."""
+    schema_check("run", state)
+    if role != "orchestrator" or state["reports"].get(stage_id, {}).get("status") not in {
+        "blocked", "handoff"
+    }:
+        raise PermissionError("only the host's orchestrator may reopen an incomplete stage")
+    return {**state, "reports": {k: v for k, v in state["reports"].items() if k != stage_id}}

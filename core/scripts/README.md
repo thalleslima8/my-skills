@@ -18,3 +18,11 @@ Checkpoint writes use a lock and expected digest. On a crash that leaves a
 lock, confirm the writer is no longer active, inspect the checkpoint, and have
 the trusted host remove the stale lock before retry. Use an isolated workspace
 which agents cannot mutate concurrently with trusted operations.
+
+`engine.py` exposes host-driven stage requests, evidence-bound advancement
+and explicit reopening after a blocked result or handoff. Keep the returned
+run artifact in trusted storage; store its reference with the durable workflow
+checkpoint. The host is responsible for providing distinct sessions for the
+initial opinions and withholding each initial result from the other. Do not
+provide the same accumulated context to both. Provider token input follows the
+bounded request; it is not estimated from the total transcript.

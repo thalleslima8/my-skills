@@ -1,0 +1,811 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "version",
+    "run_id",
+    "branch",
+    "revision",
+    "workflow",
+    "reports"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+    },
+    "workflow": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reports": {
+      "type": "object",
+      "properties": {
+        "analyst-initial": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "approve-readiness": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "architect-initial": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "assess-change": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "assess-security": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "check-evidence": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "checkpoint": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "compare": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "counter-round": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "delta-gate": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "frame": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "full-gate": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "implement": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "record-decision": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "register": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "restore-context": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "review-fix": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "scope-slices": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "specify": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "start": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "validate-checkpoint": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "verify": {
+          "type": "object",
+          "required": [
+            "revision",
+            "status",
+            "evidence",
+            "next_action"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked",
+                "handoff"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            "next_action": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
