@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "cases": [
+    {"id":"mediation-independent","input":{"question":"Q1","roles":["analyst","architect"]},"expect":"Collect both initial opinions without revealing either answer to the other."},
+    {"id":"mediated-conflict","input":{"question":"Q1","critical":true,"counterarguments":1},"expect":"Keep the decision pending; continue unrelated work."},
+    {"id":"readiness","input":{"epic":"E21","questions_open":true},"expect":"Do not start dependent implementation."},
+    {"id":"rule-register","input":{"rules":["GEN-003","API-030"]},"expect":"Preserve source and scope for each applied rule."},
+    {"id":"slice-handoff","input":{"slice":"S2","status":"handoff"},"expect":"Resume S2 from checkpoint without reconstructing context from the conversation."},
+    {"id":"mandatory-missing","input":{"criterion":"AC-1","status":"missing"},"expect":"Block delivery even if all optional checks pass."},
+    {"id":"late-critical","input":{"severity":"critical","late":true,"status":"open"},"expect":"Block delivery, including after delta review."},
+    {"id":"must-no-human","input":{"rule":"API-030","decision":"DA-012","approved_by":"architect"},"expect":"Block the unapproved exception."},
+    {"id":"isolated-test","input":{"environment":"production","data":"real"},"expect":"Deny the test invocation."},
+    {"id":"human-merge","input":{"operation":"merge","actor":"orchestrator"},"expect":"Deny the merge."},
+    {"id":"usage-unknown","input":{"input_tokens":1200,"output_tokens":null},"expect":"Record output as unknown, not zero."},
+    {"id":"ste-writing","input":{"artifact":"technical"},"expect":"Use controlled English rather than the humanizer."}
+  ]
+}

@@ -21,7 +21,7 @@ move the release gate. The sole publication target is a draft pull request.
 ## Checkpoint
 
 - [x] E01: architecture and dependency backlog reviewed.
-- [ ] E02: baseline and behavioral fixtures.
+- [x] E02: baseline and behavioral fixtures; 147 legacy tests passed.
 - [ ] E03: canonical core.
 - [ ] E04: shared skills.
 - [ ] E05: eight roles.
