@@ -24,7 +24,7 @@ move the release gate. The sole publication target is a draft pull request.
 - [x] E02: baseline and behavioral fixtures; 147 legacy tests passed.
 - [x] E03: canonical core, versioned manifest and repository guidance.
 - [x] E04: 12 extracted open-format skills and a provenance map.
-- [ ] E05: eight roles.
+- [x] E05: eight role contracts and declared capability policy.
 - [ ] E06: independent workflows.
 - [ ] E07: runtime and state.
 - [ ] E08: adapters.

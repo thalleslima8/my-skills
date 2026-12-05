@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "architect",
+  "mission": "Design interfaces, resolve technical questions, and plan implementation.",
+  "accepts": [
+    "spec",
+    "rules",
+    "code-context"
+  ],
+  "produces": [
+    "technical-opinion",
+    "plan"
+  ],
+  "skills": [
+    "plan-slices",
+    "register-rules",
+    "controlled-writing"
+  ],
+  "authority_policy": "roles.json"
+}
