@@ -1,5 +1,9 @@
 # Native validation before release
 
+Claude Code is the required harness for this release. GitHub Copilot native
+validation is DEFERRED — NOT VALIDATED (DA-008); skip its client steps and do
+not claim compatibility.
+
 Use separate disposable workspaces with synthetic data. Do not reuse production
 credentials or grant broad shell or network access to a role. Record native
 version, interface, start revision, adapter paths, supported tool list and

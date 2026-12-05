@@ -17,6 +17,13 @@ move the release gate. The sole publication target is a draft pull request.
 | E09 ai-dev CLI | E08 | Verify init, migrate, check, doctor, upgrade, rollback, adapter add, no-write migration/upgrade previews, conflict refusal and preservation of user-owned files. |
 | E10 Starter kit | E09 | Publish compatibility-safe starter instructions and harness-agnostic template; exercise new project and legacy onboarding using the CLI. |
 | E11 Verification | E10 | Execute compatibility and regression suites, inspect generated assets, report native harness status and disclose gaps. Verify both draft PRs; do not merge. |
+| E12 Functional parity | E01 | Obligation-level matrix: legacy source, obligation, v2 destination, enforcement, evaluation, status. Each obligation has a verified equivalent or an approved scope change. |
+| E13 Operational runtime | E12 contracts | Native entry point, engine, adapter, trusted host and eight roles. Allowed edit succeeds; out-of-scope edit and unauthorized operation fail; contexts and tests are isolated; resume succeeds; stale evidence is rejected. |
+| E14 Workflow composition | E12, E13 | Feature, bug fix, code review and PR feedback run end to end without legacy flow; other workflows have complete contracts and validation criteria. |
+| E15 Packages and versions | E01 | Installable CLI, immutable versions with integrity, project config and lockfile, explicit upgrade and rollback. Two projects use different versions at the same time. |
+| E16 Starter integration | E15 | Owned by ai-starter-kit PR #1; no duplicated framework logic. |
+| E17 Native and cross-platform | E13, E15 | Claude Code validation of contexts, scoped writes, isolated runner, resume, reviews and permissions. Linux and Windows CI. |
+| E18 Behavior and release | E14, E16, E17 | v1 and v2 comparison, gate scenarios, new-project and legacy end-to-end runs, updated documentation. No automatic merge. |
 
 ## Checkpoint
 
@@ -27,10 +34,14 @@ move the release gate. The sole publication target is a draft pull request.
 - [x] E05: eight role contracts and declared capability policy.
 - [x] E06: seven independently validated workflow graphs.
 - [x] E07: deterministic runtime, schemas, state and 9 runtime tests.
-- [x] E08: deterministic Claude Code and Copilot read-only profiles; 3 adapter tests.
-- [x] E09: ai-dev commands, dry runs, ownership, rollback and 7 CLI tests.
-- [x] E10: opt-in starter kit (companion Draft PR #1; commit 72aa2cb).
+- [ ] E08 (reopened): deterministic Claude Code and Copilot read-only profiles; 3 adapter tests.
+- [ ] E09 (reopened): ai-dev commands, dry runs, ownership, rollback and 7 CLI tests.
+- [ ] E10 (reopened): opt-in starter kit (companion Draft PR #1; commit 72aa2cb).
 - [ ] E11: deterministic verification run; native execution and trusted isolation smoke remain open.
+- [ ] E12–E18: not started, except the W01–W04 part of E17 (see evidence).
+
+The consolidated review on PR #1 reopened unmet acceptance. E01–E07 describe
+the structural foundation only; the E12 audit can reopen them.
 
 E01 evidence: inspected both tracked layouts and default heads, legacy execution
 and review rules, marketplace metadata, usage reporting, and starter conventions.
