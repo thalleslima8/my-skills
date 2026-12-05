@@ -18,7 +18,7 @@ still requires native provider validation for unattended execution.
 
 ## Executed checks
 
-- Portable suite: 25 tests passed, including 12 baseline contract subcases.
+- Portable suite: 28 tests passed, including 12 baseline contract subcases.
   The declarative instructions for controlled writing and the rule register
   are checked structurally; that is not a model behavior evaluation.
 - Legacy HTTP helper: 147 tests passed. It uses loopback and temporary fixtures.

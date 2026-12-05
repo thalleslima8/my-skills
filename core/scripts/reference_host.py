@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import hashlib
+import stat
 
 from engine import get_requests, reopen, submit
 from runtime import Broker, TrustedContext, atomic_write, state_read, state_write
@@ -66,6 +67,7 @@ class ReferenceHost:
             if path.exists():
                 if not path.is_file() or path.stat().st_size > MAX_EDIT_BYTES:
                     raise ValueError("existing path is not an eligible text file")
+                mode = stat.S_IMODE(path.stat().st_mode)
                 previous = path.read_bytes()
                 previous.decode("utf-8")
                 if b"\0" in previous:
@@ -73,9 +75,10 @@ class ReferenceHost:
                 current_digest = hashlib.sha256(previous).hexdigest()
             else:
                 current_digest = None
+                mode = 0o644
             if current_digest != expected_digest:
                 raise ValueError("file changed since proposal was reviewed")
-            atomic_write(path, payload)
+            atomic_write(path, payload, mode=mode & 0o777)
             return hashlib.sha256(payload).hexdigest()
 
         return Broker(self.project_root, actor, {"write-product-scope": handler}).invoke(

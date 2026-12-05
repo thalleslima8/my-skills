@@ -30,7 +30,7 @@ move the release gate. The sole publication target is a draft pull request.
 - [x] E08: deterministic Claude Code and Copilot read-only profiles; 3 adapter tests.
 - [x] E09: ai-dev commands, dry runs, ownership, rollback and 7 CLI tests.
 - [x] E10: opt-in starter kit (companion Draft PR #1; commit 72aa2cb).
-- [ ] E11: final verification.
+- [ ] E11: deterministic verification run; native execution and trusted isolation smoke remain open.
 
 E01 evidence: inspected both tracked layouts and default heads, legacy execution
 and review rules, marketplace metadata, usage reporting, and starter conventions.

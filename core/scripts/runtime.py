@@ -101,10 +101,11 @@ def migration_safe_path(root, relative):
     return cursor
 
 
-def atomic_write(path, data):
+def atomic_write(path, data, mode=0o600):
     fd, name = tempfile.mkstemp(prefix=".ai-dev-", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as f:
+            os.fchmod(f.fileno(), mode) if hasattr(os, 'fchmod') else os.chmod(name, mode)
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
