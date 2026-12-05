@@ -48,3 +48,17 @@ still requires native provider validation for unattended execution.
 Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
 -s tests/v2 -v` and `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
 -s plugins/workflow/skills/api/tests -v` from the repository root.
+
+## W01-W04 batch (commit 9539bee)
+
+- GitHub CI run 47527891701: Windows 2025 ran 39 tests with no skips; Ubuntu
+  24.04 ran 39 with 2 skips (Windows-only junction tests). Legacy HTTP helper:
+  147 tests, 9 skipped on Windows and none on Ubuntu.
+- Maintainer host, Windows 11, non-elevated: 39 tests, 38 passed, the symlink
+  test skipped (NOT VALIDATED there). Both junction tests passed.
+- Before the fix, `init` wrote 20 files outside a project whose `.claude` was a
+  junction. The runtime now refuses that path.
+- Limits: the hosted Windows runner is elevated, so its symlink result is not
+  non-administrator evidence. Path checks do not stop a concurrent process
+  that swaps a directory after the check. 8.3 short names of protected paths
+  are not covered. No native model session ran for this batch.
