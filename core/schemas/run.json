@@ -34,778 +34,111 @@
       "type": "object",
       "properties": {
         "analyst-initial": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "approve-readiness": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "architect-initial": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "assess-change": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "assess-security": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "check-evidence": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "checkpoint": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "compare": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "counter-round": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "delta-gate": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "frame": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "full-gate": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "implement": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "record-decision": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "register": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "restore-context": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "review-fix": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "scope-slices": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "specify": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "start": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "validate-checkpoint": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         },
         "verify": {
-          "type": "object",
-          "required": [
-            "revision",
-            "status",
-            "evidence",
-            "next_action"
-          ],
-          "properties": {
-            "revision": {
-              "type": "string",
-              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "done",
-                "blocked",
-                "handoff"
-              ]
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "uniqueItems": true
-            },
-            "next_action": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/stage-report"
         }
       },
       "additionalProperties": false
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "stage-report": {
+      "type": "object",
+      "required": [
+        "revision",
+        "status",
+        "evidence",
+        "next_action"
+      ],
+      "properties": {
+        "revision": {
+          "type": "string",
+          "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "done",
+            "blocked",
+            "handoff"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "next_action": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
 }

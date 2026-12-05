@@ -14,12 +14,19 @@ CORE = Path(__file__).resolve().parents[1]
 MAX_STATE_BYTES = 1_000_000
 
 
-def validate(value, schema, location="$"):
+def validate(value, schema, location="$", definitions=None):
     """Validate the restricted JSON Schema vocabulary used by the core."""
+    if definitions is None:
+        definitions = schema.get("$defs", {})
+    if "$ref" in schema:
+        ref = schema["$ref"]
+        if set(schema) != {"$ref"} or not ref.startswith("#/$defs/") or ref[8:] not in definitions:
+            raise ValueError(f"{location}: unsupported schema reference")
+        return validate(value, definitions[ref[8:]], location, definitions)
     known = {
         "$schema", "$id", "title", "type", "const", "enum", "pattern", "minimum",
         "minLength", "minItems", "uniqueItems", "properties", "required",
-        "additionalProperties", "items",
+        "additionalProperties", "items", "$defs",
     }
     if set(schema) - known:
         raise ValueError(f"{location}: unknown schema keyword")
@@ -40,7 +47,7 @@ def validate(value, schema, location="$"):
         if schema.get("additionalProperties") is False and value.keys() - properties.keys():
             raise ValueError(f"{location}: unexpected field")
         for key in value.keys() & properties.keys():
-            validate(value[key], properties[key], f"{location}.{key}")
+            validate(value[key], properties[key], f"{location}.{key}", definitions)
     if isinstance(value, list):
         if len(value) < schema.get("minItems", 0):
             raise ValueError(f"{location}: missing items")
@@ -48,7 +55,7 @@ def validate(value, schema, location="$"):
             raise ValueError(f"{location}: duplicate item")
         for index, item in enumerate(value):
             if "items" in schema:
-                validate(item, schema["items"], f"{location}[{index}]")
+                validate(item, schema["items"], f"{location}[{index}]", definitions)
     if isinstance(value, str):
         if len(value) < schema.get("minLength", 0):
             raise ValueError(f"{location}: empty value")

@@ -41,8 +41,10 @@ def get_requests(state, context, role_scopes):
         if stage["id"] in state["reports"]:
             continue  # Host must explicitly retry or resume a non-done stage.
         role = stage["role"]
-        allowed_context = role_scopes.get(role, ())
-        visible = {k: context[k] for k in allowed_context if k in context}
+        allowed_context = set(role_scopes.get(role, ()))
+        if state["workflow"] == "mediate" and stage["id"] in {"analyst-initial", "architect-initial"}:
+            allowed_context &= {"question", "rules", "scope", "source_refs"}
+        visible = {k: context[k] for k in sorted(allowed_context) if k in context}
         prior = {k: state["reports"][k]["evidence"] for k in stage["after"]}
         request = dict(id=stage["id"], role=role, procedure=stage["procedure"],
                        context=visible, prior=prior, revision=state["revision"],

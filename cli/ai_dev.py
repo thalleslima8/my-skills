@@ -112,9 +112,6 @@ def plan(root, command, providers):
     old_paths = set(old["files"]) if old else set()
     if "AGENTS.md" in old_paths:
         new["AGENTS.md"] = read(root, "AGENTS.md")
-    elif command != "migrate" and read(root, "AGENTS.md") is None:
-        # The editable project guide is deliberately not owned by the installer.
-        pass
     for path in new:
         if path not in old_paths and read(root, path) is not None:
             raise ValueError("refusing to overwrite unmanaged file: " + path)
