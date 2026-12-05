@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "implement-slice",
+  "stages": [
+    {
+      "id": "start",
+      "role": "orchestrator",
+      "procedure": "checkpoint-run",
+      "after": [],
+      "evidence": [
+        "scoped-assignment"
+      ]
+    },
+    {
+      "id": "implement",
+      "role": "developer",
+      "procedure": "implement-slice",
+      "after": [
+        "start"
+      ],
+      "evidence": [
+        "implementation-result"
+      ]
+    },
+    {
+      "id": "verify",
+      "role": "tester",
+      "procedure": "verify-acceptance",
+      "after": [
+        "implement"
+      ],
+      "evidence": [
+        "isolated-test-evidence"
+      ]
+    },
+    {
+      "id": "checkpoint",
+      "role": "orchestrator",
+      "procedure": "checkpoint-run",
+      "after": [
+        "verify"
+      ],
+      "evidence": [
+        "slice-checkpoint"
+      ]
+    }
+  ]
+}

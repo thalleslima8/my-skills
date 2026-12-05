@@ -25,7 +25,7 @@ move the release gate. The sole publication target is a draft pull request.
 - [x] E03: canonical core, versioned manifest and repository guidance.
 - [x] E04: 12 extracted open-format skills and a provenance map.
 - [x] E05: eight role contracts and declared capability policy.
-- [ ] E06: independent workflows.
+- [x] E06: seven independently validated workflow graphs.
 - [ ] E07: runtime and state.
 - [ ] E08: adapters.
 - [ ] E09: CLI.
