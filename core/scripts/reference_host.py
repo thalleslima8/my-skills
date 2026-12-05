@@ -10,7 +10,7 @@ import hashlib
 import re
 import stat
 
-from engine import get_requests, reopen, submit
+from engine import get_requests, next_fix_round, reopen, submit
 from runtime import Broker, TrustedContext, atomic_write, state_read, state_write
 
 PROTECTED = frozenset({
@@ -52,6 +52,21 @@ class ReferenceHost:
         state, digest = state_read(self.state_root, "run")
         self._current(state)
         return state_write(self.state_root, reopen(state, stage, actor.role), digest, "run")
+
+    def start_fix_round(self, actor, kind):
+        """Move the stored run to this host's corrected revision.
+
+        The stored counters apply after a restart. An exhausted budget is
+        written to the run as a blocker before the error.
+        """
+        state, digest = state_read(self.state_root, "run")
+        if not state:
+            raise ValueError("no run to correct")
+        new = next_fix_round(state, kind, actor.role, self.revision)
+        digest = state_write(self.state_root, new, digest, "run")
+        if "blocker" in new:
+            raise ValueError("run is blocked: " + new["blocker"])
+        return digest
 
     def apply_text_proposal(self, actor, relative_path, expected_digest, content):
         """Apply a single approved product edit; no shell or binary payload."""

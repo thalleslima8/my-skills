@@ -29,6 +29,7 @@ def get_requests(state, context, role_scopes):
     schema_check("run", state)
     if not isinstance(context, Mapping):
         raise ValueError("context must be a mapping")
+    _not_blocked(state)
     flow = load_workflow(state["workflow"])
     if {k for k, v in state["reports"].items() if v["status"] == "done"} - {
         stage["id"] for stage in flow["stages"]
@@ -60,6 +61,7 @@ def submit(state, stage_id, role, report, *, trusted_evidence,
     """Accept normalized results only from the host-bound role channel."""
     schema_check("run", state)
     schema_check("stage-report", report)
+    _not_blocked(state)
     if report["revision"] != state["revision"]:
         raise ValueError("stale stage result")
     flow = load_workflow(state["workflow"])
@@ -112,9 +114,42 @@ def record_fix_round(state, kind, role):
     return {**state, "fix_rounds": rounds}
 
 
+GATE_STAGES = ("full-gate", "delta-gate", "check-evidence")
+
+
+def _not_blocked(state):
+    if "blocker" in state:
+        raise ValueError("run is blocked: " + state["blocker"])
+
+
+def next_fix_round(state, kind, role, revision):
+    """Open the delta review of a corrected revision, or record a blocker.
+
+    A review round follows a blocked gate. A CI round follows a passed or
+    blocked gate. The counters stay with the run; only the stage reports reset.
+    The returned state has a "blocker" when the budget is exhausted.
+    """
+    schema_check("run", state)
+    _not_blocked(state)
+    accepted = {"review": {"blocked"}, "ci": {"blocked", "done"}}.get(kind, set())
+    if not any(state["reports"].get(s, {}).get("status") in accepted for s in GATE_STAGES):
+        raise ValueError("no gate result permits this fix round")
+    if revision == state["revision"]:
+        raise ValueError("a fix round needs a new revision")
+    if role != "orchestrator":
+        raise PermissionError("only the host's orchestrator opens a fix round")
+    if state.get("fix_rounds", {}).get(kind, 0) >= MAX_FIX_ROUNDS:
+        return {**state, "blocker": f"{kind} fix rounds are exhausted"}
+    result = {**record_fix_round(state, kind, role), "revision": revision,
+              "workflow": "review-delta", "reports": {}}
+    schema_check("run", result)
+    return result
+
+
 def reopen(state, stage_id, role):
     """Explicitly resume the same blocked or handed-off stage, never a done one."""
     schema_check("run", state)
+    _not_blocked(state)
     if role != "orchestrator" or state["reports"].get(stage_id, {}).get("status") not in {
         "blocked", "handoff"
     }:

@@ -1,7 +1,10 @@
 # E15 proposed contracts: project configuration and lockfile
 
-Status: **PROPOSAL, NOT APPROVED.** The CLI does not read these files yet.
-Consumers such as the starter kit can plan against them and must not ship them.
+Status: **DIRECTION SELECTED by the integration decision on PR #1, PARTLY
+IMPLEMENTED.** `ai-dev fetch`, the verified cache and first-use confirmation
+exist (rules 4, 6, 8). The CLI does not read project configuration or lockfiles
+yet, and the schemas below do not have the refinements of that decision.
+Consumers can plan against them and must not ship them.
 
 ## Files in a project
 
@@ -18,7 +21,8 @@ Both files are committed. Examples are in `proposals/examples/`.
 2. Identity is the commit and the SHA-256 of the canonical content, not the
    tag. A tag that resolves to another commit than the lock is an error.
 3. The content digest is the SHA-256 of one line per file, `<sha256>  <path>`,
-   sorted by path, for `core/` and `adapters/`, with managed text line endings.
+   sorted by path, for `ai-dev`, `adapters/`, `cli/` and `core/`, over the Git
+   blob bytes. Links, submodules, unsafe names and case collisions are refused.
 4. Network access happens only in `ai-dev fetch <version>` and `upgrade --to`,
    from sources in a user-level allow list. A project file cannot add a source.
 5. `check`, `rollback` and installation of a cached version work offline.

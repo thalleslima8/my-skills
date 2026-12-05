@@ -42,7 +42,8 @@ move the release gate. The sole publication target is a draft pull request.
   behavior evaluations and v1 comparison remain.
 - [ ] E13: prototype and threat model only (`e13-threat-model.md`).
 - [ ] E14, E16, E18: not started.
-- [ ] E15: contract proposal only (`e15-contracts.md`).
+- [ ] E15: `fetch`, verified cache and first-use pin; project config, lockfile,
+  upgrade, rollback and packaging remain (`e15-contracts.md`).
 - [ ] E17: W01, W02, W04 accepted provisionally; W03 PARTIAL.
 
 The consolidated review on PR #1 reopened unmet acceptance. E04–E07 are

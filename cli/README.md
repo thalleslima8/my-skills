@@ -2,7 +2,8 @@
 
 Requires Python 3.10 or newer; no downloaded Python dependencies.
 Run the executable `ai-dev` from a pinned checkout. The CLI does not create
-Git branches, execute provider agents, ask for credentials or make network calls.
+Git branches, execute provider agents or ask for credentials. Only `fetch` uses
+the network.
 
 ```sh
 ./ai-dev init --root /path/to/project --adapter claude-code
@@ -35,3 +36,20 @@ before-images are only for the listed managed paths. Verify that there is no
 running writer before repairing those paths and clearing a stale journal or
 lock. The CLI expects a trusted workspace with no concurrent external writer.
 Treat printed `doctor` CLI presence as discovery, not native runtime validation.
+
+## Version cache (E15, partial)
+
+```sh
+./ai-dev fetch 2.1.0 --source https://github.com/OWNER/REPOSITORY
+```
+
+Needs Git. List the allowed sources in `<home>/sources.json` as
+`{"sources": ["https://..."]}`. `<home>` is `AI_DEV_HOME` or `~/.ai-dev`. A
+release is the tag `v<version>` whose `core/manifest.json` names that version.
+First use shows the commit and content digest and requires the full commit at a
+terminal. Without a terminal, a version with no pin is refused. A terminal check
+does not prove that a person answered if another process controls the terminal.
+Later calls for a cached version are offline and verify the content.
+
+No release tag exists yet. `init`, `check` and `upgrade` do not use the cache:
+project configuration and lockfile are not implemented.

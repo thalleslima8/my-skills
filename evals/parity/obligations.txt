@@ -137,7 +137,7 @@ REV-12|@CR|not verifiable|Report rules that cannot be verified|core/skills/revie
 REV-13|@CR|is a **delta gate**|Delta review rechecks open findings and reviews only the fix diff|core/skills/review-change/SKILL.md|prompt|-|partial
 REV-14|@FE|git add -A|Snapshot reviewed content to compute the next delta|-|none|-|missing
 REV-15|@CR|A **late finding**|Late non-critical findings do not block; late critical findings block (v2 change)|core/scripts/runtime.py|code|test_gates.FindingGateTest.test_may_advisory_and_late_should_do_not_block|partial
-REV-16|@FE|At most 2 fix rounds per epic for the review|Bounded review correction loop; the third failure stops|core/scripts/engine.py|code|test_gates.RunBudgetTest.test_third_fix_round_stops_and_counts_are_separate|partial
+REV-16|@FE|At most 2 fix rounds per epic for the review|Bounded review correction loop; the third failure stops|core/scripts/engine.py|code|test_reference_host.ReferenceHostTest.test_fix_rounds_survive_restart_and_exhaustion_blocks_the_run|partial
 REV-17|@FE|Fix the class, not the instance|Fix requests sweep the whole rule class|core/skills/review-change/SKILL.md|prompt|-|partial
 REV-18|@FE|arbitrated in a single round|One arbitration round for contested findings|core/skills/review-change/SKILL.md|prompt|-|partial
 REV-19|@FE|A MUST rule cannot be accepted as a deviation|Arbitration cannot waive a MUST|core/policies/roles.json|code|test_runtime.RuntimeTest.test_must_exception_requires_signed_human_approval|equivalent-unverified
@@ -151,7 +151,7 @@ GIT-04|@CC|type(scope): short description in the imperative mood|Conventional co
 GIT-05|@FE|Deviations:|Commit body carries decisions, deviations and open findings|-|none|-|missing
 CI-01|@FE|--exit-status|Watch CI after every push|-|none|-|missing
 CI-02|@FE|Flaky or infra|One re-run for flaky or infrastructure failures|-|none|-|missing
-CI-03|@FE|At most 2 fix rounds per epic for CI|Bounded CI correction loop through the review gate|core/scripts/engine.py|code|test_gates.RunBudgetTest.test_third_fix_round_stops_and_counts_are_separate|partial
+CI-03|@FE|At most 2 fix rounds per epic for CI|Bounded CI correction loop through the review gate|core/scripts/engine.py|code|test_reference_host.ReferenceHostTest.test_fix_rounds_survive_restart_and_exhaustion_blocks_the_run|partial
 CI-04|@FE|no run for this commit|Report a missing CI run instead of assuming success|-|none|-|missing
 PR-01|@FE|Do not open more than one pull request per run|One pull request per run, draft while incomplete|-|none|-|missing
 PR-02|@FE|Pull request description template|The description records order, decisions, deviations, findings and CI|-|none|-|missing

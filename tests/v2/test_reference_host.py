@@ -35,6 +35,51 @@ class ReferenceHostTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ReferenceHost(self.state, self.repo, "d" * 40).requests({}, {})
 
+    def test_fix_rounds_survive_restart_and_exhaustion_blocks_the_run(self):
+        actor = TrustedContext("orchestrator")
+        revisions = [c * 40 for c in "cdef"]
+
+        def host(revision):
+            return ReferenceHost(self.state, self.repo, revision)
+
+        def block_gate(revision):
+            current = host(revision)
+            stages = [("assess-security", "security"), ("assess-change", "reviewer")]
+            if current.requests({}, {})[0]["id"] == "review-fix":
+                stages = [("review-fix", "reviewer")]
+            for stage, role in stages:
+                evidence = [x for r in current.requests({}, {}) if r["id"] == stage
+                            for x in r["expected"]]
+                current.complete(stage, TrustedContext(role),
+                                 dict(revision=revision, status="done", evidence=evidence,
+                                      next_action="gate"),
+                                 trusted_evidence=dict.fromkeys(evidence, True))
+            gate = current.requests({}, {})[0]["id"]
+            current.complete(gate, actor, dict(revision=revision, status="blocked", evidence=[],
+                             next_action="fix"), trusted_evidence={})
+
+        self.host.begin(workflow_state("run", "feature/change", revisions[0], "review-full"))
+        with self.assertRaisesRegex(ValueError, "no gate result"):
+            host(revisions[1]).start_fix_round(actor, "review")
+        block_gate(revisions[0])
+        with self.assertRaisesRegex(ValueError, "new revision"):
+            host(revisions[0]).start_fix_round(actor, "review")
+        with self.assertRaises(PermissionError):
+            host(revisions[1]).start_fix_round(TrustedContext("developer"), "review")
+        for revision in revisions[1:3]:
+            host(revision).start_fix_round(actor, "review")
+            block_gate(revision)
+        with self.assertRaisesRegex(ValueError, "exhausted"):
+            host(revisions[3]).start_fix_round(actor, "review")
+        for call in (lambda: host(revisions[2]).requests({}, {}),
+                     lambda: host(revisions[2]).resume_stage("delta-gate", actor),
+                     lambda: host(revisions[3]).start_fix_round(actor, "ci")):
+            with self.assertRaisesRegex(ValueError, "run is blocked"):
+                call()
+        with self.assertRaisesRegex(ValueError, "changed"):
+            host(revisions[0]).begin(
+                workflow_state("run", "feature/change", revisions[0], "review-full"))
+
     def test_scoped_edit_respects_role_protected_path_and_digest(self):
         actor = TrustedContext("developer", ("test.txt", ".claude/agent.md"))
         payload = hashlib.sha256(b"hi").hexdigest()

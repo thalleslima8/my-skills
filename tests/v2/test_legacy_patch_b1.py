@@ -1,4 +1,8 @@
 from pathlib import Path
+from unittest import mock
+import hashlib
+import importlib.util
+import os
 import shutil
 import subprocess
 import sys
@@ -25,6 +29,7 @@ class ProposedMigrationPatchTest(unittest.TestCase):
                 path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
         patch = cls.tree / "b1.patch"
         patch.write_bytes(PATCH.read_bytes().replace(b"\r\n", b"\n"))
+        subprocess.run(["git", "init", "-q"], cwd=cls.tree, check=True)
         if not (cls.tree / SKILL / "scripts/instruction_layout.py").exists():
             run = subprocess.run(["git", "apply", str(patch)], cwd=cls.tree, capture_output=True,
                                  text=True)
@@ -63,7 +68,104 @@ class ProposedMigrationPatchTest(unittest.TestCase):
         self.assertEqual(self.resolve(directory), self.resolve(directory))
         self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, before)
 
-    def test_skill_pins_one_revision_for_both_files(self):
+    def module(self):
+        spec = importlib.util.spec_from_file_location("instruction_layout", self.script)
+        module = importlib.util.module_from_spec(spec)
+        with mock.patch.object(sys, "dont_write_bytecode", True):
+            spec.loader.exec_module(module)
+        return module
+
+    def test_imports_inside_markdown_code_and_comments_are_inactive(self):
+        for text in ("    @AGENTS.md\n", "\t@AGENTS.md\n", "~~~\n@AGENTS.md\n~~~\n",
+                     "````\n```\n@AGENTS.md\n````\n", "  ```md\n@AGENTS.md\n  ```\n",
+                     "<!-- a\n@AGENTS.md\nb -->\n", "use `@AGENTS.md` here\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self.resolve(self.project(CLAUDE=text)), (0, "CLAUDE.md"))
+        for text in ("a `<!--` span\n@AGENTS.md\n", "~~~\nx\n~~~\n@./AGENTS.md  \n",
+                     "<!-- x --> y\n@AGENTS.md\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self.resolve(self.project(CLAUDE=text, AGENTS="x")),
+                                 (0, "AGENTS.md"))
+
+    def test_unclosed_blocks_and_other_import_forms_stop(self):
+        for text in ("```\n@AGENTS.md\n", "<!--\n@AGENTS.md\n", "````\n```\n",
+                     "  @AGENTS.md\n", "See @AGENTS.md first.\n", "> @./AGENTS.md\n",
+                     "<!-- x --> @AGENTS.md\n"):
+            for files in ({"CLAUDE": text}, {"CLAUDE": text, "AGENTS": "x"}):
+                with self.subTest(files=files):
+                    self.assertEqual(self.resolve(self.project(**files))[0], 2)
+
+    def test_inaccessible_or_non_regular_files_are_not_absent(self):
+        module = self.module()
+        folder = Path(self.project())
+        (folder / "CLAUDE.md").mkdir()
+        with self.assertRaisesRegex(ValueError, "regular"):
+            module.instruction_file(folder)
+        with mock.patch.object(module.os, "lstat", side_effect=PermissionError("denied")):
+            with self.assertRaises(PermissionError):
+                module.instruction_file(self.project())
+
+    def test_linked_instruction_files_stop(self):
+        directory = Path(self.project(CLAUDE="@AGENTS.md\n", real="x"))
+        try:
+            os.symlink(directory / "real.md", directory / "AGENTS.md")
+        except OSError:
+            if os.environ.get("AI_DEV_REQUIRE_SYMLINKS"):
+                raise
+            self.skipTest("symlinks need privilege on this host")
+        self.assertEqual(self.resolve(directory)[0], 2)
+
+    def test_template_files_come_from_one_commit(self):
+        module = self.module()
+        commit = "a" * 40
+        missing = (1, b"", "gh: Not Found (HTTP 404)")
+        split = {"CLAUDE.md": (0, b"@AGENTS.md\n", ""), "AGENTS.md": (0, b"x", "")}
+        single = {"CLAUDE.md": (0, b"rules\n", ""), "AGENTS.md": missing}
+
+        def fetch(files, head=(0, commit.encode(), "")):
+            calls = []
+
+            def api(path, accept):
+                calls.append(path)
+                if path.endswith("/commits/HEAD"):
+                    return head
+                self.assertTrue(path.endswith("?ref=" + commit), path)
+                return files[path.split("/")[-1].split("?")[0]]
+
+            result = module.fetch_template(self.project(), api)
+            self.assertEqual(len(calls), 3)
+            return result
+
+        self.assertEqual(fetch(split), (commit, "AGENTS.md"))
+        self.assertEqual(fetch(single), (commit, "CLAUDE.md"))
+        failures = (
+            {**single, "AGENTS.md": (1, b"", "gh: Bad credentials (HTTP 401)")},
+            {**single, "AGENTS.md": (1, b"", "error connecting to api.github.com")},
+            {**split, "CLAUDE.md": missing},
+            {**split, "CLAUDE.md": (0, b"no import\n", "")},
+            {**split, "AGENTS.md": missing},
+        )
+        for files in failures:
+            with self.subTest(files=files), self.assertRaises(ValueError):
+                fetch(files)
+        with self.assertRaisesRegex(ValueError, "resolve"):
+            fetch(split, head=(1, b"", "HTTP 404"))
+        with self.assertRaisesRegex(ValueError, "empty"):
+            module.fetch_template(self.project(old="x"), None)
+
+    def test_skill_text_states_the_migration_limits(self):
         text = (self.tree / SKILL / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("fetch every file from that same commit", text)
-        self.assertIn("never write the same rule in both", text)
+        for phrase in ("never write the same rule in both", "Never copy a credential value",
+                       "CREATED.txt", "no rollback command", "--template <empty directory>"):
+            self.assertIn(phrase, text)
+        self.assertNotIn("Copy only local/test-environment credentials", text)
+
+    def test_parity_migration_anchors_survive_and_documented_digests_match(self):
+        text = (self.tree / SKILL / "SKILL.md").read_text(encoding="utf-8")
+        for row in (ROOT / "evals/parity/obligations.txt").read_text(encoding="utf-8").splitlines():
+            if row.startswith("MIG-"):
+                self.assertIn(row.split("|")[2], text)
+        document = PATCH.with_suffix(".md").read_text(encoding="utf-8")
+        for name in ("SKILL.md", "scripts/instruction_layout.py"):
+            data = (self.tree / SKILL / name).read_bytes().replace(b"\r\n", b"\n")
+            self.assertIn(hashlib.sha256(data).hexdigest(), document)

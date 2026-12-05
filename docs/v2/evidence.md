@@ -91,3 +91,15 @@ Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discove
 - The four former expected failures are replaced by behavior tests.
 - Open: independent review of the parity audit; no second reviewer was used.
 - B1: patch and lock digests presented for approval; protected files unchanged.
+
+## Batch after the integration decision (local, Windows 11, non-elevated)
+
+- `legacy_guard.py check` and `parity.py check` pass; parity counts are the same.
+- v2: 69 tests, 2 skipped (symlink creation needs privilege). NOT VALIDATED
+  for those two on this host.
+- B1: refined patch only; protected files unchanged. Model behavior not run.
+- A2: retry limits and restart persistence tested on the reference host. No
+  native harness calls it yet.
+- A3: independent parity review is QUEUED. No reviewer or model run was started.
+- E15: acquisition tested with a synthetic local repository. No real release,
+  no HTTPS fetch.

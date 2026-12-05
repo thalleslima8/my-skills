@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "core/scripts"), str(ROOT / "adapters")]
 from runtime import atomic_write, migration_safe_path
 from render import CORE, PROVIDERS, render
+from cli.distribution import fetch
 
 META = ".ai-dev"
 MANIFEST = META + "/manifest.json"
@@ -203,6 +204,20 @@ def rollback_plan(root):
     return {p: decode(b) for p, b in undo["before"].items()} | {UNDO: None}
 
 
+def terminal_confirmation():
+    """Return the first-use prompt, or None when no person can answer."""
+    if not sys.stdin.isatty():
+        return None
+
+    def confirm(commit, content):
+        print(f"First use of this release.\ncommit  {commit}\ncontent {content}\n"
+              "Compare the commit with a record that does not come from this source.\n"
+              "Type the full commit to trust it: ", end="", file=sys.stderr, flush=True)
+        return sys.stdin.readline().strip() == commit
+
+    return confirm
+
+
 def parser():
     p = argparse.ArgumentParser(prog="ai-dev", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
@@ -216,12 +231,17 @@ def parser():
             sp.add_argument("--adapter", choices=PROVIDERS, action="append")
         if action in ("init", "migrate", "upgrade", "rollback", "adapter"):
             sp.add_argument("--dry-run", action="store_true")
+    sp = sub.add_parser("fetch", help="download one version into the user cache")
+    sp.add_argument("version")
+    sp.add_argument("--source", required=True)
     return p
 
 
 def execute(args):
-    root = args.root.absolute()
     command = args.command
+    if command == "fetch":
+        return fetch(args.source, args.version, terminal_confirmation())
+    root = args.root.absolute()
     if command == "doctor":
         return {"python": ".".join(map(str, sys.version_info[:3])),
                 "native_cli_on_path": {"claude-code": bool(shutil.which("claude")),
