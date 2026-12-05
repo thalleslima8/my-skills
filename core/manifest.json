@@ -1,0 +1,15 @@
+{
+  "format": "my-skills-core",
+  "schema_version": 1,
+  "version": "2.0.0-dev",
+  "agent_skill_spec": "https://agentskills.io/specification",
+  "layers": {
+    "agents": "agents",
+    "skills": "skills",
+    "workflows": "workflows",
+    "scripts": "scripts",
+    "policies": "policies",
+    "schemas": "schemas"
+  },
+  "legacy_distribution": "../plugins"
+}

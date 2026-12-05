@@ -22,7 +22,7 @@ move the release gate. The sole publication target is a draft pull request.
 
 - [x] E01: architecture and dependency backlog reviewed.
 - [x] E02: baseline and behavioral fixtures; 147 legacy tests passed.
-- [ ] E03: canonical core.
+- [x] E03: canonical core, versioned manifest and repository guidance.
 - [ ] E04: shared skills.
 - [ ] E05: eight roles.
 - [ ] E06: independent workflows.
