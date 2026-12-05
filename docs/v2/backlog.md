@@ -26,7 +26,7 @@ move the release gate. The sole publication target is a draft pull request.
 - [x] E04: 12 extracted open-format skills and a provenance map.
 - [x] E05: eight role contracts and declared capability policy.
 - [x] E06: seven independently validated workflow graphs.
-- [ ] E07: runtime and state.
+- [x] E07: deterministic runtime, schemas, state and 9 runtime tests.
 - [ ] E08: adapters.
 - [ ] E09: CLI.
 - [ ] E10: starter kit.

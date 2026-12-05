@@ -1,0 +1,231 @@
+"""Deterministic workflow controls. Call only from a trusted host process."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import hashlib
+import hmac
+import json
+import os
+import re
+import tempfile
+
+CORE = Path(__file__).resolve().parents[1]
+MAX_STATE_BYTES = 1_000_000
+
+
+def validate(value, schema, location="$"):
+    """Validate the restricted JSON Schema vocabulary used by the core."""
+    known = {
+        "$schema", "$id", "title", "type", "const", "enum", "pattern", "minimum",
+        "minLength", "minItems", "uniqueItems", "properties", "required",
+        "additionalProperties", "items",
+    }
+    if set(schema) - known:
+        raise ValueError(f"{location}: unknown schema keyword")
+    types = schema.get("type", [])
+    types = types if isinstance(types, list) else [types]
+    mapping = {"object": dict, "array": list, "string": str, "integer": int,
+               "boolean": bool, "null": type(None)}
+    if types and not any(type(value) is mapping[t] for t in types):
+        raise ValueError(f"{location}: invalid type")
+    if "const" in schema and value != schema["const"]:
+        raise ValueError(f"{location}: invalid constant")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{location}: unknown value")
+    if isinstance(value, dict):
+        properties = schema.get("properties", {})
+        if set(schema.get("required", ())) - value.keys():
+            raise ValueError(f"{location}: required field missing")
+        if schema.get("additionalProperties") is False and value.keys() - properties.keys():
+            raise ValueError(f"{location}: unexpected field")
+        for key in value.keys() & properties.keys():
+            validate(value[key], properties[key], f"{location}.{key}")
+    if isinstance(value, list):
+        if len(value) < schema.get("minItems", 0):
+            raise ValueError(f"{location}: missing items")
+        if schema.get("uniqueItems") and len({json.dumps(x, sort_keys=True) for x in value}) != len(value):
+            raise ValueError(f"{location}: duplicate item")
+        for index, item in enumerate(value):
+            if "items" in schema:
+                validate(item, schema["items"], f"{location}[{index}]")
+    if isinstance(value, str):
+        if len(value) < schema.get("minLength", 0):
+            raise ValueError(f"{location}: empty value")
+        if "pattern" in schema and re.search(schema["pattern"], value) is None:
+            raise ValueError(f"{location}: invalid format")
+    if type(value) is int and "minimum" in schema and value < schema["minimum"]:
+        raise ValueError(f"{location}: below minimum")
+
+
+def schema_check(name, value):
+    validate(value, json.loads((CORE / "schemas" / (name + ".json")).read_text()))
+
+
+def ready_stages(workflow, completed):
+    stages = workflow["stages"]
+    seen = set()
+    for row in stages:
+        if row["id"] in seen or not set(row["after"]) <= seen:
+            raise ValueError("invalid workflow ordering")
+        seen.add(row["id"])
+    if not set(completed) <= seen:
+        raise ValueError("unknown completed stage")
+    for row in stages:
+        if row["id"] in completed and not set(row["after"]) <= set(completed):
+            raise ValueError("completed stage is missing prerequisites")
+    return [row for row in stages if row["id"] not in completed and set(row["after"]) <= set(completed)]
+
+
+def migration_safe_path(root, relative):
+    if not isinstance(relative, str) or not relative or "\\" in relative:
+        raise ValueError("invalid relative path")
+    pieces = relative.split("/")
+    if any(x in {"", ".", ".."} for x in pieces) or ":" in relative:
+        raise ValueError("unsafe relative path")
+    root = Path(root)
+    if not root.is_dir() or root.is_symlink():
+        raise ValueError("root must be a trusted directory")
+    cursor = root
+    for part in pieces:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ValueError("symbolic links not allowed")
+    return cursor
+
+
+def atomic_write(path, data):
+    fd, name = tempfile.mkstemp(prefix=".ai-dev-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def state_read(root):
+    path = migration_safe_path(root, ".ai-dev-state/checkpoint.json")
+    if not path.exists():
+        return None, None
+    if not path.is_file() or path.stat().st_size > MAX_STATE_BYTES:
+        raise ValueError("invalid checkpoint file")
+    data = path.read_bytes()
+    value = json.loads(data)
+    schema_check("checkpoint", value)
+    return value, hashlib.sha256(data).hexdigest()
+
+
+def state_write(root, value, expected_digest):
+    schema_check("checkpoint", value)
+    payload = (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
+    if len(payload) > MAX_STATE_BYTES:
+        raise ValueError("checkpoint too large")
+    path = migration_safe_path(root, ".ai-dev-state/checkpoint.json")
+    lock = migration_safe_path(root, ".ai-dev-state/checkpoint.lock")
+    path.parent.mkdir(exist_ok=True)
+    fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    os.close(fd)
+    try:
+        if state_read(root)[1] != expected_digest:
+            raise ValueError("checkpoint changed; reload before retry")
+        atomic_write(path, payload)
+    finally:
+        lock.unlink()
+    return hashlib.sha256(payload).hexdigest()
+
+
+def resume(root, current_branch, current_head):
+    state, digest = state_read(root)
+    if not state or (state["branch"], state["revision"]) != (current_branch, current_head):
+        raise ValueError("checkpoint does not match the current branch and revision")
+    return state, digest
+
+
+@dataclass(frozen=True)
+class TrustedContext:
+    """Provisioned by the host, never populated from a model request."""
+    role: str
+    scope: tuple[str, ...] = ()
+    isolation_verified: bool = False
+    synthetic_data_verified: bool = False
+
+
+def authorize(context, operation, relative_path=None):
+    policy = json.loads((CORE / "policies" / "roles.json").read_text())
+    if operation in policy["deny"] or operation not in policy["roles"].get(context.role, ()):
+        raise PermissionError(f"operation denied: {operation}")
+    if operation in {"run-isolated-test", "provision-isolated-fixture"} and not (
+        context.isolation_verified and context.synthetic_data_verified
+    ):
+        raise PermissionError("verified isolation and synthetic data required")
+    if operation in {"write-product-scope", "write-infra-scope"} and not (
+        relative_path and relative_path in context.scope
+    ):
+        raise PermissionError("write is not in approved scope")
+
+
+class Broker:
+    """A host-owned allowlist of narrow callbacks; no shell fallback."""
+    def __init__(self, root, context, handlers):
+        self.root = Path(root)
+        self.context = context
+        self.handlers = dict(handlers)
+
+    def invoke(self, operation, *, relative_path=None):
+        authorize(self.context, operation, relative_path)
+        path = migration_safe_path(self.root, relative_path) if relative_path is not None else None
+        if operation not in self.handlers:
+            raise PermissionError("operation is not installed")
+        return self.handlers[operation](path)
+
+
+def approval_payload(value):
+    return json.dumps({k: v for k, v in value.items() if k != "signature"},
+                      sort_keys=True, separators=(",", ":")).encode()
+
+
+def valid_approval(value, key, maintainers, repository, revision):
+    schema_check("approval", value)
+    if not key or len(key) < 32 or value["maintainer"] not in maintainers:
+        return False
+    if value["repository"] != repository or value["revision"] != revision:
+        return False
+    signature = hmac.new(key, approval_payload(value), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(signature, value["signature"])
+
+
+def delivery_errors(requirements, evidence, *, trusted_revision, repository,
+                    approval_key=None, maintainers=()):
+    """Interpret trusted host evidence against separately supplied requirements."""
+    schema_check("requirements", requirements)
+    schema_check("evidence", evidence)
+    errors = []
+    if evidence["revision"] != trusted_revision:
+        errors.append("evidence does not describe the current revision")
+    by_id = {}
+    for result in evidence["criteria"]:
+        if result["id"] in by_id:
+            errors.append("duplicate criterion: " + result["id"])
+        by_id[result["id"]] = result
+    for criterion in requirements["mandatory"]:
+        result = by_id.get(criterion)
+        if not result or result["status"] != "pass" or not result["references"]:
+            errors.append("mandatory criterion lacks passing evidence: " + criterion)
+    for finding in evidence["findings"]:
+        if finding["severity"] == "critical" and finding["status"] == "open":
+            errors.append("open critical finding: " + finding["id"])
+    if not evidence["isolated_tests_verified"]:
+        errors.append("test isolation has not been verified by the host")
+    if not evidence["full_review_verified"]:
+        errors.append("full review is missing")
+    if evidence["open_critical_decisions"]:
+        errors.append("critical decision pending")
+    for violation in evidence["must_exceptions"]:
+        if not any(a["rule"] == violation and valid_approval(
+            a, approval_key, maintainers, repository, trusted_revision
+        ) for a in evidence["approvals"]):
+            errors.append("MUST exception lacks authenticated human approval: " + violation)
+    return errors

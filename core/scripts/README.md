@@ -1,3 +1,20 @@
-# scripts
+# Host runtime
 
-See the portable core layer definitions in [the core README](../README.md).
+Use the broker from a trusted host process. The host establishes actor and
+scope, provisions isolation and synthetic data, and supplies narrow handlers.
+An agent request cannot set its own role or attest to isolation. Never expose
+the broker beside an unrestricted shell with the same permissions. This
+library does not provision an OS sandbox; a caller must arrange the boundary.
+
+The host assembles evidence from verified runs and current revision, not by
+accepting a model claim at face value. Only a separate authorized approval
+service may create a signature after authenticating a human and recording a
+specific decision. It signs the canonical approval payload using HMAC-SHA256
+with a host-held key of 32 bytes or more. Do not share the key with role
+processes. An unsigned file or a role label is not approval. Configure the
+maintainer allowlist outside the served workspace.
+
+Checkpoint writes use a lock and expected digest. On a crash that leaves a
+lock, confirm the writer is no longer active, inspect the checkpoint, and have
+the trusted host remove the stale lock before retry. Use an isolated workspace
+which agents cannot mutate concurrently with trusted operations.
