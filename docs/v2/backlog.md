@@ -27,7 +27,7 @@ move the release gate. The sole publication target is a draft pull request.
 - [x] E05: eight role contracts and declared capability policy.
 - [x] E06: seven independently validated workflow graphs.
 - [x] E07: deterministic runtime, schemas, state and 9 runtime tests.
-- [ ] E08: adapters.
+- [x] E08: deterministic Claude Code and Copilot read-only profiles; 3 adapter tests.
 - [ ] E09: CLI.
 - [ ] E10: starter kit.
 - [ ] E11: final verification.
