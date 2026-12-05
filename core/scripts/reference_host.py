@@ -1,0 +1,91 @@
+"""Reference implementation for host-owned scoped edits and run persistence.
+
+Do not import this module into a model-controlled process. It is a local
+integration library, not a network listener or an OS security boundary.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import hashlib
+
+from engine import get_requests, reopen, submit
+from runtime import Broker, TrustedContext, atomic_write, state_read, state_write
+
+PROTECTED = frozenset({
+    ".git", ".ai-dev", ".ai-dev-state", ".claude", ".agents", ".codex",
+    ".ssh", ".aws", ".azure", ".github",
+})
+MAX_EDIT_BYTES = 512_000
+
+
+class ReferenceHost:
+    """Bind the project and authenticate callers outside this class."""
+    def __init__(self, state_root, project_root, revision):
+        self.state_root = Path(state_root)
+        self.project_root = Path(project_root)
+        self.revision = revision
+        if self.state_root.resolve().is_relative_to(self.project_root.resolve()):
+            raise ValueError("store trusted state outside the project")
+
+    def begin(self, state):
+        self._current(state)
+        return state_write(self.state_root, state, None, "run")
+
+    def _current(self, state):
+        if not state or state["revision"] != self.revision:
+            raise ValueError("run does not match the trusted revision")
+
+    def requests(self, context, scopes):
+        state, _ = state_read(self.state_root, "run")
+        self._current(state)
+        return get_requests(state, context, scopes)
+
+    def complete(self, stage, actor, report, **facts):
+        state, digest = state_read(self.state_root, "run")
+        self._current(state)
+        new = submit(state, stage, actor.role, report, **facts)
+        return state_write(self.state_root, new, digest, "run")
+
+    def resume_stage(self, stage, actor):
+        state, digest = state_read(self.state_root, "run")
+        self._current(state)
+        return state_write(self.state_root, reopen(state, stage, actor.role), digest, "run")
+
+    def apply_text_proposal(self, actor, relative_path, expected_digest, content):
+        """Apply a single approved product edit; no shell or binary payload."""
+        parts = relative_path.split("/")
+        if any(p in PROTECTED or p.startswith(".env") for p in parts):
+            raise PermissionError("protected path")
+        payload = content.encode("utf-8")
+        if len(payload) > MAX_EDIT_BYTES or b"\0" in payload:
+            raise ValueError("proposal is too large or not a text edit")
+
+        def handler(path):
+            if not path.parent.is_dir():
+                raise ValueError("parent path is not provisioned by the host")
+            if path.exists():
+                if not path.is_file() or path.stat().st_size > MAX_EDIT_BYTES:
+                    raise ValueError("existing path is not an eligible text file")
+                previous = path.read_bytes()
+                previous.decode("utf-8")
+                if b"\0" in previous:
+                    raise ValueError("existing file is not plain text")
+                current_digest = hashlib.sha256(previous).hexdigest()
+            else:
+                current_digest = None
+            if current_digest != expected_digest:
+                raise ValueError("file changed since proposal was reviewed")
+            atomic_write(path, payload)
+            return hashlib.sha256(payload).hexdigest()
+
+        return Broker(self.project_root, actor, {"write-product-scope": handler}).invoke(
+            "write-product-scope", relative_path=relative_path
+        )
+
+    def run_tests(self, actor, trusted_runner):
+        """Run a host-selected test fixture. Never accept a model command."""
+        if not isinstance(actor, TrustedContext) or not callable(trusted_runner):
+            raise ValueError("trusted actor and fixture runner are required")
+        return Broker(self.project_root, actor, {
+            "run-isolated-test": lambda _: trusted_runner()
+        }).invoke("run-isolated-test")

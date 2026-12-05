@@ -26,3 +26,9 @@ checkpoint. The host is responsible for providing distinct sessions for the
 initial opinions and withholding each initial result from the other. Do not
 provide the same accumulated context to both. Provider token input follows the
 bounded request; it is not estimated from the total transcript.
+
+`reference_host.py` gives maintainers a reference for persisted role handoffs,
+a tightly scoped text-edit proposal and fixture dispatch. Store its state in
+a separate host-owned directory. Run it only in an environment that prevents
+others from changing files concurrently. The reference does not authenticate
+provider models, provision isolation or grant native agents write tools.

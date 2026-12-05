@@ -113,30 +113,39 @@ def atomic_write(path, data):
         Path(name).unlink(missing_ok=True)
 
 
-def state_read(root):
-    path = migration_safe_path(root, ".ai-dev-state/checkpoint.json")
+STATE_TYPES = {"checkpoint", "run"}
+
+
+def _state_paths(root, name):
+    if name not in STATE_TYPES:
+        raise ValueError("unknown state type")
+    return (migration_safe_path(root, f".ai-dev-state/{name}.json"),
+            migration_safe_path(root, f".ai-dev-state/{name}.lock"))
+
+
+def state_read(root, name="checkpoint"):
+    path, _ = _state_paths(root, name)
     if not path.exists():
         return None, None
     if not path.is_file() or path.stat().st_size > MAX_STATE_BYTES:
         raise ValueError("invalid checkpoint file")
     data = path.read_bytes()
     value = json.loads(data)
-    schema_check("checkpoint", value)
+    schema_check(name, value)
     return value, hashlib.sha256(data).hexdigest()
 
 
-def state_write(root, value, expected_digest):
-    schema_check("checkpoint", value)
+def state_write(root, value, expected_digest, name="checkpoint"):
+    schema_check(name, value)
     payload = (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
     if len(payload) > MAX_STATE_BYTES:
         raise ValueError("checkpoint too large")
-    path = migration_safe_path(root, ".ai-dev-state/checkpoint.json")
-    lock = migration_safe_path(root, ".ai-dev-state/checkpoint.lock")
+    path, lock = _state_paths(root, name)
     path.parent.mkdir(exist_ok=True)
     fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
     try:
-        if state_read(root)[1] != expected_digest:
+        if state_read(root, name)[1] != expected_digest:
             raise ValueError("checkpoint changed; reload before retry")
         atomic_write(path, payload)
     finally:
