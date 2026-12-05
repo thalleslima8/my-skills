@@ -55,7 +55,10 @@ class ReferenceHost:
     def apply_text_proposal(self, actor, relative_path, expected_digest, content):
         """Apply a single approved product edit; no shell or binary payload."""
         parts = relative_path.split("/")
-        if any(p in PROTECTED or p.startswith(".env") for p in parts):
+        # Windows and default macOS volumes ignore case; Windows also drops
+        # trailing dots and spaces, so compare the name the filesystem will open.
+        names = [p.rstrip(". ").casefold() for p in parts]
+        if any(p in PROTECTED or p.startswith(".env") for p in names):
             raise PermissionError("protected path")
         payload = content.encode("utf-8")
         if len(payload) > MAX_EDIT_BYTES or b"\0" in payload:

@@ -47,6 +47,16 @@ class ReferenceHostTest(unittest.TestCase):
             self.host.apply_text_proposal(actor, ".claude/agent.md", None, "no")
         self.assertEqual((self.repo / "test.txt").read_text(), "hi")
 
+    def test_out_of_scope_and_case_variant_protected_paths_are_denied(self):
+        variants = (".GIT/config", ".Claude/agent.md", ".git./config", ".git /config", ".ENV")
+        actor = TrustedContext("developer", variants)
+        for path in variants:
+            with self.subTest(path=path), self.assertRaisesRegex(PermissionError, "protected"):
+                self.host.apply_text_proposal(actor, path, None, "no")
+        with self.assertRaisesRegex(PermissionError, "scope"):
+            self.host.apply_text_proposal(actor, "other.txt", None, "no")
+        self.assertEqual(list(self.repo.iterdir()), [])
+
     def test_test_action_refuses_unverified_host_context(self):
         def fixture():
             return "synthetic result"

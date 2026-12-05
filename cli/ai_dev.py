@@ -39,6 +39,25 @@ def digest(value):
     return hashlib.sha256(value).hexdigest()
 
 
+def canonical(value):
+    """Return managed text with LF line endings; leave binary content untouched.
+
+    Git may rewrite LF to CRLF on checkout. Rendered assets are LF, so digests
+    recorded by earlier releases stay valid.
+    """
+    if value is None or b"\0" in value:
+        return value
+    try:
+        value.decode("utf-8")
+    except UnicodeDecodeError:
+        return value
+    return value.replace(b"\r\n", b"\n")
+
+
+def managed_digest(value):
+    return digest(canonical(value))
+
+
 def serialized(value):
     return (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
 
@@ -87,7 +106,7 @@ def check_managed(root, doc):
     errors = []
     for path, expected in sorted(doc["files"].items()):
         value = read(root, path)
-        if value is None or digest(value) != expected:
+        if value is None or managed_digest(value) != expected:
             errors.append(path)
     return errors
 
@@ -115,15 +134,15 @@ def plan(root, command, providers):
     for path in new:
         if path not in old_paths and read(root, path) is not None:
             raise ValueError("refusing to overwrite unmanaged file: " + path)
-    changes = {p: b for p, b in new.items() if read(root, p) != b}
+    changes = {p: b for p, b in new.items() if canonical(read(root, p)) != canonical(b)}
     changes.update({p: None for p in old_paths - new.keys()})
     if command in {"init", "migrate"} and read(root, "AGENTS.md") is None:
         # Create a scaffolding guide but give ownership to the project immediately.
         changes["AGENTS.md"] = GUIDE
     release = json.loads((CORE / "manifest.json").read_text())["version"]
     manifest = {"format": 1, "release": release, "adapters": providers,
-                "files": {p: digest(b) for p, b in new.items()}}
-    if read(root, MANIFEST) != serialized(manifest):
+                "files": {p: managed_digest(b) for p, b in new.items()}}
+    if canonical(read(root, MANIFEST)) != serialized(manifest):
         changes[MANIFEST] = serialized(manifest)
     return changes
 
@@ -179,7 +198,7 @@ def rollback_plan(root):
     for p, after in undo["after"].items():
         if p != MANIFEST and (p == "AGENTS.md" or not SAFE_ASSET.fullmatch(p)):
             raise ValueError("invalid rollback path")
-        if encode(read(root, p)) != after:
+        if canonical(read(root, p)) != canonical(decode(after)):
             raise ValueError("refusing to roll back a changed file: " + p)
     return {p: decode(b) for p, b in undo["before"].items()} | {UNDO: None}
 
@@ -217,7 +236,7 @@ def execute(args):
         if manifest is None:
             raise ValueError("not initialized")
         drift = check_managed(root, manifest)
-        expected = {p: digest(data) for p, data in render(manifest["adapters"]).items()}
+        expected = {p: managed_digest(data) for p, data in render(manifest["adapters"]).items()}
         current = {p: d for p, d in manifest["files"].items() if p != "AGENTS.md"}
         if drift or current != expected:
             raise ValueError("adapter drift or release mismatch: " + ", ".join(drift))

@@ -8,6 +8,7 @@ import hmac
 import json
 import os
 import re
+import stat
 import tempfile
 
 CORE = Path(__file__).resolve().parents[1]
@@ -84,6 +85,19 @@ def ready_stages(workflow, completed):
     return [row for row in stages if row["id"] not in completed and set(row["after"]) <= set(completed)]
 
 
+def is_link(path):
+    """True for symlinks and, on Windows, junctions and other name surrogates.
+
+    Cloud-storage placeholders are reparse points too, but they do not redirect
+    the path, so only tags with the name-surrogate bit count.
+    """
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_reparse_tag", 0) & 0x20000000)
+
+
 def migration_safe_path(root, relative):
     if not isinstance(relative, str) or not relative or "\\" in relative:
         raise ValueError("invalid relative path")
@@ -91,13 +105,13 @@ def migration_safe_path(root, relative):
     if any(x in {"", ".", ".."} for x in pieces) or ":" in relative:
         raise ValueError("unsafe relative path")
     root = Path(root)
-    if not root.is_dir() or root.is_symlink():
+    if not root.is_dir() or is_link(root):
         raise ValueError("root must be a trusted directory")
     cursor = root
     for part in pieces:
         cursor = cursor / part
-        if cursor.is_symlink():
-            raise ValueError("symbolic links not allowed")
+        if is_link(cursor):
+            raise ValueError("symbolic links and junctions not allowed")
     return cursor
 
 

@@ -24,6 +24,11 @@ unmanaged collisions and local drift rather than overwriting those changes.
 Rollback reverses the last successful install or update, not arbitrary Git
 history. Dry runs make no directories or files.
 
+Digests of managed text ignore the difference between CRLF and LF, so a
+checkout with `core.autocrlf` is not drift. Content with a NUL byte or invalid
+UTF-8 is compared byte for byte. The CLI refuses symbolic links and Windows
+junctions below the project root, and as the root itself.
+
 An interrupted transaction refuses subsequent writes. Before recovery, back up
 the project and inspect the journal with the maintainer. The serialized
 before-images are only for the listed managed paths. Verify that there is no
