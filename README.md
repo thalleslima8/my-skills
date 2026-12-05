@@ -124,3 +124,10 @@ See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for what to compare.
 ## Contributing
 
 Before adding something new, read [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — it explains when something should be a command, an agent or a skill. All content in this repository is written in English.
+
+## Portable v2 (draft)
+
+See the [architecture](docs/v2/architecture.md), [delivery backlog](docs/v2/backlog.md),
+[validation evidence](docs/v2/evidence.md), and [ai-dev command guide](cli/README.md).
+The existing marketplace setup remains supported. Generated v2 profiles are
+opt-in and read-only until a trusted execution host is connected.
