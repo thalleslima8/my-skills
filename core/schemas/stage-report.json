@@ -30,6 +30,10 @@
     },
     "next_action": {
       "type": "string"
+    },
+    "tool_calls": {
+      "type": "integer",
+      "minimum": 0
     }
   },
   "additionalProperties": false

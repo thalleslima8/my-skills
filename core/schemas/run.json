@@ -101,6 +101,20 @@
         }
       },
       "additionalProperties": false
+    },
+    "fix_rounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "review": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ci": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     }
   },
   "additionalProperties": false,
@@ -136,6 +150,10 @@
         },
         "next_action": {
           "type": "string"
+        },
+        "tool_calls": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "additionalProperties": false

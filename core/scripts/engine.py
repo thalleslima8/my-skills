@@ -97,6 +97,21 @@ def submit(state, stage_id, role, report, *, trusted_evidence,
     return result
 
 
+MAX_FIX_ROUNDS = 2
+
+
+def record_fix_round(state, kind, role):
+    """Count a review or CI correction round; the third attempt stops the run."""
+    schema_check("run", state)
+    if role != "orchestrator" or kind not in {"review", "ci"}:
+        raise PermissionError("only the host's orchestrator records a review or CI round")
+    rounds = dict(state.get("fix_rounds", {}))
+    if rounds.get(kind, 0) >= MAX_FIX_ROUNDS:
+        raise ValueError(f"{kind} fix rounds are exhausted; stop the run")
+    rounds[kind] = rounds.get(kind, 0) + 1
+    return {**state, "fix_rounds": rounds}
+
+
 def reopen(state, stage_id, role):
     """Explicitly resume the same blocked or handed-off stage, never a done one."""
     schema_check("run", state)

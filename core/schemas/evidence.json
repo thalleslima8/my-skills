@@ -88,6 +88,37 @@
           },
           "late": {
             "type": "boolean"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "must",
+              "should",
+              "may",
+              "advisory"
+            ]
+          },
+          "rule": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deviation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accepted_by",
+              "reason"
+            ],
+            "properties": {
+              "accepted_by": {
+                "type": "string",
+                "const": "architect"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           }
         },
         "additionalProperties": false
@@ -159,6 +190,38 @@
           }
         },
         "additionalProperties": false
+      }
+    },
+    "test_failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "test",
+          "classification"
+        ],
+        "properties": {
+          "test": {
+            "type": "string",
+            "minLength": 1
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "decision": {
+            "type": "string",
+            "pattern": "^DA-[0-9]{3,}$"
+          },
+          "resolved": {
+            "type": "boolean"
+          }
+        }
       }
     }
   },

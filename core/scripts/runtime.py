@@ -246,8 +246,23 @@ def delivery_errors(requirements, evidence, *, trusted_revision, repository,
         if not result or result["status"] != "pass" or not result["references"]:
             errors.append("mandatory criterion lacks passing evidence: " + criterion)
     for finding in evidence["findings"]:
-        if finding["severity"] == "critical" and finding["status"] == "open":
+        if finding["status"] != "open":
+            continue
+        # A finding without a level is treated as SHOULD, so omission cannot pass.
+        level = finding.get("level", "should")
+        if finding["severity"] == "critical":
             errors.append("open critical finding: " + finding["id"])
+        elif level == "must":
+            # Late or not, only an authenticated exception releases a MUST rule.
+            if finding.get("rule") not in evidence["must_exceptions"]:
+                errors.append("open MUST finding: " + finding["id"])
+        elif level == "should" and not finding["late"] and "deviation" not in finding:
+            errors.append("open SHOULD finding: " + finding["id"])
+    for failure in evidence.get("test_failures", ()):
+        if failure["classification"] == "B" and "decision" not in failure:
+            errors.append("rule change lacks a decision: " + failure["test"])
+        if not failure.get("resolved"):
+            errors.append("test failure is not resolved: " + failure["test"])
     if not evidence["isolated_tests_verified"]:
         errors.append("test isolation has not been verified by the host")
     if not evidence["full_review_verified"]:

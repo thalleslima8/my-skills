@@ -76,3 +76,18 @@ Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discove
 - E15: proposed schemas and examples validate. No CLI behavior exists.
 - W03 disposition after review: PARTIAL. Non-elevated symlink coverage is
   NOT VALIDATED.
+
+## Restored procedures, gates and B1 patch
+
+- Seven canonical skills now state the mediation, planning, rule register,
+  implementation, review, verification and resume obligations. Prompt text is
+  `partial` parity. No model evaluation ran.
+- The gate blocks open MUST findings (also late ones), open SHOULD findings
+  without an Architect deviation, and unresolved reported test failures. The
+  engine counts at most two review and two CI fix rounds. No workflow loop calls
+  the counter yet, and the host supplies all facts.
+- A late MUST finding blocks. The v1 gate did not block late findings. This
+  stricter rule needs maintainer confirmation.
+- The four former expected failures are replaced by behavior tests.
+- Open: independent review of the parity audit; no second reviewer was used.
+- B1: patch and lock digests presented for approval; protected files unchanged.
