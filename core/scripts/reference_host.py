@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import hashlib
+import re
 import stat
 
 from engine import get_requests, reopen, submit
@@ -58,7 +59,8 @@ class ReferenceHost:
         # Windows and default macOS volumes ignore case; Windows also drops
         # trailing dots and spaces, so compare the name the filesystem will open.
         names = [p.rstrip(". ").casefold() for p in parts]
-        if any(p in PROTECTED or p.startswith(".env") for p in names):
+        # A Windows 8.3 alias such as GIT~1 can name a protected directory.
+        if any(p in PROTECTED or p.startswith(".env") or re.search(r"~[0-9]", p) for p in names):
             raise PermissionError("protected path")
         payload = content.encode("utf-8")
         if len(payload) > MAX_EDIT_BYTES or b"\0" in payload:

@@ -30,18 +30,24 @@ move the release gate. The sole publication target is a draft pull request.
 - [x] E01: architecture and dependency backlog reviewed.
 - [x] E02: baseline and behavioral fixtures; 147 legacy tests passed.
 - [x] E03: canonical core, versioned manifest and repository guidance.
-- [x] E04: 12 extracted open-format skills and a provenance map.
-- [x] E05: eight role contracts and declared capability policy.
-- [x] E06: seven independently validated workflow graphs.
-- [x] E07: deterministic runtime, schemas, state and 9 runtime tests.
+- [ ] E04 (reopened): 12 extracted open-format skills and a provenance map.
+- [ ] E05 (reopened): eight role contracts and declared capability policy.
+- [ ] E06 (reopened): seven independently validated workflow graphs.
+- [ ] E07 (reopened): deterministic runtime, schemas, state and 9 runtime tests.
 - [ ] E08 (reopened): deterministic Claude Code and Copilot read-only profiles; 3 adapter tests.
 - [ ] E09 (reopened): ai-dev commands, dry runs, ownership, rollback and 7 CLI tests.
 - [ ] E10 (reopened): opt-in starter kit (companion Draft PR #1; commit 72aa2cb).
 - [ ] E11: deterministic verification run; native execution and trusted isolation smoke remain open.
-- [ ] E12–E18: not started, except the W01–W04 part of E17 (see evidence).
+- [ ] E12: obligation matrix and traceability evaluation delivered (`parity.md`);
+  behavior evaluations and v1 comparison remain.
+- [ ] E13: prototype and threat model only (`e13-threat-model.md`).
+- [ ] E14, E16, E18: not started.
+- [ ] E15: contract proposal only (`e15-contracts.md`).
+- [ ] E17: W01, W02, W04 accepted provisionally; W03 PARTIAL.
 
-The consolidated review on PR #1 reopened unmet acceptance. E01–E07 describe
-the structural foundation only; the E12 audit can reopen them.
+The consolidated review on PR #1 reopened unmet acceptance. E04–E07 are
+reopened by the E12 audit: obligations are lost in skill extraction, role
+denial cases are incomplete, and workflow and isolation controls are partial.
 
 E01 evidence: inspected both tracked layouts and default heads, legacy execution
 and review rules, marketplace metadata, usage reporting, and starter conventions.

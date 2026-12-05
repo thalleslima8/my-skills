@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "source": "https://github.com/thalleslima8/my-skills",
+  "version": "2.1.0",
+  "commit": "0000000000000000000000000000000000000000",
+  "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "adapters": ["claude-code"],
+  "files": [
+    {
+      "path": ".claude/agents/v2-reviewer.md",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}

@@ -62,3 +62,17 @@ Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discove
   non-administrator evidence. Path checks do not stop a concurrent process
   that swaps a directory after the check. 8.3 short names of protected paths
   are not covered. No native model session ran for this batch.
+
+## E12, E13 and E15 batch
+
+- E12: `evals/parity/obligations.txt` holds the obligations with exact legacy
+  anchors, checked against the committed legacy files. No row is `verified`.
+  The audit is a single-author reading, not independently reviewed. The `api`
+  script and humanizer patterns are audited at capability level only.
+- E12 evaluations check traceability and four missing contract fields
+  (expected failures). They are not model behavior evaluations. No v1 and v2
+  model comparison ran.
+- E13: see `e13-threat-model.md` for the one native probe and its limits.
+- E15: proposed schemas and examples validate. No CLI behavior exists.
+- W03 disposition after review: PARTIAL. Non-elevated symlink coverage is
+  NOT VALIDATED.

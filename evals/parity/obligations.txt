@@ -1,0 +1,203 @@
+# id | legacy source | exact anchor | obligation | v2 destination | enforcement | evaluation | status
+@FE plugins/workflow/skills/flow-execution/SKILL.md
+@FL plugins/workflow/commands/flow.md
+@CR plugins/workflow/skills/code-review/SKILL.md
+@SA plugins/workflow/agents/spike.md
+@PL plugins/workflow/agents/planner.md
+@AN plugins/workflow/agents/analyst.md
+@AR plugins/workflow/agents/arquiteto.md
+@CAN plugins/workflow/commands/analyst.md
+@CAR plugins/workflow/commands/arquiteto.md
+@CSP plugins/workflow/commands/spike.md
+@CQA plugins/workflow/commands/qa.md
+@CIN plugins/workflow/commands/infra.md
+@GR plugins/workflow/skills/grill-me/SKILL.md
+@DM plugins/workflow/skills/domain-modeling/SKILL.md
+@DI plugins/workflow/skills/design-an-interface/SKILL.md
+@STE plugins/workflow/skills/ste-writing/SKILL.md
+@TT plugins/workflow/skills/test-failure-triage/SKILL.md
+@CC plugins/workflow/skills/conventional-commit/SKILL.md
+@LM plugins/workflow/skills/loop-me/SKILL.md
+@MG plugins/workflow/skills/migrate-legacy-claude/SKILL.md
+@API plugins/workflow/skills/api/SKILL.md
+@EF plugins/dotnet/skills/ef-migrations/SKILL.md
+@HU plugins/writing/skills/humanizer/SKILL.md
+@UR scripts/usage-report.ps1
+# Run orchestration
+FLOW-01|@FE|A run starts in a session that carries nothing else|Start a run from a clean context|-|none|-|missing
+FLOW-02|@FE|must be empty, unless you are resuming a run|Refuse a dirty tree that is not a resumable run|-|none|-|missing
+FLOW-03|@FE|succeeds and the repository has a GitHub remote|Check GitHub access and remote before a run|-|none|-|missing
+FLOW-04|@FE|CI triggers — a fact, never a question|Derive push, pull request or no CI mode from workflow files|-|none|-|missing
+FLOW-05|@FE|Verification commands — a fact, never a question|Take verification commands from CI or project docs and pass them to the implementer|core/skills/plan-slices/SKILL.md|prompt|-|partial
+FLOW-06|@FE|a name that matches no epic stops the run|Resolve run scope from named or discovered epics|-|none|-|missing
+FLOW-07|@FE|follow them (topological order)|Order epics by declared dependencies or an ordering round|-|none|-|missing
+FLOW-08|@FE|is left out of the run and listed as skipped|Skip and report epics with unmet external dependencies|-|none|-|missing
+FLOW-09|@FE|git switch -c flow/<yyyy-mm-dd>|One run branch from the default branch|-|none|-|missing
+FLOW-10|@FE|excluded locally only|Keep run state on disk outside version control|core/scripts/runtime.py|code|test_runtime.RuntimeTest.test_atomic_state_revision_and_conflict|partial
+FLOW-11|@FE|Every call names its model|Select the model per role from policy|-|none|-|missing
+FLOW-12|@FE|Every call runs in the foreground|One writer at a time in a run|core/scripts/runtime.py|code|test_runtime.RuntimeTest.test_atomic_state_revision_and_conflict|partial
+FLOW-13|@FE|Sub-agents cannot spawn sub-agents|Only the orchestrator fans out to other agents|core/policies/roles.json|code|-|partial
+# Rule register
+REG-01|@FE|One sub-agent reads every standards source|Build one compact register per run from every standards source|core/skills/register-rules/SKILL.md|prompt|test_baseline.BaselineEvaluation.test_pinned_contract_cases|partial
+REG-02|@FE|superseded ones are not rules|Include accepted ADRs, glossary, agent rule files and PR template; exclude superseded|core/skills/register-rules/SKILL.md|prompt|-|partial
+REG-03|@FE|never soften, widen or drop a condition|Keep each rule ID, level and exact meaning|core/skills/register-rules/SKILL.md|prompt|-|partial
+REG-04|@FE|Reuse an existing|Reuse or rebuild the register by source drift|-|none|-|missing
+REG-05|@CR|legal, security and compliance requirements >|Apply declared rule precedence|-|none|-|missing
+REG-06|@CR|a nested one scopes its rules to its subtree|Scope nested rules to their subtree|core/skills/register-rules/SKILL.md|prompt|-|partial
+REG-07|@CR|Every rule has a stable ID|Cite rules by stable ID and level (MUST SHOULD MAY, DEVE DEVERIA PODE)|core/skills/register-rules/SKILL.md|prompt|-|partial
+REG-08|@CR|Removed rules** stay in the file, struck through|Ignore removed rules and never reuse their IDs|-|none|-|missing
+REG-09|@FE|STE-1 SHOULD|Always register the controlled-writing obligation|core/skills/controlled-writing/SKILL.md|prompt|-|partial
+# Planning
+PLAN-01|@FE|each epic is planned first, by an agent that writes no code|Plan each epic before any product change|core/workflows/plan.json|code|test_baseline.BaselineEvaluation.test_pinned_contract_cases|equivalent-unverified
+PLAN-02|@FE|3 or fewer pending items|Skip readiness only for small or already planned epics|-|none|-|missing
+PLAN-03|@PL|Context map|Plan has context map, decisions in force, items with files, tests, rules and open questions|core/skills/plan-slices/SKILL.md|prompt|-|partial
+PLAN-04|@PL|Find every question|Return every foreseeable question before code|core/skills/plan-slices/SKILL.md|prompt|-|partial
+PLAN-05|@PL|A fact you can look up in the code is not a question|Look up facts instead of asking|-|none|-|missing
+PLAN-06|@PL|the code contradicts|Report epic to code divergence as a question|core/skills/plan-slices/SKILL.md|prompt|-|partial
+PLAN-07|@PL|An exception to a MUST rule|Raise a needed MUST exception before implementation|core/skills/register-rules/SKILL.md|prompt|-|partial
+PLAN-08|@PL|Write only the plan file|Planner cannot change product code|core/policies/roles.json|code|test_runtime.RuntimeTest.test_isolation_and_role_runtime_enforcement|equivalent-unverified
+PLAN-09|@FE|a phase with more than 8 pending items is split|Slice limits: one phase, small phases merged up to 6 items, split above 8|core/skills/plan-slices/SKILL.md|prompt|-|partial
+PLAN-10|@FE|A question found mid-slice costs|Settle questions before dependent work; independent work continues|core/skills/mediate-decisions/SKILL.md|prompt|test_runtime.RuntimeTest.test_block_stale_run_pending_decision_and_unverified_isolation|partial
+# Implementation
+IMPL-01|@SA|About 60 tool calls per call|Bounded tool-call budget per implementer call|-|none|-|missing
+IMPL-02|@SA|autoCompactWindow|Bounded context: turn limit, compaction window and handoff size|core/scripts/engine.py|code|-|partial
+IMPL-03|@SA|No command prints more than about 100 lines|Keep long output on disk and read parts|-|none|-|missing
+IMPL-04|@SA|The register replaces the standards files|Implementer receives the register subset, not full sources|core/skills/implement-slice/SKILL.md|prompt|-|partial
+IMPL-05|@SA|apply the security checklist and the migration conventions|Apply project security checklist and migrations; block if absent|-|none|-|missing
+IMPL-06|@SA|Every behavior change has test coverage|Every behavior change has test coverage|core/skills/implement-slice/SKILL.md|prompt|-|partial
+IMPL-07|@SA|Names say what the code does|Names describe real behavior and use glossary terms|-|none|-|missing
+IMPL-08|@SA|Nothing beyond what the epic asks|No changes beyond the slice scope|core/scripts/runtime.py|code|test_runtime.RuntimeTest.test_scope_and_path_are_both_enforced|equivalent-unverified
+IMPL-09|@SA|Do not reopen a|Follow decisions in force and do not reopen them|-|none|-|missing
+IMPL-10|@SA|when you finish an item|Append-only progress ledger shared across calls|core/skills/checkpoint-run/SKILL.md|prompt|-|partial
+IMPL-11|@SA|checklist is the source of truth|Checklist is the source of truth on disagreement|-|none|-|missing
+IMPL-12|@SA|move it to "in progress"|Move epics between states and update the index|-|none|-|missing
+IMPL-13|@SA|exactly one block|Return exactly one structured DONE, BLOCKED or HANDOFF|core/schemas/stage-report.json|code|test_engine.EngineTest.test_handoff_does_not_complete_stage|equivalent-unverified
+IMPL-14|@SA|gather every question you can foresee|Batch all questions into one BLOCKED result|-|none|-|missing
+IMPL-15|@SA|You never commit|Implementer never commits, pushes or stages|core/policies/roles.json|code|-|equivalent-unverified
+# Definition of done
+DOD-01|@SA|Rules, by class|Fix every occurrence of each violated rule|-|none|-|missing
+DOD-02|@SA|Everything a rule or the epic requires to be present is there|Verify required artifacts are present and consistent|-|none|-|missing
+DOD-03|@SA|Every factual statement the change adds or edits|Verify factual claims against the repository|-|none|-|missing
+DOD-04|@SA|maps to code and to a test|Each acceptance criterion maps to code and a test|core/scripts/runtime.py|code|test_runtime.RuntimeTest.test_block_missing_criterion_and_late_critical|partial
+DOD-05|@SA|debug code, TODOs|Remove leftovers and stale names|-|none|-|missing
+DOD-06|@SA|on the whole suite, never a subset|Run formatter, linter and the whole suite; new warnings fail|core/skills/verify-acceptance/SKILL.md|prompt|-|partial
+DOD-07|@FE|a second incomplete|Reject an incomplete DONE before review|core/scripts/engine.py|code|test_engine.EngineTest.test_invalid_role_or_missing_evidence_is_rejected|partial
+# Mediation and questions
+MED-01|@FL|never show one's answer to the other at this step|Independent initial specialist answers|core/scripts/engine.py|code|test_engine.EngineTest.test_initial_specialist_responses_are_not_shared|equivalent-unverified
+MED-02|@FL|Classify each question of the round|Cross-check each question separately|core/workflows/mediate.json|prompt|-|partial
+MED-03|@FL|There is no second counter-argument|At most one counter-argument per question|core/scripts/engine.py|code|test_engine.EngineTest.test_counter_round_is_bounded|partial
+MED-04|@FL|only a lean synthesis|Counter-argument carries a synthesis, not the raw answer|core/skills/mediate-decisions/SKILL.md|prompt|-|partial
+MED-05|@FL|4 rounds|Multi-round decision tree with a limit of four rounds|-|none|-|missing
+MED-06|@FL|only the user can decide|Specialist agreement never settles user-only decisions|-|none|-|missing
+MED-07|@FL|Never put a fact question|Investigate facts with a read-only agent|-|none|-|missing
+MED-08|@FE|Critical: yes|Classify criticality: no viable answer, user-only, or hard to reverse|-|none|-|missing
+MED-09|@FE|Provisional decision prompt|Area specialist decides a non-critical divergence provisionally with a revert note|-|none|-|missing
+MED-10|@FE|continuing its|Record decisions as DA entries with rationale and how settled|core/skills/mediate-decisions/SKILL.md|prompt|-|partial
+MED-11|@FE|A prompt that goes to both specialists is written once|Write shared briefs once and pass paths|-|none|-|missing
+MED-12|@FE|Pending decision (critical)|Persist a critical open question in the epic on stop|-|none|-|missing
+MED-13|@FL|Should this become (or update) an epic?|Formalize a confirmed result as an epic only on user consent|-|none|-|missing
+MED-14|@FL|Never mark the epic as business-approved|Agents never mark business approval|-|none|-|missing
+# Grill and domain modeling
+GRILL-01|@GR|design tree|Design tree with frontier rounds of numbered questions|-|none|-|missing
+GRILL-02|@GR|give your recommended answer|Each question carries a recommendation|-|none|-|missing
+GRILL-03|@GR|Facts are your job, decisions are the user's|Separate looked-up facts from user decisions|core/skills/specify-change/SKILL.md|prompt|-|partial
+GRILL-04|@GR|Ask the user to confirm the summary|Confirm shared understanding before acting|-|none|-|missing
+DOM-01|@DM|Challenge against the glossary|Challenge terms against the glossary|-|none|-|missing
+DOM-02|@DM|Update GLOSSARY.md inline|Record resolved terms immediately|-|none|-|missing
+DOM-03|@DM|Offer an ADR only when all three are true|Offer ADRs only through the three gates and write on consent|-|none|-|missing
+DOM-04|@DM|link the two both ways|Link ADR and DA entry both ways|-|none|-|missing
+DOM-05|@DM|A read-only persona|Read-only roles propose, writing roles write documentation|core/policies/roles.json|code|-|partial
+# Interface design
+IFACE-01|@DI|Here "interface" means|Detect new or changed frontend module interfaces|-|none|-|missing
+IFACE-02|@DI|Spawn 3 or 4|Generate contrasting designs independently|-|none|-|missing
+IFACE-03|@DI|Compare the designs in prose|Compare depth, misuse, accessibility, testability and fit|-|none|-|missing
+IFACE-04|@DI|let the user decide|User picks; in a run the architect picks and the analyst validates|-|none|-|missing
+IFACE-05|@DI|Design only|The design step never implements|-|none|-|missing
+# Handoff, resume and budgets
+RES-01|@FE|Two handoffs in a row|Stop after two handoffs without progress|-|none|-|missing
+RES-02|@SA|Next phase|Handoff names completed work and the next item|core/skills/checkpoint-run/SKILL.md|prompt|test_reference_host.ReferenceHostTest.test_new_host_resumes_handoff_in_trusted_directory|partial
+RES-03|@FE|Continue the agent, or start a fresh one|Continue only small contexts, else start fresh|-|none|-|missing
+RES-04|@FE|Nothing is remembered|Rebuild state from branch, pull request and disk, not chat|core/scripts/runtime.py|code|test_reference_host.ReferenceHostTest.test_new_host_resumes_handoff_in_trusted_directory|partial
+RES-05|@FE|16 or more|Pause at an epic boundary after a session call budget|-|none|-|missing
+RES-06|@FE|The run stops** on|Defined stop conditions and a stop brief|-|none|-|missing
+RES-07|@FL|12 or more|Mediation session budget|-|none|-|missing
+# Review
+REV-01|@CR|does the code follow|Review standards and spec as separate axes|core/skills/review-change/SKILL.md|prompt|-|partial
+REV-02|@CR|parallel sub-agents|Reviewers of the two axes do not see each other|-|none|-|missing
+REV-03|@CR|Sub-agent output is a hypothesis|Verify each finding against rule and code before the report|-|none|-|missing
+REV-04|@CR|including the ones that require something to be present|Check presence obligations as rules|core/skills/review-change/SKILL.md|prompt|-|partial
+REV-05|@CR|Report violations by rule, not by sighting|One finding per rule with all locations|-|none|-|missing
+REV-06|@CR|factual statements the change adds|The spec axis checks claims|-|none|-|missing
+REV-07|@CR|Pin the scope|Resolve and validate review scope, including untracked files|-|none|-|missing
+REV-08|@CR|The Standards axis then runs on the baseline alone|A baseline smell list fills gaps and documented rules win|-|none|-|missing
+REV-09|@CR|Report only. Do not fix anything in this step|The reviewer never fixes|core/policies/roles.json|code|test_runtime.RuntimeTest.test_isolation_and_role_runtime_enforcement|equivalent-unverified
+REV-10|@CR|a `violated` MUST rule (critical)|A violated MUST blocks unless excepted by a recorded decision|core/scripts/runtime.py|code|test_runtime.RuntimeTest.test_must_exception_requires_signed_human_approval|partial
+REV-11|@CR|a `violated` SHOULD rule, or a documented rule with no level|A violated SHOULD blocks unless the architect accepts a deviation|-|none|-|missing
+REV-12|@CR|not verifiable|Report rules that cannot be verified|-|none|-|missing
+REV-13|@CR|is a **delta gate**|Delta review rechecks open findings and reviews only the fix diff|core/workflows/review-delta.json|prompt|-|partial
+REV-14|@FE|git add -A|Snapshot reviewed content to compute the next delta|-|none|-|missing
+REV-15|@CR|A **late finding**|Late non-critical findings do not block; late critical findings block (v2 change)|core/scripts/runtime.py|code|test_runtime.RuntimeTest.test_block_missing_criterion_and_late_critical|equivalent-unverified
+REV-16|@FE|At most 2 fix rounds per epic for the review|Bounded review correction loop; the third failure stops|-|none|-|missing
+REV-17|@FE|Fix the class, not the instance|Fix requests sweep the whole rule class|-|none|-|missing
+REV-18|@FE|arbitrated in a single round|One arbitration round for contested findings|-|none|-|missing
+REV-19|@FE|A MUST rule cannot be accepted as a deviation|Arbitration cannot waive a MUST|core/policies/roles.json|code|test_runtime.RuntimeTest.test_must_exception_requires_signed_human_approval|equivalent-unverified
+REV-20|@FE|round per commit, after the gate passes|One polish round for non-blocking findings|-|none|-|missing
+REV-21|@CR|shares every assumption|Review uses a context independent of implementation|core/workflows/review-full.json|prompt|-|partial
+# Commit, CI and pull request
+GIT-01|@FE|one commit per epic, by you|One commit per epic by the orchestrator, plus fix commits|-|none|-|missing
+GIT-02|@FE|Never `--no-verify`|Never bypass hooks; a hook failure is a failed gate|-|none|-|missing
+GIT-03|@FE|Never force-push|Never force-push; a rejected push stops the run|-|none|-|missing
+GIT-04|@CC|type(scope): short description in the imperative mood|Conventional commit in English with epic and decisions|-|none|-|missing
+GIT-05|@FE|Deviations:|Commit body carries decisions, deviations and open findings|-|none|-|missing
+CI-01|@FE|--exit-status|Watch CI after every push|-|none|-|missing
+CI-02|@FE|Flaky or infra|One re-run for flaky or infrastructure failures|-|none|-|missing
+CI-03|@FE|At most 2 fix rounds per epic for CI|Bounded CI correction loop through the review gate|-|none|-|missing
+CI-04|@FE|no run for this commit|Report a missing CI run instead of assuming success|-|none|-|missing
+PR-01|@FE|Do not open more than one pull request per run|One pull request per run, draft while incomplete|-|none|-|missing
+PR-02|@FE|Pull request description template|The description records order, decisions, deviations, findings and CI|-|none|-|missing
+PR-03|@FE|Never poll the pull request|Read comments only when the user asks|-|none|-|missing
+PR-04|@FE|isResolved: false|Fetch unresolved threads, reviews and comments since the last reply|-|none|-|missing
+PR-05|@FE|Contradicts a project standard|Flag a comment that contradicts a standard before applying it|-|none|-|missing
+PR-06|@FE|Never resolve a thread|Reply with the SHA and never resolve threads|-|none|-|missing
+PR-07|@FE|The merge is yours|Merge, branch deletion and business approval stay human|core/policies/roles.json|code|test_baseline.BaselineEvaluation.test_pinned_contract_cases|equivalent-unverified
+# Test integrity
+TEST-01|@TT|no business-rule test may be changed without an explicit classification|Classify an existing test failure before any edit|-|none|-|missing
+TEST-02|@TT|Real regression|Category A fixes code and keeps the test|-|none|-|missing
+TEST-03|@TT|Rule changed|Category B needs a recorded decision with previous and new rule|-|none|-|missing
+TEST-04|@TT|Flaky/infra|Category C is isolated and never masked|-|none|-|missing
+# Roles and direct sessions
+ROLE-01|@AN|devil's advocate|The analyst challenges before validating|core/agents/analyst.json|prompt|-|partial
+ROLE-02|@AN|Legal exposure|The analyst flags privacy, billing and legal risk for human validation|core/skills/specify-change/SKILL.md|prompt|-|partial
+ROLE-03|@CAN|Do not read repository files|Analyst judgment is domain only, without source code|-|none|-|missing
+ROLE-04|@AR|brutally critical about tests|The architect requires a test strategy per decision|-|none|-|missing
+ROLE-05|@AR|Security and DevSecOps are not an appendix|Security implications are part of design|core/skills/defensive-assessment/SKILL.md|prompt|-|partial
+ROLE-06|@AR|cost sensitivity|Respect declared cost limits; no paid component without approval|-|none|-|missing
+ROLE-07|@CAR|NEVER create, edit or generate code files|The architect writes documentation only|core/policies/roles.json|code|-|equivalent-unverified
+ROLE-08|@CSP|Never implement in investigation mode|Investigation reports and waits for confirmation|-|none|-|missing
+ROLE-09|@CSP|May I apply this fix?|Bug fix diagnoses with evidence and asks before the fix|-|none|-|missing
+ROLE-10|@CSP|Direct implementation|Direct task entry without an epic|-|none|-|missing
+ROLE-11|@CQA|independent|QA tests from specs and diagnoses without fixing|core/skills/verify-acceptance/SKILL.md|prompt|-|partial
+ROLE-12|@CQA|Testing in production is forbidden|Never test or change production|core/policies/roles.json|code|test_baseline.BaselineEvaluation.test_pinned_contract_cases|equivalent-unverified
+ROLE-13|@CQA|kill and start the processes again|Restart local servers before testing|-|none|-|missing
+ROLE-14|@CQA|Autonomy over test data|QA prepares test data; v2 narrows this to disposable synthetic data|core/skills/prepare-test-infra/SKILL.md|code|test_reference_host.ReferenceHostTest.test_test_action_refuses_unverified_host_context|partial
+ROLE-15|@CIN|never widen permissions beyond what the requested task requires|Infra keeps least privilege in local settings|core/policies/roles.json|code|-|partial
+ROLE-16|@CIN|do not touch product code|Infra does not change product code|core/policies/roles.json|code|-|equivalent-unverified
+# Prose
+STE-01|@STE|to the user in STE|Replies and documents use STE in the reader's language|core/skills/controlled-writing/SKILL.md|prompt|-|partial
+STE-02|@STE|Violations to flag|Flags V1 to V12 with sentence and paragraph limits|-|none|-|missing
+STE-03|@STE|change only the prose you add or edit|Rewrite only touched prose|-|none|-|missing
+STE-04|@STE|Portuguese adaptation (pt-BR)|Portuguese adaptation of the flags|-|none|-|missing
+STE-05|@STE|this skill wins|STE takes precedence over the humanizer|core/skills/controlled-writing/SKILL.md|prompt|test_baseline.BaselineEvaluation.test_pinned_contract_cases|partial
+# Other skills and scripts
+LOOP-01|@LM|stateful grilling session|Stateful workflow specification sessions|-|none|-|missing
+MIG-01|@MG|Never remove a command until every project-specific piece|Extract project knowledge before removing local commands|cli/ai_dev.py|code|test_cli.CliTest.test_migrate_dry_run_and_apply_preserve_legacy|partial
+MIG-02|@MG|Dry-run first|Dry run and confirmation before migration writes|cli/ai_dev.py|code|test_cli.CliTest.test_migrate_dry_run_and_apply_preserve_legacy|partial
+MIG-03|@MG|Never delete without a backup|Back up before removal and never touch unknown assets|cli/ai_dev.py|code|test_cli.CliTest.test_refuses_collision_and_managed_drift|partial
+API-01|@API|Local only by default|Exploratory HTTP calls refuse remote hosts by default|-|none|-|missing
+API-02|@API|Secrets stay out of the repo|Mask secrets and keep them out of the repository|-|none|-|missing
+API-03|@API|Seed hook|Seed hook, saved requests, capture and host restart|-|none|-|missing
+EF-01|@EF|every migration created is applied|Apply EF migrations to the local database in the same turn|-|none|-|missing
+HUM-01|@HU|Do not make anything up|Remove AI writing patterns without changing facts|-|none|-|missing
+USE-01|@UR|spent, per session and per kind of sub-agent|Report usage per session and agent kind|core/scripts/usage.py|code|test_runtime.RuntimeTest.test_unknown_usage_is_not_zero|partial
+USE-02|@UR|review gates per epic|Compare calls, context size and reviews between versions|-|none|-|missing
+LIC-01|@DM|The upstream license ships next to this file|Keep license and attribution of reused content|docs/v2/skill-extraction.md|prompt|-|partial

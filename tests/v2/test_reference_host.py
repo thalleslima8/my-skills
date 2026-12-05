@@ -48,7 +48,8 @@ class ReferenceHostTest(unittest.TestCase):
         self.assertEqual((self.repo / "test.txt").read_text(), "hi")
 
     def test_out_of_scope_and_case_variant_protected_paths_are_denied(self):
-        variants = (".GIT/config", ".Claude/agent.md", ".git./config", ".git /config", ".ENV")
+        variants = (".GIT/config", ".Claude/agent.md", ".git./config", ".git /config", ".ENV",
+                    "GIT~1/config")
         actor = TrustedContext("developer", variants)
         for path in variants:
             with self.subTest(path=path), self.assertRaisesRegex(PermissionError, "protected"):
