@@ -39,8 +39,9 @@ class Simulator:
                       "next_action": entry.get("next_action", "continue")}
             facts = {"trusted_evidence": entry.get("trusted", dict.fromkeys(request["expected"], True))}
             if "gate" in entry:  # "@revision" stands for the revision the host trusts
+                branch = self.host.run_state()["branch"]
                 facts["gate_context"] = json.loads(json.dumps(entry["gate"]).replace(
-                    "@revision", request["revision"]))
+                    "@revision", request["revision"]).replace("@branch", branch))
             self.host.complete(stage, TrustedContext(request["role"]), report, **facts)
             done.append(stage)
         return done
@@ -56,6 +57,8 @@ class Simulator:
             if any(state["reports"].get(s["id"], {}).get("status") != "done" for s in flow["stages"]):
                 return state  # a blocked, handed-off or missing stage stops the run here
             self.host.advance_workflow(actor)
+            if "paused" in self.host.run_state():
+                self.host.resume_session(actor)  # the scripted run stands for a new session
         raise RuntimeError("composition did not finish within the limit")
 
     def run(self, context=None, limit=20):

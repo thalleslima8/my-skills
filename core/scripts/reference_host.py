@@ -11,7 +11,7 @@ import re
 import stat
 
 import flowpolicy
-from engine import advance, get_requests, next_fix_round, reopen, start_composition, submit
+from engine import advance, get_requests, next_fix_round, reopen, resume_session, start_composition, submit
 from runtime import Broker, TrustedContext, replace_file_below, state_read, state_write
 
 PROTECTED = frozenset({
@@ -61,6 +61,12 @@ class ReferenceHost:
         state, digest = state_read(self.state_root, "run")
         self._current(state)
         return state_write(self.state_root, advance(state, actor.role), digest, "run")
+
+    def resume_session(self, actor):
+        """A new session continues a run that paused at a boundary."""
+        state, digest = state_read(self.state_root, "run")
+        self._current(state)
+        return state_write(self.state_root, resume_session(state, actor.role), digest, "run")
 
     def run_state(self):
         state, _ = state_read(self.state_root, "run")

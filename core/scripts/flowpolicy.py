@@ -326,3 +326,28 @@ def tail_for_context(text, path_hint, *, limit=100):
         return {"show": text, "save_to": None, "omitted": 0}
     return {"show": "\n".join(lines[-limit:]), "save_to": path_hint, "omitted": len(lines) - limit,
             "full": text}
+
+
+def workspace_errors(facts, *, run_branch, revision):
+    """Facts about the working copy at a gate. A result for another head or branch is stale."""
+    errors = []
+    if facts.get("branch") != run_branch:
+        errors.append("the working copy is not on the run branch")
+    if facts.get("head") != revision:
+        errors.append("stale evidence: the working copy is not at the run revision")
+    errors += tree_errors(facts.get("porcelain", "?"))
+    return errors
+
+
+def delivery_policy_errors(facts, *, run_branch, revision):
+    """Everything the host checks before it accepts the delivery gate of a run."""
+    errors = workspace_errors(facts, run_branch=run_branch, revision=revision)
+    default = facts.get("default_branch", "")
+    if not BRANCH.fullmatch(run_branch) or run_branch == default:
+        errors.append("the run branch is not a flow/<date> branch apart from the default branch")
+    errors += commit_errors(facts.get("commit_message", ""), decisions=facts.get("decisions", ()),
+                            deviations=facts.get("deviations", ()))
+    errors += pull_request_errors(facts.get("pull_requests", []), run_branch,
+                                  complete=bool(facts.get("complete")))
+    errors += description_errors(facts.get("description", ""))
+    return errors

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import date
 import base64
 import hashlib
 import importlib.util
@@ -334,7 +335,7 @@ def run_workflow(root, args):
     state_dir.mkdir(parents=True, exist_ok=True)
     host = reference_host.ReferenceHost(state_dir, root, revision)
     if runtime.state_read(state_dir, "run")[0] is None:
-        host.begin(engine.workflow_state("run-" + revision[:12], "local", revision, args.workflow))
+        host.begin(engine.workflow_state("run-" + revision[:12], engine.flowpolicy.run_branch(date.today().isoformat(), "main"), revision, args.workflow))
     script = json.loads(args.simulate.read_text(encoding="utf-8"))
     agents = {}
     for path in sorted((fw["core"] / "agents").glob("*.json")):

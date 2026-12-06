@@ -6,6 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "core/scripts"))
 import engine
+import flowpolicy
 
 REV = "a" * 40
 
@@ -52,12 +53,17 @@ class EngineTest(unittest.TestCase):
             self.complete("counter-round", "orchestrator", {"counter-round-disposition": 2})
 
     def test_gate_cannot_advance_without_validated_facts(self):
-        self.state = engine.workflow_state("run-1", "feature/work", REV, "delivery")
+        self.state = engine.workflow_state("run-1", "flow/2026-12-06", REV, "delivery")
         with self.assertRaisesRegex(ValueError, "trusted delivery"):
             self.complete("check-evidence", "orchestrator", {"final-gate": True})
         context = dict(repository="owner/repo", requirements={"version": 1, "mandatory": ["AC-1"]},
            evidence=dict(version=1, revision=REV, criteria=[], findings=[], isolated_tests_verified=True,
                          full_review_verified=True, open_critical_decisions=[], must_exceptions=[], approvals=[]))
+        with self.assertRaisesRegex(ValueError, "workspace facts"):
+            self.complete("check-evidence", "orchestrator", {"final-gate": True}, gate_context=context)
+        context["policy"] = dict(branch="flow/2026-12-06", head=REV, porcelain="", default_branch="main",
+                                 commit_message="feat(core): add the delivery", decisions=[], deviations=[],
+                                 pull_requests=[], complete=True, description=chr(10).join(flowpolicy.SECTIONS))
         with self.assertRaisesRegex(ValueError, "mandatory criterion"):
             self.complete("check-evidence", "orchestrator", {"final-gate": True}, gate_context=context)
         context["evidence"]["criteria"] = [dict(id="AC-1", status="pass", references=["verified.json"])]

@@ -142,3 +142,6 @@ Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discove
 - A3 (independent parity review) is QUEUED. Cost under the existing allowance
   could not be confirmed, so no model reviewer ran.
 
+## Delivery policy on engine transitions
+
+`engine.submit` now refuses a gate stage without trusted workspace facts and applies `flowpolicy`: run branch, head equal to the run revision (stale evidence), clean tree and, at the delivery gate, commit message, pull request state, description sections and default-branch separation. `engine.ci_transition` treats a result for another commit as no result, allows one re-run for an infrastructure failure and sends a real failure to a fix round; the third round writes a blocker. `engine.advance` pauses a run at a workflow boundary after 16 agent calls (12 in a mediation workflow) and `engine.resume_session` continues it with a fresh budget. `engine.begin_run` and `begin_feedback_run` apply scope, dependency order, the clean tree rule and the pending feedback rule. Counters live in the persisted run state, so they survive a restart. Tests: `tests/v2/test_policy_wiring.py`. Not wired: the Git command gate in a native provider session (reference host only), the tail limit for command output, and CI mode discovery from workflow files at run start.

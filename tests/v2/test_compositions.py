@@ -7,6 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "core/scripts")]
 import engine
+import flowpolicy
 from reference_host import ReferenceHost
 from runtime import TrustedContext
 from simulator import Simulator
@@ -23,9 +24,20 @@ def evidence(**changes):
     return {**value, **changes}
 
 
-def gate(**changes):
+BRANCH = "flow/2026-12-06"
+
+
+def policy(**changes):
+    """Trusted facts about the working copy at the delivery gate."""
+    facts = dict(branch="@branch", head="@revision", porcelain="", default_branch="main",
+                 commit_message="feat(core): add the delivery", decisions=[], deviations=[],
+                 pull_requests=[], complete=True, description=chr(10).join(flowpolicy.SECTIONS))
+    return {**facts, **changes}
+
+
+def gate(policy_changes=None, **changes):
     return {"gate": {"repository": "owner/project", "requirements": REQUIREMENTS,
-                     "evidence": evidence(**changes)}}
+                     "evidence": evidence(**changes), "policy": policy(**(policy_changes or {}))}}
 
 
 def happy():
@@ -57,7 +69,7 @@ class CompositionTest(unittest.TestCase):
     def simulate(self, name, script, revision=REV[0], begin=True):
         host = self.host(revision)
         if begin:
-            host.begin_composition("run-1", "work", name)
+            host.begin_composition("run-1", BRANCH, name)
         simulator = Simulator(host, script, self.scopes)
         return host, simulator, simulator.run_composition(ORCH)
 
@@ -101,7 +113,7 @@ class CompositionTest(unittest.TestCase):
 
     def test_advance_needs_the_orchestrator_and_a_finished_workflow(self):
         host = self.host(REV[0])
-        host.begin_composition("run-1", "work", "feature")
+        host.begin_composition("run-1", BRANCH, "feature")
         with self.assertRaisesRegex(ValueError, "not complete"):
             host.advance_workflow(ORCH)
         with self.assertRaises(PermissionError):
