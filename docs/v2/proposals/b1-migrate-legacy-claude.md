@@ -1,6 +1,8 @@
 # B1 proposed legacy maintenance: migrate-legacy-claude
 
-Status: **AWAITING MAINTAINER APPROVAL.** The protected files did not change.
+Status: **APPLIED at 48e14c5.** The maintainer approved this exact delta in
+https://github.com/thalleslima8/my-skills/pull/1#issuecomment-7459607758.
+The legacy lock records it. Model behavior is still NOT VERIFIED (see below).
 
 Patch: `b1-migrate-legacy-claude.patch`. It supports the single `CLAUDE.md`
 template and the `AGENTS.md` plus thin `CLAUDE.md` template.
