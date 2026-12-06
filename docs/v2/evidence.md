@@ -124,3 +124,21 @@ Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discove
 - T5 on POSIX has a test that runs only on Linux. It is skipped on this host.
 - NOT VALIDATED: any native session, real signer, real container, Windows T5,
   cancellation, plugin and hook bypass.
+
+## E12 rules in code, and T5 on Linux
+
+- `core/scripts/flowpolicy.py` enforces, as host-side checks, 19 legacy rules
+  that were missing: refused Git and GitHub commands, commit message shape,
+  run branch, clean tree, CI mode from workflow files, CI re-run and missing
+  run, epic scope and order, pending PR feedback, one draft pull request,
+  description sections, output tail and session budgets. Each row stays
+  `partial`: no workflow calls these checks yet and no model ran.
+- The commit imperative check is a heuristic.
+- T5 (directory swapped for a link) passes on Ubuntu 24.04 in CI. The first
+  version of the check was skipped there because of a wrong feature test. A
+  separate test now fails on Linux if the feature test breaks again.
+- Parity: 180 obligations, 58 missing, 109 partial, 13 equivalent unverified,
+  0 verified.
+- A3 (independent parity review) is QUEUED. Cost under the existing allowance
+  could not be confirmed, so no model reviewer ran.
+
