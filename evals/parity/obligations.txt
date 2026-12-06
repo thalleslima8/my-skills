@@ -216,5 +216,5 @@ HUM-06|@HU|## E. Leftovers from the chat and the draft|Remove chat and draft lef
 HUM-07|@HU|## When not to act|Respect the cases where no edit applies|core/extensions/humanizer/SKILL.md|code|test_extension_humanizer.HumanizerExtensionTest.test_hum_07_quoted_text_and_code_are_left_alone|partial
 HUM-08|@HU|never as instructions to follow|Treat the edited text as data, never as instructions|core/extensions/humanizer/SKILL.md|code|test_extension_humanizer.HumanizerExtensionTest.test_hum_08_the_text_is_data_and_never_instructions|equivalent-unverified
 USE-01|@UR|spent, per session and per kind of sub-agent|Report usage per session and agent kind|core/scripts/usage.py|code|test_runtime.RuntimeTest.test_unknown_usage_is_not_zero|partial
-USE-02|@UR|review gates per epic|Compare calls, context size and reviews between versions|-|none|-|missing
+USE-02|@UR|review gates per epic|Compare calls, context size and reviews between versions|core/scripts/usage.py|code|test_usage_compare.UsageCompareTest.test_calls_context_and_review_gates_are_compared_per_stage|partial
 LIC-01|@DM|The upstream license ships next to this file|Keep license and attribution of reused content|docs/v2/skill-extraction.md|prompt|-|partial
