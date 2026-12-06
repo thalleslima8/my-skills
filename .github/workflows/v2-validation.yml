@@ -49,6 +49,7 @@ jobs:
       - name: Run the isolation probe in the real container
         env:
           AI_DEV_ISOLATION_IMAGE: ${{ steps.image.outputs.image }}
+          AI_DEV_REQUIRE_ISOLATION: "1"
         run: python -m unittest discover -s tests/isolation -v
       - name: Check the recorded pin
         run: |

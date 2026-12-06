@@ -28,6 +28,10 @@ def parse(output):
     return json.loads(line[0][6:])
 
 
+if os.environ.get("AI_DEV_REQUIRE_ISOLATION") and not (IMAGE and shutil.which("docker")):
+    raise SystemExit("isolation evidence is required, but no pinned image or Docker is available")
+
+
 @unittest.skipUnless(IMAGE and shutil.which("docker"), "set AI_DEV_ISOLATION_IMAGE and install Docker")
 class DockerIsolationTest(unittest.TestCase):
     @classmethod

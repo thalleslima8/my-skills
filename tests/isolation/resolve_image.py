@@ -33,7 +33,8 @@ def main():
     run("docker", "pull", "--quiet", image)
     repo_digests = json.loads(run("docker", "image", "inspect", image, "--format",
                                   "{{json .RepoDigests}}"))
-    if image not in repo_digests:
+    short = image.removeprefix("docker.io/library/")  # the engine prints the short name
+    if short not in repo_digests and image not in repo_digests:
         raise SystemExit(f"engine reports {repo_digests}, not {image}")
     print(json.dumps({"source": pin["source"], "tag": pin["tag"], "platform": pin["platform"],
                       "digest": digest, "image": image, "verified_by": "docker pull by digest, "
