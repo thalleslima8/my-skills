@@ -13,6 +13,10 @@ import shutil
 import subprocess
 import sys
 
+# Code loaded from the verified cache must not write bytecode into it: that changes
+# the cache content and fails the next digest check.
+sys.dont_write_bytecode = True
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [p for p in (str(ROOT / "core/scripts"),) if Path(p).is_dir()]
 try:
