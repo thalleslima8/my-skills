@@ -26,7 +26,7 @@ def validate(value, schema, location="$", definitions=None):
         return validate(value, definitions[ref[8:]], location, definitions)
     known = {
         "$schema", "$id", "title", "type", "const", "enum", "pattern", "minimum",
-        "minLength", "minItems", "uniqueItems", "properties", "required",
+        "minLength", "minItems", "maximum", "uniqueItems", "properties", "required",
         "additionalProperties", "items", "$defs",
     }
     if set(schema) - known:
@@ -64,6 +64,8 @@ def validate(value, schema, location="$", definitions=None):
             raise ValueError(f"{location}: invalid format")
     if type(value) is int and "minimum" in schema and value < schema["minimum"]:
         raise ValueError(f"{location}: below minimum")
+    if type(value) is int and "maximum" in schema and value > schema["maximum"]:
+        raise ValueError(f"{location}: above maximum")
 
 
 def schema_check(name, value):

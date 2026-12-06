@@ -103,3 +103,14 @@ Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discove
 - A3: independent parity review is QUEUED. No reviewer or model run was started.
 - E15: acquisition tested with a synthetic local repository. No real release,
   no HTTPS fetch.
+
+## E15 implementation (local, Windows 11, non-elevated)
+
+- Config and lock schemas, `init`, `check`, `upgrade`, `upgrade --to`,
+  `adapter add`, `rollback`, `command`, format 1 manifest migration and the
+  cache are tested with synthetic release repositories (no network).
+- Tested: two projects on two versions; offline check; tampered cache, lock and
+  pin; refusal without a confirmation; atomic migration and rollback.
+- NOT VALIDATED: a wheel was not built or installed; no real HTTPS fetch; signed
+  tags are not implemented; the two symlink tests are skipped on this host.
+

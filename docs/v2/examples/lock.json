@@ -4,7 +4,13 @@
   "version": "2.1.0",
   "commit": "0000000000000000000000000000000000000000",
   "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-  "adapters": ["claude-code"],
+  "adapters": [
+    "claude-code"
+  ],
+  "adapter_versions": {
+    "claude-code": "2.1.0"
+  },
+  "extensions": [],
   "files": [
     {
       "path": ".claude/agents/v2-reviewer.md",

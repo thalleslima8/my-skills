@@ -1,5 +1,0 @@
-{
-  "format": 1,
-  "framework": {"source": "https://github.com/thalleslima8/my-skills", "version": "2.1.0"},
-  "adapters": ["claude-code"]
-}

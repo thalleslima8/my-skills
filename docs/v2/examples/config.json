@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "framework": {
+    "source": "https://github.com/thalleslima8/my-skills",
+    "version": "2.1.0"
+  },
+  "adapters": [
+    "claude-code"
+  ],
+  "stack": {
+    "languages": [
+      "Python"
+    ],
+    "frameworks": []
+  },
+  "commands": {
+    "build": null,
+    "test": {
+      "argv": [
+        "python",
+        "-m",
+        "unittest",
+        "discover"
+      ],
+      "timeout_seconds": 600
+    },
+    "lint": null,
+    "start": null
+  },
+  "workflow": {
+    "default": "delivery",
+    "autonomy": "supervised"
+  },
+  "quality": {
+    "full_review": true,
+    "delta_review": true,
+    "max_fix_rounds": 2
+  },
+  "approvals": {
+    "require_human": [
+      "merge"
+    ],
+    "extra_deny": []
+  },
+  "extensions": []
+}

@@ -14,7 +14,10 @@ import shutil
 import subprocess
 import tempfile
 
-from runtime import atomic_write, is_link
+try:
+    from runtime import atomic_write, is_link
+except ImportError:  # installed package
+    from ai_dev_runtime.runtime import atomic_write, is_link
 
 DISTRIBUTED = ("ai-dev", "adapters", "cli", "core")
 SCHEMES = ("https",)
@@ -75,6 +78,25 @@ def _git(repo, *args):
     return run.stdout
 
 
+def _blobs(repo, entries):
+    """Read all blobs with one git process; verify each size against the tree listing."""
+    names = list(entries)
+    run = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch"], capture_output=True,
+                         input="".join(entries[n][0] + "\n" for n in names).encode(),
+                         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    if run.returncode:
+        raise ValueError("git failed: " + run.stderr.decode("utf-8", "replace").strip())
+    out, position, files = run.stdout, 0, {}
+    for name in names:
+        end = out.index(b"\n", position)
+        oid, kind, size = out[position:end].split()
+        if kind != b"blob" or oid.decode() != entries[name][0] or int(size) != entries[name][1]:
+            raise ValueError("unexpected object in release: " + name)
+        files[name] = out[end + 1:end + 1 + int(size)]
+        position = end + 2 + int(size)
+    return files
+
+
 def acquire(source, version):
     """Network step: return (commit, files) for the tag of one exact version."""
     with tempfile.TemporaryDirectory() as temp:
@@ -98,7 +120,7 @@ def acquire(source, version):
             size for _, size in entries.values()
         ) > MAX_BYTES:
             raise ValueError("release content is empty or over the limit")
-        files = {n: _git(temp, "cat-file", "blob", blob) for n, (blob, _) in entries.items()}
+        files = _blobs(temp, entries)
     manifest = json.loads(files.get("core/manifest.json", b"{}"))
     if manifest.get("version") != version:
         raise ValueError("tag and core manifest name different versions")
@@ -138,6 +160,20 @@ def _store(files, digest):
     finally:
         shutil.rmtree(temp, ignore_errors=True)
     return verify_cached(digest)
+
+
+def cached_pin(source, version):
+    """Offline: the trusted pin of a version whose cache still verifies, or None."""
+    if not VERSION.fullmatch(version):
+        raise ValueError("give an exact version")
+    check_source(source)
+    pin = _read_json(home() / "trust.json", {}).get(f"{source} {version}")
+    if not pin or not re.fullmatch(r"[0-9a-f]{64}", pin.get("content_sha256", "")):
+        return None
+    if not (home() / "cache" / pin["content_sha256"]).exists():
+        return None
+    verify_cached(pin["content_sha256"])
+    return pin
 
 
 def fetch(source, version, confirm=None):

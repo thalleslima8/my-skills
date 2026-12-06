@@ -7,23 +7,29 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT), str(ROOT / "core/scripts")]
+sys.path[:0] = [str(ROOT), str(ROOT / "core/scripts"), str(ROOT / "tests/v2")]
 from cli.ai_dev import canonical, managed_digest
 from runtime import migration_safe_path
+from support import Cli
 
 
 class CliTest(unittest.TestCase):
+    VERSION = "2.0.0-dev"
+
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.temp.cleanup)
         self.project = Path(self.temp.name)
+        self.env = Cli().setup_home(self)
+        self.env.publish(self.VERSION)
+        self.env.trust(self.VERSION)
 
-    def cmd(self, *args, exit_code=0):
-        run = subprocess.run([sys.executable, str(ROOT / "ai-dev"), *args,
-                              "--root", str(self.project)], text=True, capture_output=True,
-                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
-        self.assertEqual(run.returncode, exit_code, run.stdout + run.stderr)
-        return json.loads(run.stdout) if exit_code == 0 else run.stderr
+    def cmd(self, *args, exit_code=0, release=True):
+        extra = ["--version", self.VERSION, "--source", self.env.source] if (
+            release and args[0] in {"init", "migrate"}) else []
+        code, out, err = self.env.run_cli(*args, *extra, "--root", str(self.project))
+        self.assertEqual(code, exit_code, out + err)
+        return json.loads(out) if exit_code == 0 else err
 
     def snapshot(self):
         return {p.relative_to(self.project).as_posix(): p.read_bytes()
@@ -33,6 +39,8 @@ class CliTest(unittest.TestCase):
         self.cmd("init")
         self.assertEqual(self.cmd("check")["managed_files"], 20)
         self.assertTrue(self.cmd("doctor")["installed"])
+        self.assertEqual(sorted(p.name for p in (self.project / ".ai-dev").iterdir()),
+                         ["config.json", "lock.json", "rollback.json"])
 
     def test_migrate_dry_run_and_apply_preserve_legacy(self):
         legacy = self.project / ".claude/commands/flow.md"
@@ -63,19 +71,24 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.cmd("upgrade")["changes"], [])
         self.assertEqual(self.snapshot(), before)
 
-    def test_upgrade_after_managed_release_change(self):
+    def test_configuration_change_is_applied_by_upgrade_and_undone_by_rollback(self):
         self.cmd("init")
-        manifest = self.project / ".ai-dev/manifest.json"
-        doc = json.loads(manifest.read_text())
-        doc["release"] = "2.0.0-old"
-        manifest.write_text(json.dumps(doc))
+        config = self.project / ".ai-dev/config.json"
+        doc = json.loads(config.read_text())
+        doc["adapters"] = ["claude-code", "github-copilot"]
+        config.write_text(json.dumps(doc))
         before = self.snapshot()
+        self.assertEqual(self.cmd("check", exit_code=2).count("differ"), 1)
         self.assertTrue(self.cmd("upgrade", "--dry-run")["changes"])
         self.assertEqual(self.snapshot(), before)
         self.cmd("upgrade")
-        self.assertNotEqual(manifest.read_bytes(), before[".ai-dev/manifest.json"])
+        self.assertEqual(self.cmd("check")["managed_files"], 28)
         self.cmd("rollback")
-        self.assertEqual(manifest.read_bytes(), before[".ai-dev/manifest.json"])
+        after = self.snapshot()
+        self.assertEqual({k: v for k, v in after.items()},
+                         {k: v for k, v in before.items() if k != ".ai-dev/rollback.json"} | {
+                             k: v for k, v in after.items() if k == ".ai-dev/rollback.json"})
+        self.assertNotIn(".ai-dev/rollback.json", after)
 
     def test_refuses_collision_and_managed_drift(self):
         p = self.project / ".claude/agents/v2-reviewer.md"
