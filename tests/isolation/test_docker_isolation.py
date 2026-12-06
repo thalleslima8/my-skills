@@ -100,8 +100,7 @@ class DockerIsolationTest(unittest.TestCase):
 
     def test_positive_control_shows_the_probe_can_succeed(self):
         """Same kinds of attempt with the network and a writable root: the denials are real."""
-        code = "
-".join([
+        code = chr(10).join([
             "import json,socket",
             "def t(f):",
             "    try:",
