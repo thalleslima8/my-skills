@@ -95,7 +95,7 @@ MED-09|@FE|Provisional decision prompt|Area specialist decides a non-critical di
 MED-10|@FE|continuing its|Record decisions as DA entries with rationale and how settled|core/skills/mediate-decisions/SKILL.md|prompt|-|partial
 MED-11|@FE|A prompt that goes to both specialists is written once|Write shared briefs once and pass paths|core/scripts/epics.py|code|test_epics.EpicBookkeepingTest.test_a_shared_brief_is_written_once|partial
 MED-12|@FE|Pending decision (critical)|Persist a critical open question in the epic on stop|core/skills/mediate-decisions/SKILL.md|prompt|-|partial
-MED-13|@FL|Should this become (or update) an epic?|Formalize a confirmed result as an epic only on user consent|-|none|-|missing
+MED-13|@FL|Should this become (or update) an epic?|Formalize a confirmed result as an epic only on user consent|core/scripts/epics.py|code|test_role_rules.RoleRuleTest.test_an_epic_is_formalized_only_with_the_users_consent|partial
 MED-14|@FL|Never mark the epic as business-approved|Agents never mark business approval|core/scripts/flowpolicy.py|code|test_policy_wiring.RunRulesTest.test_only_the_user_marks_business_approval|partial
 # Grill and domain modeling
 GRILL-01|@GR|design tree|Design tree with frontier rounds of numbered questions|core/skills/mediate-decisions/SKILL.md|prompt|-|partial
@@ -168,13 +168,13 @@ TEST-04|@TT|Flaky/infra|Category C is isolated and never masked|core/skills/impl
 # Roles and direct sessions
 ROLE-01|@AN|devil's advocate|The analyst challenges before validating|core/agents/analyst.json|prompt|-|partial
 ROLE-02|@AN|Legal exposure|The analyst flags privacy, billing and legal risk for human validation|core/skills/specify-change/SKILL.md|prompt|-|partial
-ROLE-03|@CAN|Do not read repository files|Analyst judgment is domain only, without source code|-|none|-|missing
+ROLE-03|@CAN|Do not read repository files|Analyst judgment is domain only, without source code|core/scripts/runtime.py|code|test_role_rules.RoleRuleTest.test_the_analyst_judges_the_domain_and_never_reads_source_code|partial
 ROLE-04|@AR|brutally critical about tests|The architect requires a test strategy per decision|-|none|-|missing
 ROLE-05|@AR|Security and DevSecOps are not an appendix|Security implications are part of design|core/skills/defensive-assessment/SKILL.md|prompt|-|partial
-ROLE-06|@AR|cost sensitivity|Respect declared cost limits; no paid component without approval|-|none|-|missing
+ROLE-06|@AR|cost sensitivity|Respect declared cost limits; no paid component without approval|core/scripts/runtime.py|code|test_role_rules.RoleRuleTest.test_no_paid_component_without_a_verified_approval|partial
 ROLE-07|@CAR|NEVER create, edit or generate code files|The architect writes documentation only|core/policies/roles.json|code|-|equivalent-unverified
-ROLE-08|@CSP|Never implement in investigation mode|Investigation reports and waits for confirmation|-|none|-|missing
-ROLE-09|@CSP|May I apply this fix?|Bug fix diagnoses with evidence and asks before the fix|-|none|-|missing
+ROLE-08|@CSP|Never implement in investigation mode|Investigation reports and waits for confirmation|core/scripts/runtime.py|code|test_role_rules.RoleRuleTest.test_investigation_mode_changes_nothing|partial
+ROLE-09|@CSP|May I apply this fix?|Bug fix diagnoses with evidence and asks before the fix|core/scripts/runtime.py|code|test_role_rules.RoleRuleTest.test_a_fix_needs_the_users_confirmation|partial
 ROLE-10|@CSP|Direct implementation|Direct task entry without an epic|-|none|-|missing
 ROLE-11|@CQA|independent|QA tests from specs and diagnoses without fixing|core/skills/verify-acceptance/SKILL.md|prompt|-|partial
 ROLE-12|@CQA|Testing in production is forbidden|Never test or change production|core/policies/roles.json|code|test_baseline.BaselineEvaluation.test_pinned_contract_cases|equivalent-unverified

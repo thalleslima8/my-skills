@@ -227,12 +227,24 @@ class TrustedContext:
     scope: tuple[str, ...] = ()
     isolation_verified: bool = False
     synthetic_data_verified: bool = False
+    mode: str = "work"              # "investigate" reports findings and changes nothing
+    fix_confirmed: bool = False     # the user answered "yes" to "May I apply this fix?"
+    approvals: tuple[str, ...] = ()  # operations a verified approval covers
 
 
 def authorize(context, operation, relative_path=None):
     policy = json.loads((CORE / "policies" / "roles.json").read_text())
     if operation in policy["deny"] or operation not in policy["roles"].get(context.role, ()):
         raise PermissionError(f"operation denied: {operation}")
+    if context.mode == "investigate" and operation in policy.get("investigation_denies", ()):
+        raise PermissionError("investigation mode reports and waits; it changes nothing")
+    if operation in policy.get("needs_confirmation", ()) and not context.fix_confirmed:
+        raise PermissionError("ask the user before applying the fix")
+    if operation in policy.get("needs_approval", ()) and operation not in context.approvals:
+        raise PermissionError("this operation needs a verified approval")
+    if (operation == "read-context" and context.role in policy.get("domain_only_roles", ())
+            and relative_path and Path(relative_path).suffix.lower() in policy.get("source_suffixes", ())):
+        raise PermissionError("this role judges the domain and does not read source code")
     if operation in {"run-isolated-test", "provision-isolated-fixture"} and not (
         context.isolation_verified and context.synthetic_data_verified
     ):

@@ -60,3 +60,14 @@ def write_shared_brief(root, run_id, name, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write(path, data, 0o644)
     return relative
+
+
+def create_epic(root, slug, text, *, user_consent, state="backlog"):
+    """Formalize a confirmed result as an epic only when the user agreed."""
+    if user_consent is not True:
+        raise PermissionError("an epic is created or updated only with the user's consent")
+    relative = epic_path(root, state, slug)
+    path = migration_safe_path(root, relative)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, text.encode("utf-8"), 0o644)
+    return relative
