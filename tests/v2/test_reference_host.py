@@ -113,6 +113,13 @@ class ReferenceHostTest(unittest.TestCase):
                          "synthetic result")
 
 
+class HandleSupportTest(unittest.TestCase):
+    def test_linux_must_not_fall_back_to_check_then_write(self):
+        if sys.platform.startswith("linux"):
+            self.assertTrue(rt.handle_relative_write_supported())
+        self.assertIn(rt.handle_relative_write_supported(), (True, False))
+
+
 @unittest.skipUnless(rt.handle_relative_write_supported(), "handle-relative writes need POSIX; Windows T5 stays OPEN")
 class DirectorySwapTest(unittest.TestCase):
     """T5: a directory replaced by a link between the path check and the write."""

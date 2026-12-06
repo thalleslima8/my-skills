@@ -132,7 +132,7 @@ def atomic_write(path, data, mode=0o600):
 
 def handle_relative_write_supported():
     return (os.name != "nt" and hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW")
-            and os.open in os.supports_dir_fd and os.replace in os.supports_dir_fd)
+            and os.open in os.supports_dir_fd and os.unlink in os.supports_dir_fd)
 
 
 def replace_file_below(root, relative, data, mode=0o600):
