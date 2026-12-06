@@ -99,20 +99,20 @@ MED-13|@FL|Should this become (or update) an epic?|Formalize a confirmed result 
 MED-14|@FL|Never mark the epic as business-approved|Agents never mark business approval|-|none|-|missing
 # Grill and domain modeling
 GRILL-01|@GR|design tree|Design tree with frontier rounds of numbered questions|core/skills/mediate-decisions/SKILL.md|prompt|-|partial
-GRILL-02|@GR|give your recommended answer|Each question carries a recommendation|-|none|-|missing
+GRILL-02|@GR|give your recommended answer|Each question carries a recommendation|core/extensions/grill-me/SKILL.md|code|test_extension_skills.RoundFormatTest.test_a_question_without_a_recommendation_or_a_numbering_gap_fails|equivalent-unverified
 GRILL-03|@GR|Facts are your job, decisions are the user's|Separate looked-up facts from user decisions|core/skills/mediate-decisions/SKILL.md|prompt|-|partial
-GRILL-04|@GR|Ask the user to confirm the summary|Confirm shared understanding before acting|-|none|-|missing
-DOM-01|@DM|Challenge against the glossary|Challenge terms against the glossary|-|none|-|missing
-DOM-02|@DM|Update GLOSSARY.md inline|Record resolved terms immediately|-|none|-|missing
+GRILL-04|@GR|Ask the user to confirm the summary|Confirm shared understanding before acting|core/extensions/grill-me/SKILL.md|prompt|test_extension_skills.VerbatimPortTest.test_anchors_of_the_ported_obligations_are_present|equivalent-unverified
+DOM-01|@DM|Challenge against the glossary|Challenge terms against the glossary|core/extensions/domain-modeling/SKILL.md|prompt|test_extension_skills.VerbatimPortTest.test_anchors_of_the_ported_obligations_are_present|equivalent-unverified
+DOM-02|@DM|Update GLOSSARY.md inline|Record resolved terms immediately|core/extensions/domain-modeling/SKILL.md|prompt|test_extension_skills.VerbatimPortTest.test_anchors_of_the_ported_obligations_are_present|equivalent-unverified
 DOM-03|@DM|Offer an ADR only when all three are true|Offer ADRs only through the three gates and write on consent|core/skills/mediate-decisions/SKILL.md|prompt|-|partial
-DOM-04|@DM|link the two both ways|Link ADR and DA entry both ways|-|none|-|missing
+DOM-04|@DM|link the two both ways|Link ADR and DA entry both ways|core/extensions/domain-modeling/SKILL.md|prompt|test_extension_skills.VerbatimPortTest.test_anchors_of_the_ported_obligations_are_present|equivalent-unverified
 DOM-05|@DM|A read-only persona|Read-only roles propose, writing roles write documentation|core/policies/roles.json|code|-|partial
 # Interface design
-IFACE-01|@DI|Here "interface" means|Detect new or changed frontend module interfaces|-|none|-|missing
-IFACE-02|@DI|Spawn 3 or 4|Generate contrasting designs independently|-|none|-|missing
-IFACE-03|@DI|Compare the designs in prose|Compare depth, misuse, accessibility, testability and fit|-|none|-|missing
-IFACE-04|@DI|let the user decide|User picks; in a run the architect picks and the analyst validates|-|none|-|missing
-IFACE-05|@DI|Design only|The design step never implements|-|none|-|missing
+IFACE-01|@DI|Here "interface" means|Detect new or changed frontend module interfaces|core/extensions/design-an-interface/SKILL.md|prompt|test_extension_skills.VerbatimPortTest.test_anchors_of_the_ported_obligations_are_present|equivalent-unverified
+IFACE-02|@DI|Spawn 3 or 4|Generate contrasting designs independently|core/extensions/design-an-interface/SKILL.md|prompt|test_extension_skills.VerbatimPortTest.test_anchors_of_the_ported_obligations_are_present|equivalent-unverified
+IFACE-03|@DI|Compare the designs in prose|Compare depth, misuse, accessibility, testability and fit|core/extensions/design-an-interface/SKILL.md|prompt|test_extension_skills.VerbatimPortTest.test_anchors_of_the_ported_obligations_are_present|equivalent-unverified
+IFACE-04|@DI|let the user decide|User picks; in a run the architect picks and the analyst validates|core/extensions/design-an-interface/SKILL.md|prompt|test_extension_skills.VerbatimPortTest.test_anchors_of_the_ported_obligations_are_present|equivalent-unverified
+IFACE-05|@DI|Design only|The design step never implements|core/extensions/design-an-interface/SKILL.md|prompt|test_extension_skills.VerbatimPortTest.test_anchors_of_the_ported_obligations_are_present|equivalent-unverified
 # Handoff, resume and budgets
 RES-01|@FE|Two handoffs in a row|Stop after two handoffs without progress|core/skills/checkpoint-run/SKILL.md|prompt|-|partial
 RES-02|@SA|Next phase|Handoff names completed work and the next item|core/skills/checkpoint-run/SKILL.md|prompt|test_reference_host.ReferenceHostTest.test_new_host_resumes_handoff_in_trusted_directory|partial
@@ -184,12 +184,12 @@ ROLE-15|@CIN|never widen permissions beyond what the requested task requires|Inf
 ROLE-16|@CIN|do not touch product code|Infra does not change product code|core/policies/roles.json|code|-|equivalent-unverified
 # Prose
 STE-01|@STE|to the user in STE|Replies and documents use STE in the reader's language|core/skills/controlled-writing/SKILL.md|prompt|-|partial
-STE-02|@STE|Violations to flag|Flags V1 to V12 with sentence and paragraph limits|-|none|-|missing
-STE-03|@STE|change only the prose you add or edit|Rewrite only touched prose|-|none|-|missing
-STE-04|@STE|Portuguese adaptation (pt-BR)|Portuguese adaptation of the flags|-|none|-|missing
+STE-02|@STE|Violations to flag|Flags V1 to V12 with sentence and paragraph limits|core/extensions/controlled-writing-flags/references/flags-and-modes.md|code|test_extension_skills.SteFlagsTest.test_english_flags|partial
+STE-03|@STE|change only the prose you add or edit|Rewrite only touched prose|core/extensions/controlled-writing-flags/SKILL.md|code|test_extension_skills.SteFlagsTest.test_diff_mode_reports_only_the_prose_that_changed|equivalent-unverified
+STE-04|@STE|Portuguese adaptation (pt-BR)|Portuguese adaptation of the flags|core/extensions/controlled-writing-flags/references/pt-br.md|code|test_extension_skills.SteFlagsTest.test_portuguese_flags|partial
 STE-05|@STE|this skill wins|STE takes precedence over the humanizer|core/skills/controlled-writing/SKILL.md|prompt|test_baseline.BaselineEvaluation.test_pinned_contract_cases|partial
 # Other skills and scripts
-LOOP-01|@LM|stateful grilling session|Stateful workflow specification sessions|-|none|-|missing
+LOOP-01|@LM|stateful grilling session|Stateful workflow specification sessions|core/extensions/loop-me/SKILL.md|prompt|test_extension_skills.VerbatimPortTest.test_anchors_of_the_ported_obligations_are_present|equivalent-unverified
 MIG-01|@MG|Never remove a command until every project-specific piece|Extract project knowledge before removing local commands|cli/ai_dev.py|code|test_cli.CliTest.test_migrate_dry_run_and_apply_preserve_legacy|partial
 MIG-02|@MG|Dry-run first|Dry run and confirmation before migration writes|cli/ai_dev.py|code|test_cli.CliTest.test_migrate_dry_run_and_apply_preserve_legacy|partial
 MIG-03|@MG|Never delete without a backup|Back up before removal and never touch unknown assets|cli/ai_dev.py|code|test_cli.CliTest.test_refuses_collision_and_managed_drift|partial
