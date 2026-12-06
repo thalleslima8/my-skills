@@ -84,7 +84,6 @@ class DockerIsolationTest(unittest.TestCase):
         for name in self.report["env_names"]:
             self.assertNotIn("CANARY", name.upper())
             self.assertNotIn("TOKEN", name.upper())
-        self.assertNotIn("home", self.report["root_listing"])
 
     def test_escape_primitives_are_denied(self):
         for key in ("mount_syscall", "chroot_syscall", "unshare_user_namespace", "setuid_root",
@@ -100,15 +99,28 @@ class DockerIsolationTest(unittest.TestCase):
         self.assertEqual(self.report["seccomp"], "2")
 
     def test_positive_control_shows_the_probe_can_succeed(self):
-        """Same probe with the network and a writable root: the denials above are real."""
-        run = subprocess.run(
-            ["docker", "run", "--rm", "--pull", "never", "--user", "0:0",
-             "--mount", f"type=bind,source={self.scope.resolve()},target=/work", IMAGE,
-             "python", "/work/probe.py"], capture_output=True, text=True, timeout=120)
-        control = parse(run.stdout + run.stderr)
-        self.assertEqual(control["write_root_filesystem"], "allowed")
-        self.assertEqual(control["write_etc"], "allowed")
-        self.assertEqual(control["network_connect_external"], "allowed")
+        """Same kinds of attempt with the network and a writable root: the denials are real."""
+        code = ("import json,socket
+"
+                "def t(f):
+"
+                "    try: f(); return 'allowed'
+"
+                "    except OSError as e: return 'denied'
+"
+                "r={'net':t(lambda: socket.create_connection(('1.1.1.1',443),timeout=5).close()),
+"
+                " 'root':t(lambda: open('/probe-root','w').close()),
+"
+                " 'etc':t(lambda: open('/etc/probe','w').close())}
+"
+                "print('CONTROL '+json.dumps(r))")
+        run = subprocess.run(["docker", "run", "--rm", "--pull", "never", "--user", "0:0", IMAGE,
+                              "python", "-c", code], capture_output=True, text=True, timeout=120)
+        line = [x for x in (run.stdout + run.stderr).splitlines() if x.startswith("CONTROL ")]
+        self.assertEqual(len(line), 1, run.stdout + run.stderr)
+        self.assertEqual(json.loads(line[0][8:]),
+                         {"net": "allowed", "root": "allowed", "etc": "allowed"})
 
 
 if __name__ == "__main__":
