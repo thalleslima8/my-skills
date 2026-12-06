@@ -100,21 +100,19 @@ class DockerIsolationTest(unittest.TestCase):
 
     def test_positive_control_shows_the_probe_can_succeed(self):
         """Same kinds of attempt with the network and a writable root: the denials are real."""
-        code = ("import json,socket
-"
-                "def t(f):
-"
-                "    try: f(); return 'allowed'
-"
-                "    except OSError as e: return 'denied'
-"
-                "r={'net':t(lambda: socket.create_connection(('1.1.1.1',443),timeout=5).close()),
-"
-                " 'root':t(lambda: open('/probe-root','w').close()),
-"
-                " 'etc':t(lambda: open('/etc/probe','w').close())}
-"
-                "print('CONTROL '+json.dumps(r))")
+        code = "
+".join([
+            "import json,socket",
+            "def t(f):",
+            "    try:",
+            "        f()",
+            "        return 'allowed'",
+            "    except OSError:",
+            "        return 'denied'",
+            "r={'net':t(lambda: socket.create_connection(('1.1.1.1',443),timeout=5).close()),",
+            " 'root':t(lambda: open('/probe-root','w').close()),",
+            " 'etc':t(lambda: open('/etc/probe','w').close())}",
+            "print('CONTROL '+json.dumps(r))"])
         run = subprocess.run(["docker", "run", "--rm", "--pull", "never", "--user", "0:0", IMAGE,
                               "python", "-c", code], capture_output=True, text=True, timeout=120)
         line = [x for x in (run.stdout + run.stderr).splitlines() if x.startswith("CONTROL ")]
