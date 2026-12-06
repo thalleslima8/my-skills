@@ -351,3 +351,93 @@ def delivery_policy_errors(facts, *, run_branch, revision):
                                   complete=bool(facts.get("complete")))
     errors += description_errors(facts.get("description", ""))
     return errors
+
+
+def clean_session_errors(agent_calls, *, run_here=False):
+    """A run starts in a session that carries nothing else, unless the request says to run here."""
+    if agent_calls > 0 and not run_here:
+        return ["this session already carries agent calls; start a new session, the epics are on disk"]
+    return []
+
+
+def github_errors(*, authenticated, has_remote):
+    errors = []
+    if not authenticated:
+        errors.append("GitHub access is not authenticated")
+    if not has_remote:
+        errors.append("the repository has no GitHub remote")
+    return errors
+
+
+def readiness_needed(pending_items, *, plan_covers_pending):
+    """Skip readiness for an epic with 3 or fewer pending items, or one whose plan still covers them."""
+    return pending_items > 3 and not plan_covers_pending
+
+
+CONTINUE_LIMIT = 40
+CONTINUE_REASONS = {"answers", "incomplete-done", "review-fix", "polish"}
+
+
+def agent_action(calls, reason, *, send_available):
+    """Continue the agent that did the work only while its context is small."""
+    if calls is None or calls > CONTINUE_LIMIT or reason not in CONTINUE_REASONS or not send_available:
+        return "fresh"
+    return "continue"
+
+
+def snapshot(files):
+    """Digest of reviewed content: {path: bytes} -> {path: sha256}. A gate stores it as its snapshot."""
+    import hashlib
+    return {path: hashlib.sha256(data).hexdigest() for path, data in files.items()}
+
+
+def snapshot_delta(previous, current):
+    """What changed since the last gate. A new finding outside this delta is a late finding."""
+    return {"added": sorted(set(current) - set(previous)),
+            "removed": sorted(set(previous) - set(current)),
+            "changed": sorted(p for p in set(previous) & set(current) if previous[p] != current[p])}
+
+
+def run_commit_errors(commits):
+    """One commit per epic by the orchestrator, then fix commits that name a reason."""
+    errors, seen = [], {}
+    for index, commit in enumerate(commits):
+        kind, epic = commit.get("kind"), commit.get("epic")
+        if commit.get("by") != "orchestrator":
+            errors.append(f"commit {index}: only the orchestrator commits")
+        if kind == "epic":
+            if epic in seen:
+                errors.append(f"commit {index}: epic {epic} already has its commit")
+            seen[epic] = 0
+        elif kind == "fix":
+            if epic not in seen:
+                errors.append(f"commit {index}: a fix commit follows its epic commit")
+            elif commit.get("reason") not in {"review", "ci"}:
+                errors.append(f"commit {index}: a fix commit names review or ci")
+            else:
+                seen[epic] += 1
+        else:
+            errors.append(f"commit {index}: unknown commit kind")
+    return errors
+
+
+def ci_commands(mode, branch, sha, *, pull_request=None, run_id=None):
+    """The commands that watch CI after a push. `none` has nothing to watch."""
+    if mode == "none":
+        return []
+    if pull_request is not None:
+        return [["gh", "pr", "checks", str(pull_request), "--watch"]]
+    if run_id is None:
+        return [["gh", "run", "list", "--branch", branch, "--commit", sha, "--json",
+                 "databaseId,name,status,conclusion"]]
+    return [["gh", "run", "watch", str(run_id), "--exit-status"]]
+
+
+def business_approval_errors(before, after, *, actor):
+    """Only the user marks an epic as business-approved."""
+    pattern = re.compile(r"business[- ]approv", re.I)
+    old = {l for l in before.splitlines() if pattern.search(l)}
+    new = [l for l in after.splitlines() if pattern.search(l) and l not in old]
+    if new and actor != "user":
+        return ["only the user marks an epic as business-approved"]
+    return []

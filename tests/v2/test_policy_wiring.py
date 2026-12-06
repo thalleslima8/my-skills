@@ -165,7 +165,8 @@ class BeginRunTest(unittest.TestCase):
 
     def begin(self, **changes):
         args = dict(date="2026-12-06", default_branch="main", revision=REV, porcelain="", resumable=False,
-                    epics=self.EPICS, all_epics=self.EPICS, composition="feature")
+                    epics=self.EPICS, all_epics=self.EPICS, composition="feature",
+                    session_agent_calls=0, github=dict(authenticated=True, remote=True))
         return engine.begin_run("run-1", **{**args, **changes})
 
     def test_a_run_gets_its_branch_scope_and_dependency_order(self):
@@ -192,16 +193,98 @@ class BeginRunTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.begin(default_branch="flow/2026-12-06")
 
+    def test_a_session_with_agent_calls_or_missing_github_access_cannot_start_a_run(self):
+        with self.assertRaisesRegex(ValueError, "already carries"):
+            self.begin(session_agent_calls=1)
+        self.assertEqual(self.begin(session_agent_calls=1, run_here=True)[0]["branch"], BRANCH)
+        with self.assertRaisesRegex(ValueError, "not authenticated"):
+            self.begin(github=dict(authenticated=False, remote=True))
+        with self.assertRaisesRegex(ValueError, "no GitHub remote"):
+            self.begin(github=dict(authenticated=True, remote=False))
+
+    def test_feedback_never_starts_by_polling(self):
+        with self.assertRaisesRegex(ValueError, "never poll"):
+            engine.begin_feedback_run("run-2", branch=BRANCH, revision=REV, threads=[], reviews=[],
+                                      comments=[], user="me", requested=False)
+
     def test_feedback_runs_start_only_with_something_new(self):
         with self.assertRaisesRegex(ValueError, "no unresolved feedback"):
             engine.begin_feedback_run("run-2", branch=BRANCH, revision=REV, threads=[], reviews=[],
-                                      comments=[], user="me")
+                                      comments=[], user="me", requested=True)
         thread = dict(isResolved=False, comments=[dict(author="rev", body="fix this", createdAt="2026-12-06T10:00:00Z",
                                                        url="u")])
         state, waiting = engine.begin_feedback_run("run-2", branch=BRANCH, revision=REV, threads=[thread],
-                                                    reviews=[], comments=[], user="me")
+                                                    reviews=[], comments=[], user="me", requested=True)
         self.assertEqual(state["workflow"], "implement-slice")
         self.assertEqual(len(waiting["threads"]), 1)
+
+
+class RunRulesTest(unittest.TestCase):
+    def test_every_call_names_a_model_tier_and_only_the_user_changes_it(self):
+        self.assertEqual(engine.model_for("planner"), "strongest")
+        self.assertEqual(engine.model_for("spike"), "strongest")
+        for call in ("register-builder", "architect", "analyst", "review-subagent", "session"):
+            self.assertEqual(engine.model_for(call), "efficient")
+        self.assertEqual(engine.model_for("spike", requested="efficient"), "efficient")
+        with self.assertRaises(ValueError):
+            engine.model_for("unknown-call")
+        with self.assertRaises(ValueError):
+            engine.model_for("spike", requested="free")
+
+    def test_readiness_is_skipped_only_for_small_or_already_planned_epics(self):
+        self.assertFalse(flowpolicy.readiness_needed(3, plan_covers_pending=False))
+        self.assertTrue(flowpolicy.readiness_needed(4, plan_covers_pending=False))
+        self.assertFalse(flowpolicy.readiness_needed(9, plan_covers_pending=True))
+
+    def test_an_agent_continues_only_while_its_context_is_small(self):
+        self.assertEqual(flowpolicy.agent_action(40, "review-fix", send_available=True), "continue")
+        for calls, reason, send in ((41, "review-fix", True), (None, "polish", True), (10, "ci", True),
+                                    (10, "pr-comments", True), (10, "answers", False)):
+            self.assertEqual(flowpolicy.agent_action(calls, reason, send_available=send), "fresh")
+
+    def test_the_gate_snapshot_gives_the_delta_and_late_findings_are_outside_it(self):
+        first = flowpolicy.snapshot({"a.py": b"1", "b.py": b"2"})
+        second = flowpolicy.snapshot({"a.py": b"1", "b.py": b"3", "c.py": b"4"})
+        self.assertEqual(flowpolicy.snapshot_delta(first, second),
+                         {"added": ["c.py"], "removed": [], "changed": ["b.py"]})
+        self.assertEqual(flowpolicy.snapshot_delta(first, first), {"added": [], "removed": [], "changed": []})
+
+    def test_one_epic_commit_by_the_orchestrator_then_fix_commits(self):
+        good = [dict(kind="epic", epic="e1", by="orchestrator"),
+                dict(kind="fix", epic="e1", by="orchestrator", reason="review"),
+                dict(kind="fix", epic="e1", by="orchestrator", reason="ci"),
+                dict(kind="epic", epic="e2", by="orchestrator")]
+        self.assertEqual(flowpolicy.run_commit_errors(good), [])
+        for bad, text in (([good[0], good[0]], "already has"),
+                          ([dict(good[0], by="spike")], "only the orchestrator"),
+                          ([good[1]], "follows its epic"),
+                          ([good[0], dict(good[1], reason="style")], "review or ci")):
+            self.assertIn(text, " ".join(flowpolicy.run_commit_errors(bad)))
+
+    def test_ci_is_watched_after_every_push_unless_there_is_no_ci(self):
+        self.assertEqual(flowpolicy.ci_commands("none", BRANCH, REV), [])
+        self.assertEqual(flowpolicy.ci_commands("pull-request", BRANCH, REV, pull_request=7),
+                         [["gh", "pr", "checks", "7", "--watch"]])
+        self.assertEqual(flowpolicy.ci_commands("push", BRANCH, REV)[0][:3], ["gh", "run", "list"])
+        self.assertEqual(flowpolicy.ci_commands("push", BRANCH, REV, run_id=5), [["gh", "run", "watch", "5", "--exit-status"]])
+        self.assertEqual(flowpolicy.git_errors(flowpolicy.ci_commands("push", BRANCH, REV)[0]), [])
+
+    def test_only_the_user_marks_business_approval(self):
+        before = "# Epic\nStatus: draft\n"
+        after = before + "Business approved: yes\n"
+        self.assertTrue(flowpolicy.business_approval_errors(before, after, actor="developer"))
+        self.assertEqual(flowpolicy.business_approval_errors(before, after, actor="user"), [])
+        self.assertEqual(flowpolicy.business_approval_errors(after, after, actor="developer"), [])
+
+    def test_independent_reviewers_get_no_view_of_each_other(self):
+        state = engine.workflow_state("run-1", BRANCH, REV, "review-full")
+        requests = {r["id"]: r for r in engine.get_requests(state, {}, {})}
+        self.assertEqual(set(requests), {"assess-security", "assess-change"})
+        self.assertTrue(all(r["prior"] == {} for r in requests.values()))
+        state = engine.submit(state, "assess-security", "security", report(REV, ["security-findings"]),
+                              trusted_evidence={"security-findings": True})
+        peer = {r["id"]: r for r in engine.get_requests(state, {}, {})}["assess-change"]
+        self.assertEqual(peer["prior"], {})
 
 
 if __name__ == "__main__":

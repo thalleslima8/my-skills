@@ -89,11 +89,25 @@ def ci_transition(state, run, role):
     return state, decision
 
 
+def model_for(call, requested=None):
+    """The model tier of one call. Only a request from the user changes it."""
+    tiers = json.loads((CORE / "policies" / "models.json").read_text())["tiers"]
+    if call not in tiers:
+        raise ValueError("unknown call: every call names its model tier")
+    if requested is None:
+        return tiers[call]
+    if requested not in set(tiers.values()):
+        raise ValueError("unknown model tier")
+    return requested
+
+
 def begin_run(run_id, *, date, default_branch, revision, porcelain, resumable, epics, all_epics,
-              composition, names=()):
-    """Start a run: one run branch, a clean tree, a resolved scope and a dependency order."""
+              composition, session_agent_calls, github, run_here=False, names=()):
+    """Start a run: a clean session, GitHub access, one run branch, a clean tree, a scope and an order."""
     branch = flowpolicy.run_branch(date, default_branch)
-    problems = flowpolicy.tree_errors(porcelain, resumable=resumable)
+    problems = (flowpolicy.clean_session_errors(session_agent_calls, run_here=run_here)
+                + flowpolicy.github_errors(authenticated=github["authenticated"], has_remote=github["remote"])
+                + flowpolicy.tree_errors(porcelain, resumable=resumable))
     if problems:
         raise ValueError("; ".join(problems))
     scope = flowpolicy.select_epics(epics, names)
@@ -104,8 +118,10 @@ def begin_run(run_id, *, date, default_branch, revision, porcelain, resumable, e
     return state, {"epics": [e["slug"] for e in ordered], "skipped": skipped, "nothing_pending": nothing}
 
 
-def begin_feedback_run(run_id, *, branch, revision, threads, reviews, comments, user):
-    """Start a feedback run only when there is something new to answer."""
+def begin_feedback_run(run_id, *, branch, revision, threads, reviews, comments, user, requested):
+    """Start a feedback run only when the user asked and there is something new to answer."""
+    if requested is not True:
+        raise ValueError("never poll the pull request: a feedback run starts when the user asks")
     waiting = flowpolicy.pending_feedback(threads, reviews, comments, user=user)
     if not (waiting["threads"] or waiting["reviews"] or waiting["comments"]):
         raise ValueError("no unresolved feedback")
