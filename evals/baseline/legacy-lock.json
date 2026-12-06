@@ -32,7 +32,8 @@
     "plugins/workflow/skills/grill-me/SKILL.md": "16471b6afa3824a4e7012b1c2dd3d9ccc537b949b870156d2665bd83136a4697",
     "plugins/workflow/skills/loop-me/LICENSE": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
     "plugins/workflow/skills/loop-me/SKILL.md": "84984eef717de8779de1c3bdd28803c647a69d9efc089e4de243ed33af516861",
-    "plugins/workflow/skills/migrate-legacy-claude/SKILL.md": "bb69bd419539b856ddf39d0a5cb8e047df5da2e6b00f60b77d256e6f0805a981",
+    "plugins/workflow/skills/migrate-legacy-claude/SKILL.md": "08cb3264d4e6b961373a451289f224844bbb3e7ba36107af3815eea42ccb1607",
+    "plugins/workflow/skills/migrate-legacy-claude/scripts/instruction_layout.py": "b59a8661da4483b9683f2c75aaf80a56bf3d61fe9c38a4d9f3826abb0ad1f205",
     "plugins/workflow/skills/ste-writing/SKILL.md": "d7e8359e2754726710c2a4b5d1f2dffeb6da5be2dc1858c9cf01e7e14a12b25a",
     "plugins/workflow/skills/test-failure-triage/SKILL.md": "ea78ffe984f65e13ec4f41ae831001cd71684b27f071e3beccc15110bdf9ca47",
     "plugins/writing/.claude-plugin/plugin.json": "ecaccb0a736343817ac186bd0c070a46dfaa6bb2e65c8589a5405a81066f07cd",
@@ -40,5 +41,14 @@
     "plugins/writing/skills/humanizer/SKILL.md": "0061b4c7a65409b94df9207a5dc12a29f5c60e24efaa0455f64e14f4695b49ac",
     "scripts/usage-report.ps1": "6efd780ab71ba05c4ebf217a4654637dbc58b22d49854986e2eefdf849673dab"
   },
-  "approvals": []
+  "approvals": [
+    {
+      "approved_by": "thalleslima8 (maintainer), recorded from the PR comment, not authenticated by this script",
+      "reason": "B1: support AGENTS.md templates; evidence https://github.com/thalleslima8/my-skills/pull/1#issuecomment-7459607758 (PR #1 comment of 2026-12-06T15:09Z, id IC_kwDOUib2Is8AAAABvKCUzg)",
+      "changes": [
+        "added: plugins/workflow/skills/migrate-legacy-claude/scripts/instruction_layout.py",
+        "modified: plugins/workflow/skills/migrate-legacy-claude/SKILL.md"
+      ]
+    }
+  ]
 }
