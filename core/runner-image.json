@@ -1,0 +1,8 @@
+{
+  "source": "docker.io/library/python",
+  "tag": "3.13-slim-bookworm",
+  "platform": "linux/amd64",
+  "digest": null,
+  "resolved_by": null,
+  "note": "The digest is resolved from the official registry by the isolation CI job and recorded here. The tag is never used at runtime."
+}
