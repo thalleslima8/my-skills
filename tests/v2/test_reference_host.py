@@ -147,3 +147,32 @@ class DirectorySwapTest(unittest.TestCase):
                     host.apply_text_proposal(actor, "sub/file.txt", None, "payload")
             self.assertEqual(list(outside.iterdir()), [])
             self.assertEqual([p.name for p in project.iterdir()], ["sub"])
+
+
+class VcsGatewayTest(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(t.cleanup)
+        for name in ("state", "project"):
+            (Path(t.name) / name).mkdir()
+        self.host = ReferenceHost(Path(t.name) / "state", Path(t.name) / "project", REV)
+        self.calls = []
+
+    def execute(self, argv):
+        self.calls.append(argv)
+        return "ran"
+
+    def test_refused_commands_never_reach_the_executor(self):
+        actor = TrustedContext("orchestrator")
+        for argv in (["git", "push", "--force"], ["git", "commit", "--no-verify"], ["gh", "pr", "merge", "1"]):
+            with self.subTest(argv=argv), self.assertRaisesRegex(PermissionError, "refused"):
+                self.host.run_vcs(actor, argv, self.execute)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.host.run_vcs(actor, ["git", "status", "--porcelain"], self.execute), "ran")
+        self.assertEqual(self.calls, [["git", "status", "--porcelain"]])
+
+    def test_only_the_orchestrator_may_run_them(self):
+        for role in ("developer", "reviewer", "tester"):
+            with self.subTest(role=role), self.assertRaises(PermissionError):
+                self.host.run_vcs(TrustedContext(role), ["git", "status"], self.execute)
+        self.assertEqual(self.calls, [])

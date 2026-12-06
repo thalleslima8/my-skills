@@ -154,5 +154,17 @@ class CompositionTest(unittest.TestCase):
             self.simulate("code-review", script)
 
 
+class ContractDocumentTest(unittest.TestCase):
+    def test_implemented_contracts_name_real_compositions_and_tests(self):
+        text = (ROOT / "docs/v2/workflow-contracts.md").read_text(encoding="utf-8")
+        for sequence in engine.load_compositions().values():
+            self.assertIn(", ".join(sequence), text)
+        import re
+        for method in re.findall(r"`test_compositions\.CompositionTest\.(\w+)`", text):
+            self.assertTrue(hasattr(CompositionTest, method), method)
+        self.assertIn("No ninth role", text)
+        self.assertEqual(len(list((ROOT / "core/agents").glob("*.json"))), 8)
+
+
 if __name__ == "__main__":
     unittest.main()

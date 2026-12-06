@@ -10,6 +10,7 @@ import hashlib
 import re
 import stat
 
+import flowpolicy
 from engine import advance, get_requests, next_fix_round, reopen, start_composition, submit
 from runtime import Broker, TrustedContext, replace_file_below, state_read, state_write
 
@@ -79,6 +80,20 @@ class ReferenceHost:
         if "blocker" in new:
             raise ValueError("run is blocked: " + new["blocker"])
         return digest
+
+    def run_vcs(self, actor, argv, execute, *, default_branch="main"):
+        """Run a Git or GitHub command for the orchestrator after the delivery rules pass.
+
+        `execute` is a host callable. A command that the rules refuse never reaches it.
+        """
+        if actor.role != "orchestrator":
+            raise PermissionError("only the orchestrator runs Git or GitHub commands")
+        if not callable(execute):
+            raise ValueError("a host executor is required")
+        errors = flowpolicy.git_errors(list(argv), default_branch=default_branch)
+        if errors:
+            raise PermissionError("command refused: " + "; ".join(errors))
+        return execute(list(argv))
 
     def apply_text_proposal(self, actor, relative_path, expected_digest, content):
         """Apply a single approved product edit; no shell or binary payload."""
