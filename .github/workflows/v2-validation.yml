@@ -1,0 +1,62 @@
+name: Portable v2 validation
+
+on:
+  pull_request:
+    branches: [master, main]
+  push:
+    branches: [feature/v2-architecture]
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      AI_DEV_REQUIRE_SYMLINKS: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify the legacy surface against its lock
+        run: python scripts/legacy_guard.py check
+      - name: Run portable deterministic suite
+        run: python -m unittest discover -s tests/v2 -v
+      - name: Run legacy loopback suite
+        run: python -m unittest discover -s plugins/workflow/skills/api/tests -v
+
+  runner-isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Resolve the runner image digest from the official registry and pull it by digest
+        id: image
+        run: |
+          python tests/isolation/resolve_image.py | tee "$RUNNER_TEMP/image.json"
+          echo "image=$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['image'])" "$RUNNER_TEMP/image.json")" >> "$GITHUB_OUTPUT"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat "$RUNNER_TEMP/image.json" >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Run the isolation probe in the real container
+        env:
+          AI_DEV_ISOLATION_IMAGE: ${{ steps.image.outputs.image }}
+          AI_DEV_REQUIRE_ISOLATION: "1"
+        run: python -m unittest discover -s tests/isolation -v
+      - name: Check the recorded pin
+        run: |
+          python - "$RUNNER_TEMP/image.json" <<'PY'
+          import json, sys
+          got = json.load(open(sys.argv[1]))["digest"]
+          pin = json.load(open("core/runner-image.json"))["digest"]
+          if pin != got:
+              raise SystemExit(f"pin mismatch: recorded {pin}, registry {got}")
+          PY

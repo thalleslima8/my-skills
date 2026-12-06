@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "id": "review-full",
+  "stages": [
+    {
+      "id": "assess-security",
+      "role": "security",
+      "procedure": "defensive-assessment",
+      "after": [],
+      "evidence": [
+        "security-findings"
+      ]
+    },
+    {
+      "id": "assess-change",
+      "role": "reviewer",
+      "procedure": "review-change",
+      "after": [],
+      "evidence": [
+        "full-review"
+      ]
+    },
+    {
+      "id": "full-gate",
+      "role": "orchestrator",
+      "procedure": "review-change",
+      "after": [
+        "assess-security",
+        "assess-change"
+      ],
+      "evidence": [
+        "gate-result"
+      ]
+    }
+  ]
+}

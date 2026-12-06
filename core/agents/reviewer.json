@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "reviewer",
+  "mission": "Review acceptance and standards independently of implementation.",
+  "accepts": [
+    "diff",
+    "spec",
+    "rules",
+    "open-findings"
+  ],
+  "produces": [
+    "review-findings",
+    "gate-evidence"
+  ],
+  "skills": [
+    "review-change",
+    "controlled-writing"
+  ],
+  "authority_policy": "roles.json"
+}

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "developer",
+  "mission": "Implement only the approved slice and record verification or a handoff.",
+  "accepts": [
+    "plan",
+    "slice",
+    "rules"
+  ],
+  "produces": [
+    "slice-result",
+    "handoff"
+  ],
+  "skills": [
+    "implement-slice",
+    "checkpoint-run"
+  ],
+  "authority_policy": "roles.json"
+}

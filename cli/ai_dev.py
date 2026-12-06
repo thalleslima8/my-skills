@@ -1,0 +1,458 @@
+"""Install and inspect generated assets without touching unmanaged files."""
+from __future__ import annotations
+
+import argparse
+from datetime import date
+import base64
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+# Code loaded from the verified cache must not write bytecode into it: that changes
+# the cache content and fails the next digest check.
+sys.dont_write_bytecode = True
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [p for p in (str(ROOT / "core/scripts"),) if Path(p).is_dir()]
+try:
+    from runtime import atomic_write, migration_safe_path
+except ImportError:  # installed package
+    from ai_dev_runtime.runtime import atomic_write, migration_safe_path
+from cli import distribution, launcher, project
+
+PROVIDERS = ("claude-code", "github-copilot")
+META = ".ai-dev"
+MANIFEST = META + "/manifest.json"  # format 1, read only: replaced by config and lock
+CONFIG = META + "/config.json"
+LOCKFILE = META + "/lock.json"
+UNDO = META + "/rollback.json"
+JOURNAL = META + "/transaction.json"
+BUSY = META + "/busy"
+SAFE_ASSET = re.compile(
+    r"(?:AGENTS\.md|\.claude/agents/v2-[a-z0-9-]+\.md|"
+    r"\.github/agents/v2-[a-z0-9-]+\.agent\.md|"
+    r"\.claude/skills/v2-[a-z0-9-]+/SKILL\.md)"
+)
+GUIDE = b"""# Project agent instructions
+
+Project purpose, conventions and stack notes belong in this file.
+Executable build, test, lint and start commands belong in `.ai-dev/config.json`.
+Use the applicable source and tests. Review mandatory criteria before delivery.
+The version 2 role and skill assets are generated from my-skills.
+Use only isolated test environments. Human approval is required before merge.
+"""
+
+
+def digest(value):
+    return hashlib.sha256(value).hexdigest()
+
+
+def canonical(value):
+    """Return managed text with LF line endings; leave binary content untouched.
+
+    Git may rewrite LF to CRLF on checkout. Rendered assets are LF, so digests
+    recorded by earlier releases stay valid.
+    """
+    if value is None or b"\0" in value:
+        return value
+    try:
+        value.decode("utf-8")
+    except UnicodeDecodeError:
+        return value
+    return value.replace(b"\r\n", b"\n")
+
+
+def managed_digest(value):
+    return digest(canonical(value))
+
+
+def serialized(value):
+    return (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
+
+
+def read(root, name):
+    path = migration_safe_path(root, name)
+    if not path.exists():
+        return None
+    if not path.is_file() or path.stat().st_size > 8_000_000:
+        raise ValueError(f"unexpected or oversized file: {name}")
+    return path.read_bytes()
+
+
+def write(root, name, value):
+    path = migration_safe_path(root, name)
+    if value is None:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, value)
+
+
+def parse_json(root, name):
+    data = read(root, name)
+    return None if data is None else json.loads(data)
+
+
+def load_state(root):
+    """Return the ownership state: a lock (version 2), a format 1 manifest, or None."""
+    lock, manifest = parse_json(root, LOCKFILE), parse_json(root, MANIFEST)
+    if lock is not None and manifest is not None:
+        raise ValueError("both a lockfile and a legacy manifest exist; inspect .ai-dev")
+    if lock is not None:
+        config = parse_json(root, CONFIG)
+        if config is None:
+            raise ValueError("lockfile without " + CONFIG)
+        return {"kind": "lock", "lock": lock, "config": config,
+                "adapters": lock["adapters"], "files": {r["path"]: r["sha256"] for r in lock["files"]}}
+    if manifest is None:
+        return None
+    if not isinstance(manifest, dict) or set(manifest) != {"format", "release", "adapters", "files"}:
+        raise ValueError("invalid ownership manifest")
+    if type(manifest["format"]) is not int or manifest["format"] != 1 or not isinstance(manifest["release"], str):
+        raise ValueError("unsupported ownership manifest")
+    providers = manifest["adapters"]
+    if not isinstance(providers, list) or not providers or any(p not in PROVIDERS for p in providers):
+        raise ValueError("invalid adapter selection in manifest")
+    if sorted(set(providers)) != providers or not isinstance(manifest["files"], dict):
+        raise ValueError("invalid ownership manifest")
+    for name, value in manifest["files"].items():
+        if not SAFE_ASSET.fullmatch(name) or not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+            raise ValueError("invalid managed asset in manifest")
+    return {"kind": "manifest", "adapters": providers, "files": manifest["files"], "config": None}
+
+
+def check_managed(root, files):
+    errors = []
+    for path, expected in sorted(files.items()):
+        value = read(root, path)
+        if value is None or managed_digest(value) != expected:
+            errors.append(path)
+    return errors
+
+
+def framework(config, *, network):
+    """Resolve the requested release to a verified cache folder, then load its renderer."""
+    source, version = config["framework"]["source"], config["framework"]["version"]
+    pin = distribution.cached_pin(source, version)
+    if pin is None:
+        if not network:
+            raise ValueError(f"version {version} is not cached; run: ai-dev fetch {version} --source {source}")
+        pin = distribution.fetch(source, version, terminal_confirmation())
+    cache = distribution.verify_cached(pin["content_sha256"])
+    spec = importlib.util.spec_from_file_location("ai_dev_render_" + pin["content_sha256"][:16],
+                                                  cache / "adapters/render.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return {"pin": pin, "core": cache / "core", "render": module.render, "version": version}
+
+
+def build_lock(config, fw, rendered):
+    return {"format": 1, "source": config["framework"]["source"], "version": fw["version"],
+            "commit": fw["pin"]["commit"], "content_sha256": fw["pin"]["content_sha256"],
+            "adapters": config["adapters"],
+            "adapter_versions": dict.fromkeys(config["adapters"], fw["version"]),
+            "extensions": config["extensions"],
+            "files": [{"path": p, "sha256": managed_digest(b)} for p, b in sorted(rendered.items())]}
+
+
+def plan(root, command, request):
+    """Compute every change as bytes. `request` holds source, version, adapters, network."""
+    old = load_state(root)
+    if command == "init" and old:
+        raise ValueError("already initialized; use upgrade or adapter add")
+    if command in {"upgrade", "adapter"} and old is None:
+        raise ValueError("not initialized; use init or migrate")
+    if command == "migrate" and old:
+        raise ValueError("already managed; use upgrade")
+    if old:
+        errors = check_managed(root, old["files"])
+        if errors:
+            raise ValueError("managed files changed: " + ", ".join(errors))
+    if old and old["kind"] == "lock":
+        config = json.loads(json.dumps(old["config"]))
+    elif old:  # a format 1 manifest names no commit, so the user must name the release
+        if not request.get("version"):
+            raise ValueError("legacy manifest: name the release with --to VERSION --source URL")
+        config = None
+    else:
+        config = None
+    if config is None:
+        if not (request.get("version") and request.get("source")):
+            raise ValueError("name the release with --version VERSION --source URL")
+        providers = request.get("adapters") or (old["adapters"] if old else ["claude-code"])
+        config = project.default_config(request["source"], request["version"], providers)
+    elif request.get("version"):
+        config["framework"] = {"source": request.get("source") or config["framework"]["source"],
+                               "version": request["version"]}
+    if command == "adapter":
+        config["adapters"] = sorted(set(config["adapters"]) | set(request["adapters"]))
+    fw = framework(config, network=request.get("network", False))
+    project.validate_config(config, fw["core"])
+    rendered = fw["render"](config["adapters"])
+    old_paths = set(old["files"]) if old else set()
+    for path in rendered:
+        if path not in old_paths and read(root, path) is not None:
+            raise ValueError("refusing to overwrite unmanaged file: " + path)
+    changes = {p: b for p, b in rendered.items() if canonical(read(root, p)) != canonical(b)}
+    changes.update({p: None for p in old_paths - rendered.keys()})
+    if command in {"init", "migrate"} and read(root, "AGENTS.md") is None:
+        # Create a scaffolding guide but give ownership to the project immediately.
+        changes["AGENTS.md"] = GUIDE
+    lock = build_lock(config, fw, rendered)
+    project.validate_lock(lock, fw["core"])
+    for name, doc in ((CONFIG, config), (LOCKFILE, lock)):
+        if canonical(read(root, name)) != serialized(doc):
+            changes[name] = serialized(doc)
+    if old and old["kind"] == "manifest":
+        changes[MANIFEST] = None
+    return changes
+
+
+def encode(data):
+    return None if data is None else base64.b64encode(data).decode("ascii")
+
+
+def decode(data):
+    return None if data is None else base64.b64decode(data, validate=True)
+
+
+def preview(changes):
+    return [{"path": name, "operation": "delete" if data is None else "write"}
+            for name, data in sorted(changes.items())]
+
+
+def transaction(root, changes, *, remember):
+    if not changes:
+        return
+    before = {name: encode(read(root, name)) for name in changes}
+    recovery = serialized(before)
+    if len(recovery) > 8_000_000:
+        raise ValueError("transaction is too large")
+    write(root, JOURNAL, recovery)
+    try:
+        for name, data in sorted(changes.items()):
+            write(root, name, data)
+        if remember:
+            tracked_before = {p: v for p, v in before.items() if p != "AGENTS.md"}
+            after = {p: encode(b) for p, b in changes.items() if p in tracked_before}
+            rollback_bytes = serialized({"before": tracked_before, "after": after})
+            if len(rollback_bytes) > 8_000_000:
+                raise ValueError("rollback document is too large")
+            write(root, UNDO, rollback_bytes)
+    except Exception:
+        for name, data in sorted(before.items()):
+            write(root, name, decode(data))
+        write(root, JOURNAL, None)
+        raise
+    write(root, JOURNAL, None)
+
+
+def rollback_plan(root):
+    previous = read(root, UNDO)
+    if previous is None:
+        raise ValueError("no rollback checkpoint")
+    undo = json.loads(previous)
+    if not isinstance(undo, dict) or set(undo) != {"before", "after"} or not all(
+        isinstance(undo[k], dict) for k in ("before", "after")
+    ) or set(undo["before"]) != set(undo["after"]):
+        raise ValueError("invalid rollback record")
+    for p, after in undo["after"].items():
+        if p not in {MANIFEST, CONFIG, LOCKFILE} and (p == "AGENTS.md" or not SAFE_ASSET.fullmatch(p)):
+            raise ValueError("invalid rollback path")
+        if canonical(read(root, p)) != canonical(decode(after)):
+            raise ValueError("refusing to roll back a changed file: " + p)
+    return {p: decode(b) for p, b in undo["before"].items()} | {UNDO: None}
+
+
+def terminal_confirmation():
+    """Return the first-use prompt, or None when no person can answer.
+
+    A terminal does not prove that a person answered. Pins that the user
+    writes into trust.json before the first use are the stronger path.
+    """
+    if not sys.stdin.isatty():
+        return None
+
+    def confirm(commit, content):
+        print(f"First use of this release.\ncommit  {commit}\ncontent {content}\n"
+              "Compare the commit with a record that does not come from this source.\n"
+              "Type the full commit to trust it: ", end="", file=sys.stderr, flush=True)
+        return sys.stdin.readline().strip() == commit
+
+    return confirm
+
+
+def pinned_modules(scripts, names):
+    """Import host modules from the verified cache, apart from the CLI's own copies."""
+    related = {"runtime", "engine", "reference_host", "simulator", "approvals", "runner", "usage"}
+    saved = {n: sys.modules.pop(n) for n in list(sys.modules) if n in related}
+    sys.path.insert(0, str(scripts))
+    try:
+        loaded = [importlib.import_module(n) for n in names]
+    finally:
+        sys.path.remove(str(scripts))
+        for n in related:
+            sys.modules.pop(n, None)
+        sys.modules.update(saved)
+    return loaded
+
+
+def git_head(root):
+    run = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True)
+    if run.returncode or not re.fullmatch(r"[0-9a-f]{40}", run.stdout.strip()):
+        raise ValueError("a run needs a Git revision: commit the project first")
+    return run.stdout.strip()
+
+
+def run_workflow(root, args):
+    """Drive a workflow from the project lock. Native sessions are disabled until validated."""
+    state = load_state(root)
+    if state is None or state["kind"] != "lock":
+        raise ValueError("not initialized: run init first")
+    execute(argparse.Namespace(command="check", root=root))  # offline integrity check first
+    revision = git_head(root)
+    key = hashlib.sha256(str(root).encode()).hexdigest()[:16]
+    state_dir = distribution.home() / "runs" / key
+    fw = framework(state["config"], network=False)
+    if args.simulate is None:
+        plan = launcher.launch_plan(
+            role="developer", project=root, state_dir=state_dir, revision=revision,
+            scope=["README.md"], broker_script=ROOT / "prototypes/e13/broker_mcp.py")
+        plan["files"] = sorted(plan["files"])
+        if args.dry_run:
+            return {"dry_run": True, "native_broker": launcher.capabilities()["native-broker"],
+                    "launch_plan": plan}
+        raise ValueError("native sessions are disabled: the broker bypass tests are not validated. "
+                         "Use --simulate for a scripted run or --dry-run to see the launch plan")
+    engine, reference_host, runtime, simulator = pinned_modules(
+        fw["core"] / "scripts", ("engine", "reference_host", "runtime", "simulator"))
+    state_dir.mkdir(parents=True, exist_ok=True)
+    host = reference_host.ReferenceHost(state_dir, root, revision)
+    if runtime.state_read(state_dir, "run")[0] is None:
+        host.begin(engine.workflow_state("run-" + revision[:12], engine.flowpolicy.run_branch(date.today().isoformat(), "main"), revision, args.workflow))
+    script = json.loads(args.simulate.read_text(encoding="utf-8"))
+    agents = {}
+    for path in sorted((fw["core"] / "agents").glob("*.json")):
+        agents[path.stem] = json.loads(path.read_text(encoding="utf-8"))["accepts"]
+    order = simulator.Simulator(host, script, agents).run()
+    return {"simulated": True, "workflow": args.workflow, "revision": revision, "stages": order}
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="ai-dev", description=__doc__)
+    sub = p.add_subparsers(dest="command", required=True)
+    for action in ("init", "migrate", "upgrade", "rollback", "check", "doctor", "adapter", "command"):
+        sp = sub.add_parser(action)
+        if action == "adapter":
+            sp.add_argument("verb", choices=["add"])
+            sp.add_argument("provider", choices=PROVIDERS)
+        if action == "command":
+            sp.add_argument("name", choices=project.COMMANDS)
+        sp.add_argument("--root", type=Path, default=Path.cwd())
+        if action in ("init", "migrate"):
+            sp.add_argument("--version")
+            sp.add_argument("--source")
+        if action == "upgrade":
+            sp.add_argument("--to", dest="version", help="release to move to (may use the network)")
+            sp.add_argument("--source")
+        if action in ("init", "migrate", "upgrade"):
+            sp.add_argument("--adapter", choices=PROVIDERS, action="append")
+        if action in ("init", "migrate", "upgrade", "rollback", "adapter"):
+            sp.add_argument("--dry-run", action="store_true")
+    sp = sub.add_parser("run", help="opt-in v2 launcher: run a workflow through the trusted host")
+    sp.add_argument("workflow")
+    sp.add_argument("--root", type=Path, default=Path.cwd())
+    sp.add_argument("--simulate", type=Path, help="scripted stage results; no model is used")
+    sp.add_argument("--dry-run", action="store_true", help="print the native launch plan only")
+    sp = sub.add_parser("fetch", help="download one version into the user cache")
+    sp.add_argument("version")
+    sp.add_argument("--source", required=True)
+    return p
+
+
+def execute(args):
+    command = args.command
+    if command == "fetch":
+        return distribution.fetch(args.source, args.version, terminal_confirmation())
+    root = args.root.absolute()
+    if command == "run":
+        return run_workflow(root, args)
+    if command == "doctor":
+        cache = distribution.home() / "cache"
+        return {"python": ".".join(map(str, sys.version_info[:3])),
+                "native_cli_on_path": {"claude-code": bool(shutil.which("claude")),
+                                       "github-copilot": bool(shutil.which("copilot"))},
+                "git_on_path": bool(shutil.which("git")),
+                "docker_on_path": bool(shutil.which("docker")),
+                "capabilities": launcher.capabilities(),
+                "cached_versions": len([p for p in cache.iterdir() if not p.name.startswith(".")])
+                if cache.is_dir() else 0,
+                "unattended_execution": "not configured by these read-only adapters",
+                "interrupted_transaction": read(root, JOURNAL) is not None,
+                "installed": load_state(root) is not None}
+    if read(root, JOURNAL) is not None or migration_safe_path(root, BUSY).exists():
+        raise ValueError("installation interrupted or busy; inspect doctor and transaction record")
+    if command == "check":
+        state = load_state(root)
+        if state is None:
+            raise ValueError("not initialized")
+        if state["kind"] != "lock":
+            raise ValueError("legacy manifest: run upgrade --to VERSION --source URL")
+        lock, config = state["lock"], state["config"]
+        cache = distribution.verify_cached(lock["content_sha256"])
+        project.validate_lock(lock, cache / "core")
+        project.validate_config(config, cache / "core")
+        if (config["framework"] != {"source": lock["source"], "version": lock["version"]}
+                or config["adapters"] != lock["adapters"] or config["extensions"] != lock["extensions"]):
+            raise ValueError("configuration and lockfile differ; run upgrade")
+        pin = distribution.cached_pin(lock["source"], lock["version"])
+        if not pin or (pin["commit"], pin["content_sha256"]) != (lock["commit"], lock["content_sha256"]):
+            raise ValueError("lockfile does not match the trusted pin of its version")
+        fw = framework(config, network=False)
+        expected = {p: managed_digest(b) for p, b in fw["render"](lock["adapters"]).items()}
+        drift = check_managed(root, state["files"])
+        if drift or state["files"] != expected:
+            raise ValueError("adapter drift or release mismatch: " + ", ".join(drift))
+        return {"status": "ok", "version": lock["version"], "commit": lock["commit"],
+                "adapters": lock["adapters"], "managed_files": len(expected)}
+    if command == "command":
+        state = load_state(root)
+        if state is None or state["kind"] != "lock":
+            raise ValueError("not initialized")
+        return project.command_argv(state["config"], args.name)
+    network = command == "upgrade" and bool(args.version) and not args.dry_run
+    request = {"version": getattr(args, "version", None), "source": getattr(args, "source", None),
+               "adapters": [args.provider] if command == "adapter" else getattr(args, "adapter", None),
+               "network": network}
+    make_plan = lambda: rollback_plan(root) if command == "rollback" else plan(root, command, request)
+    results = make_plan()
+    if args.dry_run or not results:
+        return {"dry_run": args.dry_run, "changes": preview(results)}
+    lock = migration_safe_path(root, BUSY)
+    lock.parent.mkdir(exist_ok=True)
+    fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.close(fd)
+    try:
+        request["network"] = False  # the plan is repeated under the lock from the cache
+        if read(root, JOURNAL) is not None or make_plan() != results:
+            raise ValueError("installation state changed; inspect and retry")
+        transaction(root, results, remember=command != "rollback")
+    finally:
+        lock.unlink()
+    return {"dry_run": False, "changes": preview(results)}
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        print(json.dumps(execute(args), sort_keys=True, indent=2))
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print(f"ai-dev: {error}", file=sys.stderr)
+        return 2
+    return 0

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "deny": ["merge", "production-access", "credential-access", "approve-must-exception", "raw-shell", "network"],
+  "roles": {
+    "orchestrator": ["read-context", "write-checkpoint", "route-task", "record-evidence"],
+    "analyst": ["read-context", "write-spec"],
+    "architect": ["read-context", "write-plan"],
+    "developer": ["read-context", "write-product-scope", "run-isolated-test", "record-evidence", "write-checkpoint"],
+    "tester": ["read-context", "run-isolated-test", "record-evidence"],
+    "infra": ["read-context", "write-infra-scope", "provision-isolated-fixture", "record-evidence"],
+    "security": ["read-context", "record-evidence"],
+    "reviewer": ["read-context", "record-evidence"]
+  }
+}

@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""Command-line entry point for the my-skills portable distribution."""
+import sys
+
+sys.dont_write_bytecode = True
+from cli.ai_dev import main
+
+raise SystemExit(main())

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-dev"
+version = "2.0.0.dev0"
+description = "my-skills portable distribution CLI"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+ai-dev = "cli.ai_dev:main"
+
+[tool.setuptools]
+packages = ["cli", "ai_dev_runtime"]
+
+[tool.setuptools.package-dir]
+cli = "cli"
+ai_dev_runtime = "core/scripts"

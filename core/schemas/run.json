@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "version",
+    "run_id",
+    "branch",
+    "revision",
+    "workflow",
+    "reports"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+    },
+    "workflow": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reports": {
+      "type": "object",
+      "properties": {
+        "analyst-initial": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "approve-readiness": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "architect-initial": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "assess-change": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "assess-security": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "check-evidence": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "checkpoint": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "compare": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "counter-round": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "delta-gate": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "frame": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "full-gate": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "implement": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "record-decision": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "register": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "restore-context": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "review-fix": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "scope-slices": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "specify": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "start": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "validate-checkpoint": {
+          "$ref": "#/$defs/stage-report"
+        },
+        "verify": {
+          "$ref": "#/$defs/stage-report"
+        }
+      },
+      "additionalProperties": false
+    },
+    "blocker": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fix_rounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "review": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ci": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "composition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "index"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "detour": {
+          "type": "string",
+          "enum": [
+            "review",
+            "ci"
+          ]
+        }
+      }
+    },
+    "agent_calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ci_reruns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "paused": {
+      "type": "string",
+      "minLength": 1
+    },
+    "completed": {
+      "type": "boolean",
+      "const": true
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "stage-report": {
+      "type": "object",
+      "required": [
+        "revision",
+        "status",
+        "evidence",
+        "next_action"
+      ],
+      "properties": {
+        "revision": {
+          "type": "string",
+          "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "done",
+            "blocked",
+            "handoff"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "next_action": {
+          "type": "string"
+        },
+        "tool_calls": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "security",
+  "mission": "Review defensive security risks in the approved change and report findings.",
+  "accepts": [
+    "diff",
+    "rules",
+    "trust-boundaries"
+  ],
+  "produces": [
+    "security-findings"
+  ],
+  "skills": [
+    "defensive-assessment",
+    "controlled-writing"
+  ],
+  "authority_policy": "roles.json"
+}
