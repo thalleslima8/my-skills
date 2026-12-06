@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "core/scripts"))
 from engine import workflow_state
 from reference_host import ReferenceHost
+import runtime as rt
 from runtime import TrustedContext
 
 REV = "c" * 40
@@ -110,3 +111,32 @@ class ReferenceHostTest(unittest.TestCase):
             self.host.run_tests(TrustedContext("tester"), fixture)
         self.assertEqual(self.host.run_tests(TrustedContext("tester", (), True, True), fixture),
                          "synthetic result")
+
+
+@unittest.skipUnless(rt.handle_relative_write_supported(), "handle-relative writes need POSIX; Windows T5 stays OPEN")
+class DirectorySwapTest(unittest.TestCase):
+    """T5: a directory replaced by a link between the path check and the write."""
+
+    def test_swapped_directory_is_not_followed(self):
+        import os
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as base:
+            base = Path(base)
+            project, outside, state = base / "project", base / "outside", base / "state"
+            for folder in (project, outside, state, project / "sub"):
+                folder.mkdir()
+            host = ReferenceHost(state, project, REV)
+            actor = TrustedContext("developer", ("sub/file.txt",))
+            real = rt.migration_safe_path
+
+            def swap_after_check(root, relative):
+                path = real(root, relative)
+                (project / "sub").rmdir()
+                os.symlink(outside, project / "sub")
+                return path
+
+            with mock.patch.object(rt, "migration_safe_path", swap_after_check):
+                with self.assertRaises(OSError):
+                    host.apply_text_proposal(actor, "sub/file.txt", None, "payload")
+            self.assertEqual(list(outside.iterdir()), [])
+            self.assertEqual([p.name for p in project.iterdir()], ["sub"])

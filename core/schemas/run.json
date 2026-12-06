@@ -119,6 +119,35 @@
           "minimum": 0
         }
       }
+    },
+    "composition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "index"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "detour": {
+          "type": "string",
+          "enum": [
+            "review",
+            "ci"
+          ]
+        }
+      }
+    },
+    "completed": {
+      "type": "boolean",
+      "const": true
     }
   },
   "additionalProperties": false,

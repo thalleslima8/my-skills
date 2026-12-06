@@ -10,8 +10,8 @@ import hashlib
 import re
 import stat
 
-from engine import get_requests, next_fix_round, reopen, submit
-from runtime import Broker, TrustedContext, atomic_write, state_read, state_write
+from engine import advance, get_requests, next_fix_round, reopen, start_composition, submit
+from runtime import Broker, TrustedContext, replace_file_below, state_read, state_write
 
 PROTECTED = frozenset({
     ".git", ".ai-dev", ".ai-dev-state", ".claude", ".agents", ".codex",
@@ -52,6 +52,18 @@ class ReferenceHost:
         state, digest = state_read(self.state_root, "run")
         self._current(state)
         return state_write(self.state_root, reopen(state, stage, actor.role), digest, "run")
+
+    def begin_composition(self, run_id, branch, name):
+        return self.begin(start_composition(run_id, branch, self.revision, name))
+
+    def advance_workflow(self, actor):
+        state, digest = state_read(self.state_root, "run")
+        self._current(state)
+        return state_write(self.state_root, advance(state, actor.role), digest, "run")
+
+    def run_state(self):
+        state, _ = state_read(self.state_root, "run")
+        return state
 
     def start_fix_round(self, actor, kind):
         """Move the stored run to this host's corrected revision.
@@ -98,7 +110,7 @@ class ReferenceHost:
                 mode = 0o644
             if current_digest != expected_digest:
                 raise ValueError("file changed since proposal was reviewed")
-            atomic_write(path, payload, mode=mode & 0o777)
+            replace_file_below(self.project_root, relative_path, payload, mode=mode & 0o777)
             return hashlib.sha256(payload).hexdigest()
 
         return Broker(self.project_root, actor, {"write-product-scope": handler}).invoke(

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +19,7 @@ try:
     from runtime import atomic_write, migration_safe_path
 except ImportError:  # installed package
     from ai_dev_runtime.runtime import atomic_write, migration_safe_path
-from cli import distribution, project
+from cli import distribution, launcher, project
 
 PROVIDERS = ("claude-code", "github-copilot")
 META = ".ai-dev"
@@ -282,6 +283,62 @@ def terminal_confirmation():
     return confirm
 
 
+def pinned_modules(scripts, names):
+    """Import host modules from the verified cache, apart from the CLI's own copies."""
+    related = {"runtime", "engine", "reference_host", "simulator", "approvals", "runner", "usage"}
+    saved = {n: sys.modules.pop(n) for n in list(sys.modules) if n in related}
+    sys.path.insert(0, str(scripts))
+    try:
+        loaded = [importlib.import_module(n) for n in names]
+    finally:
+        sys.path.remove(str(scripts))
+        for n in related:
+            sys.modules.pop(n, None)
+        sys.modules.update(saved)
+    return loaded
+
+
+def git_head(root):
+    run = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True)
+    if run.returncode or not re.fullmatch(r"[0-9a-f]{40}", run.stdout.strip()):
+        raise ValueError("a run needs a Git revision: commit the project first")
+    return run.stdout.strip()
+
+
+def run_workflow(root, args):
+    """Drive a workflow from the project lock. Native sessions are disabled until validated."""
+    state = load_state(root)
+    if state is None or state["kind"] != "lock":
+        raise ValueError("not initialized: run init first")
+    execute(argparse.Namespace(command="check", root=root))  # offline integrity check first
+    revision = git_head(root)
+    key = hashlib.sha256(str(root).encode()).hexdigest()[:16]
+    state_dir = distribution.home() / "runs" / key
+    fw = framework(state["config"], network=False)
+    if args.simulate is None:
+        plan = launcher.launch_plan(
+            role="developer", project=root, state_dir=state_dir, revision=revision,
+            scope=["README.md"], broker_script=ROOT / "prototypes/e13/broker_mcp.py")
+        plan["files"] = sorted(plan["files"])
+        if args.dry_run:
+            return {"dry_run": True, "native_broker": launcher.capabilities()["native-broker"],
+                    "launch_plan": plan}
+        raise ValueError("native sessions are disabled: the broker bypass tests are not validated. "
+                         "Use --simulate for a scripted run or --dry-run to see the launch plan")
+    engine, reference_host, runtime, simulator = pinned_modules(
+        fw["core"] / "scripts", ("engine", "reference_host", "runtime", "simulator"))
+    state_dir.mkdir(parents=True, exist_ok=True)
+    host = reference_host.ReferenceHost(state_dir, root, revision)
+    if runtime.state_read(state_dir, "run")[0] is None:
+        host.begin(engine.workflow_state("run-" + revision[:12], "local", revision, args.workflow))
+    script = json.loads(args.simulate.read_text(encoding="utf-8"))
+    agents = {}
+    for path in sorted((fw["core"] / "agents").glob("*.json")):
+        agents[path.stem] = json.loads(path.read_text(encoding="utf-8"))["accepts"]
+    order = simulator.Simulator(host, script, agents).run()
+    return {"simulated": True, "workflow": args.workflow, "revision": revision, "stages": order}
+
+
 def parser():
     p = argparse.ArgumentParser(prog="ai-dev", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
@@ -303,6 +360,11 @@ def parser():
             sp.add_argument("--adapter", choices=PROVIDERS, action="append")
         if action in ("init", "migrate", "upgrade", "rollback", "adapter"):
             sp.add_argument("--dry-run", action="store_true")
+    sp = sub.add_parser("run", help="opt-in v2 launcher: run a workflow through the trusted host")
+    sp.add_argument("workflow")
+    sp.add_argument("--root", type=Path, default=Path.cwd())
+    sp.add_argument("--simulate", type=Path, help="scripted stage results; no model is used")
+    sp.add_argument("--dry-run", action="store_true", help="print the native launch plan only")
     sp = sub.add_parser("fetch", help="download one version into the user cache")
     sp.add_argument("version")
     sp.add_argument("--source", required=True)
@@ -314,6 +376,8 @@ def execute(args):
     if command == "fetch":
         return distribution.fetch(args.source, args.version, terminal_confirmation())
     root = args.root.absolute()
+    if command == "run":
+        return run_workflow(root, args)
     if command == "doctor":
         cache = distribution.home() / "cache"
         return {"python": ".".join(map(str, sys.version_info[:3])),
@@ -321,6 +385,7 @@ def execute(args):
                                        "github-copilot": bool(shutil.which("copilot"))},
                 "git_on_path": bool(shutil.which("git")),
                 "docker_on_path": bool(shutil.which("docker")),
+                "capabilities": launcher.capabilities(),
                 "cached_versions": len([p for p in cache.iterdir() if not p.name.startswith(".")])
                 if cache.is_dir() else 0,
                 "unattended_execution": "not configured by these read-only adapters",

@@ -16,6 +16,44 @@ def load_workflow(name):
     return json.loads((CORE / "workflows" / (name + ".json")).read_text())
 
 
+def load_compositions():
+    return json.loads((CORE / "workflows" / "compositions.json").read_text())["compositions"]
+
+
+def start_composition(run_id, branch, revision, name):
+    """Begin a top-level workflow made of the permanent workflow graphs, in order."""
+    sequence = load_compositions().get(name)
+    if sequence is None:
+        raise ValueError("unknown composition")
+    state = workflow_state(run_id, branch, revision, sequence[0])
+    state["composition"] = {"name": name, "index": 0}
+    schema_check("run", state)
+    return state
+
+
+def advance(state, role):
+    """Move to the next workflow once every stage of the current one is done."""
+    schema_check("run", state)
+    _not_blocked(state)
+    if role != "orchestrator":
+        raise PermissionError("only the host's orchestrator advances a composition")
+    position = state.get("composition")
+    if position is None:
+        raise ValueError("the run is not a composition")
+    flow = load_workflow(state["workflow"])
+    if any(state["reports"].get(s["id"], {}).get("status") != "done" for s in flow["stages"]):
+        raise ValueError("current workflow is not complete")
+    sequence = load_compositions()[position["name"]]
+    # After a CI fix round the delta review is followed by the delivery gate again.
+    index = position["index"] if position.get("detour") == "ci" else position["index"] + 1
+    if index >= len(sequence):
+        return {**state, "completed": True}
+    result = {**state, "workflow": sequence[index], "reports": {},
+              "composition": {"name": position["name"], "index": index}}
+    schema_check("run", result)
+    return result
+
+
 def workflow_state(run_id, branch, revision, workflow):
     load_workflow(workflow)
     state = dict(version=1, run_id=run_id, branch=branch, revision=revision,
@@ -85,6 +123,7 @@ def submit(state, stage_id, role, report, *, trusted_evidence,
                 gate_context["requirements"], gate_context["evidence"],
                 trusted_revision=state["revision"], repository=gate_context["repository"],
                 approval_key=gate_context.get("approval_key"), maintainers=gate_context.get("maintainers", ()),
+                approval_checker=gate_context.get("approval_checker"),
             )
             if errors:
                 raise ValueError("delivery blocked: " + "; ".join(errors))
@@ -142,6 +181,12 @@ def next_fix_round(state, kind, role, revision):
         return {**state, "blocker": f"{kind} fix rounds are exhausted"}
     result = {**record_fix_round(state, kind, role), "revision": revision,
               "workflow": "review-delta", "reports": {}}
+    position = state.get("composition")
+    if position:
+        sequence = load_compositions()[position["name"]]
+        # A CI round is judged again by the delivery gate; a review round by the delta gate.
+        index = sequence.index("delivery") if kind == "ci" and "delivery" in sequence else position["index"]
+        result["composition"] = {"name": position["name"], "index": index, "detour": kind}
     schema_check("run", result)
     return result
 

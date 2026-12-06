@@ -114,3 +114,13 @@ Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discove
 - NOT VALIDATED: a wheel was not built or installed; no real HTTPS fetch; signed
   tags are not implemented; the two symlink tests are skipped on this host.
 
+## E13 and E14 implementation (local, Windows 11, non-elevated)
+
+- Approvals, runner, simulator, `ai-dev run` and four compositions (feature,
+  bug-fix, code-review, pr-feedback) have deterministic tests.
+- A composition keeps the review and CI round counters across workflows. The
+  third review round writes a blocker. A CI failure after delivery returns to
+  delta review and then the delivery gate.
+- T5 on POSIX has a test that runs only on Linux. It is skipped on this host.
+- NOT VALIDATED: any native session, real signer, real container, Windows T5,
+  cancellation, plugin and hook bypass.

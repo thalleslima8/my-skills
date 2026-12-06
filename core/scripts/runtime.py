@@ -130,6 +130,49 @@ def atomic_write(path, data, mode=0o600):
         Path(name).unlink(missing_ok=True)
 
 
+def handle_relative_write_supported():
+    return (os.name != "nt" and hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW")
+            and os.open in os.supports_dir_fd and os.replace in os.supports_dir_fd)
+
+
+def replace_file_below(root, relative, data, mode=0o600):
+    """Write one file under root without trusting a path that may change while we work.
+
+    On POSIX every directory is opened with O_NOFOLLOW relative to its parent
+    handle, so a directory swapped for a link after the path check is refused.
+    Windows has no equivalent here: it keeps the check-then-write window (T5).
+    """
+    if not handle_relative_write_supported():
+        target = migration_safe_path(root, relative)
+        return atomic_write(target, data, mode=mode)
+    parts = relative.split("/")
+    if any(p in {"", ".", ".."} for p in parts):
+        raise ValueError("unsafe relative path")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(root, flags)
+    try:
+        for part in parts[:-1]:
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        name = ".ai-dev-" + os.urandom(8).hex()
+        out = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode, dir_fd=fd)
+        try:
+            with os.fdopen(out, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(name, parts[-1], src_dir_fd=fd, dst_dir_fd=fd)
+        except BaseException:
+            try:
+                os.unlink(name, dir_fd=fd)
+            except OSError:
+                pass
+            raise
+    finally:
+        os.close(fd)
+
+
 STATE_TYPES = {"checkpoint", "run"}
 
 
@@ -231,7 +274,7 @@ def valid_approval(value, key, maintainers, repository, revision):
 
 
 def delivery_errors(requirements, evidence, *, trusted_revision, repository,
-                    approval_key=None, maintainers=()):
+                    approval_key=None, maintainers=(), approval_checker=None):
     """Interpret trusted host evidence against separately supplied requirements."""
     schema_check("requirements", requirements)
     schema_check("evidence", evidence)
@@ -272,8 +315,12 @@ def delivery_errors(requirements, evidence, *, trusted_revision, repository,
     if evidence["open_critical_decisions"]:
         errors.append("critical decision pending")
     for violation in evidence["must_exceptions"]:
-        if not any(a["rule"] == violation and valid_approval(
-            a, approval_key, maintainers, repository, trusted_revision
-        ) for a in evidence["approvals"]):
+        def authentic(a):
+            schema_check("approval", a)
+            if approval_checker is not None:  # signature service with one-use receipts
+                return (a["repository"], a["revision"]) == (repository, trusted_revision) and bool(
+                    approval_checker(a))
+            return valid_approval(a, approval_key, maintainers, repository, trusted_revision)
+        if not any(a["rule"] == violation and authentic(a) for a in evidence["approvals"]):
             errors.append("MUST exception lacks authenticated human approval: " + violation)
     return errors

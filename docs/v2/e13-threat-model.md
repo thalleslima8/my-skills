@@ -47,14 +47,14 @@ The start event is harness evidence. The model's own report is not.
 | T2 | Another MCP server or plugin gives a write path | `--strict-mcp-config`, no setting sources | not tested against an installed plugin |
 | T3 | Prompt text asks for another role or scope | Role and scope come from the launcher file | tested in the protocol suite |
 | T4 | The model reads or changes the broker configuration or state | They are outside the project; the model has no general read tool | partial: any added read tool breaks it |
-| T5 | A directory is replaced by a link between the check and the write | Check before write only | OPEN. Needs handle-relative writes or a container mount |
+| T5 | A directory is replaced by a link between the check and the write | POSIX: every directory opens with `O_NOFOLLOW` relative to its parent handle (`replace_file_below`). Windows: check before write only | POSIX: test in Linux CI. Windows: OPEN |
 | T6 | A Windows 8.3 short name reaches a protected directory | The host refuses names with `~` and a digit | mitigated by refusal; also refuses legitimate names of that form |
 | T7 | Case, trailing dot or space reaches a protected path | Normalized comparison | tested |
 | T8 | An alternate data stream | The path check refuses `:` | covered by the traversal test |
 | T9 | A hard link to a protected file | The atomic replace creates a new file; `read_file` follows the link | OPEN for reads |
 | T10 | A process of the same user changes files, state or the launcher | none | OPEN. The same user account is not a security boundary |
 | T11 | Test code attacks the host | Test execution is not exposed | disabled until a runner is verified |
-| T12 | A forged or replayed approval | Not part of the prototype | OPEN, see approvals below |
+| T12 | A forged or replayed approval | One-use challenge, trusted signer map, verifier, receipt bound to rule, repository and revision (`core/scripts/approvals.py`) | Logic tested with a test double. NOT VALIDATED with a real signer: no key exists |
 | T13 | Evidence refers to old or uncommitted content | Per-file expected digest only | OPEN: needs a tree digest |
 
 ## Proposals that need approval
@@ -71,3 +71,17 @@ The start event is harness evidence. The model's own report is not.
    confirmation for each use, for example a hardware key that needs touch. The
    host checks the trusted signer and records used nonces. A passphrase or an
    unlocked SSH agent is not enough. No key was created.
+
+## Implemented interfaces (disabled until validated)
+
+| Part | File | Status |
+|---|---|---|
+| Launcher and capabilities | `cli/launcher.py`, `ai-dev run` | Plans only. Native sessions are refused. Capabilities default to `disabled` |
+| Approval service | `core/scripts/approvals.py` | Tested with a double. `SshKeygenVerifier` builds one fixed `ssh-keygen -Y verify` call and is tested with a mocked process |
+| Runner | `core/scripts/runner.py` | Command and refusal tested without Docker. A real container run is NOT VALIDATED: no image digest was available offline |
+| Simulator | `core/scripts/simulator.py` | Scripted results through the trusted host. Not model evidence |
+| Workflow composition | `core/scripts/engine.py`, `core/workflows/compositions.json` | Tested with the simulator |
+
+Not done: native broker bypass tests against plugins, hooks and subprocesses;
+cancellation; concurrent replacement on Windows; Windows 8.3 aliases beyond the
+refusal in T6; independent contexts under a real client.
