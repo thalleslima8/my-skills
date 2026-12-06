@@ -153,6 +153,46 @@ class ProposedMigrationPatchTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "empty"):
             module.fetch_template(self.project(old="x"), None)
 
+    def test_starter_layouts_pinned_at_b0c78fb(self):
+        expected = {"old": (0, "CLAUDE.md"), "new": (0, "AGENTS.md"), "agents-only": 2, "no-import": 2,
+                    "missing-agents": 2}
+        for name, want in expected.items():
+            with self.subTest(layout=name):
+                got = self.resolve(FIXTURES / "starter" / name)
+                self.assertEqual(got if isinstance(want, tuple) else got[0], want)
+
+    def test_unsupported_mention_stops_even_next_to_the_exact_import(self):
+        text = "@AGENTS.md\n\nAlso read @./AGENTS.md here.\n"
+        self.assertEqual(self.resolve(self.project(CLAUDE=text, AGENTS="x"))[0], 2)
+        self.assertEqual(self.resolve(self.project(CLAUDE="@AGENTS.md\n", AGENTS="x"))[0], 0)
+
+    def test_nested_claude_file_that_names_agents_is_ambiguous(self):
+        directory = Path(self.project(CLAUDE="rules\n"))
+        (directory / ".claude").mkdir()
+        (directory / ".claude/CLAUDE.md").write_text("See @AGENTS.md\n", encoding="utf-8")
+        self.assertEqual(self.resolve(directory)[0], 2)
+        (directory / ".claude/CLAUDE.md").write_text("Local notes only\n", encoding="utf-8")
+        self.assertEqual(self.resolve(directory), (0, "CLAUDE.md"))
+
+    def test_redirected_root_is_refused(self):
+        module = self.module()
+        directory = Path(self.project(CLAUDE="rules\n"))
+        if os.name == "nt":
+            import _winapi
+            link = directory.parent / (directory.name + "-junction")
+            _winapi.CreateJunction(str(directory), str(link))
+            self.addCleanup(os.rmdir, link)
+        else:
+            link = directory.parent / (directory.name + "-link")
+            os.symlink(directory, link)
+            self.addCleanup(os.unlink, link)
+        with self.assertRaisesRegex(ValueError, "is a link"):
+            module.instruction_file(link)
+        child = directory / "sub"
+        child.mkdir()
+        (child / "CLAUDE.md").write_text("x", encoding="utf-8")
+        self.assertEqual(module.instruction_file(child), "CLAUDE.md")
+
     def test_skill_text_states_the_migration_limits(self):
         text = (self.tree / SKILL / "SKILL.md").read_text(encoding="utf-8")
         for phrase in ("never write the same rule in both", "Never copy a credential value",
