@@ -6,6 +6,7 @@
   "layers": {
     "agents": "agents",
     "skills": "skills",
+    "extensions": "extensions",
     "workflows": "workflows",
     "scripts": "scripts",
     "policies": "policies",
