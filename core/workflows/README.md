@@ -24,6 +24,13 @@ declaring it delivered.
 `resume` verifies revision and checkpoint before continuing. Use the checkpoint
 and evidence files, not an earlier agent's chat context.
 
+`compositions.json` combines the workflows into the run types (DA-017,
+DA-018): `feature` (mediate, plan, implement-slice, review-full, delivery),
+`bug-fix` (plan, implement-slice, review-full, delivery), `task` (plan,
+implement-slice, review-full, delivery, started from a task text without an
+epic), `code-review` (review-full) and `pr-feedback` (implement-slice,
+review-delta, delivery).
+
 The JSON defines within-workflow ordering. A host combines workflows in this
 sequence: mediate where needed → plan → implement all ready slices → full
 review → fix and delta if needed → delivery. Decisions, gate evaluation and

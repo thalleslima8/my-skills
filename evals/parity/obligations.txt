@@ -157,7 +157,7 @@ PR-01|@FE|Do not open more than one pull request per run|One pull request per ru
 PR-02|@FE|Pull request description template|The description records order, decisions, deviations, findings and CI|core/scripts/flowpolicy.py|code|test_flowpolicy.PullRequestTest.test_description_has_every_section_in_order|partial
 PR-03|@FE|Never poll the pull request|Read comments only when the user asks|core/scripts/engine.py|code|test_policy_wiring.BeginRunTest.test_feedback_never_starts_by_polling|equivalent-unverified
 PR-04|@FE|isResolved: false|Fetch unresolved threads, reviews and comments since the last reply|core/scripts/flowpolicy.py|code|test_flowpolicy.FeedbackTest.test_resolved_and_answered_threads_are_skipped|partial
-PR-05|@FE|Contradicts a project standard|Flag a comment that contradicts a standard before applying it|-|none|-|missing
+PR-05|@FE|Contradicts a project standard|Flag a comment that contradicts a standard before applying it|core/scripts/flowpolicy.py|code|test_policy_wiring.BeginRunTest.test_a_comment_against_a_standard_is_not_applied_before_confirmation|partial
 PR-06|@FE|Never resolve a thread|Reply with the SHA and never resolve threads|core/scripts/flowpolicy.py|code|test_flowpolicy.GitPolicyTest.test_hook_bypass_force_push_merge_and_deletes_are_refused|partial
 PR-07|@FE|The merge is yours|Merge, branch deletion and business approval stay human|core/policies/roles.json|code|test_baseline.BaselineEvaluation.test_pinned_contract_cases|equivalent-unverified
 # Test integrity
@@ -169,16 +169,16 @@ TEST-04|@TT|Flaky/infra|Category C is isolated and never masked|core/skills/impl
 ROLE-01|@AN|devil's advocate|The analyst challenges before validating|core/agents/analyst.json|prompt|-|partial
 ROLE-02|@AN|Legal exposure|The analyst flags privacy, billing and legal risk for human validation|core/skills/specify-change/SKILL.md|prompt|-|partial
 ROLE-03|@CAN|Do not read repository files|Analyst judgment is domain only, without source code|core/scripts/runtime.py|code|test_role_rules.RoleRuleTest.test_the_analyst_judges_the_domain_and_never_reads_source_code|partial
-ROLE-04|@AR|brutally critical about tests|The architect requires a test strategy per decision|-|none|-|missing
+ROLE-04|@AR|brutally critical about tests|The architect requires a test strategy per decision|core/scripts/engine.py|code|test_role_rules.RoleRuleTest.test_a_technical_decision_needs_a_test_strategy|partial
 ROLE-05|@AR|Security and DevSecOps are not an appendix|Security implications are part of design|core/skills/defensive-assessment/SKILL.md|prompt|-|partial
 ROLE-06|@AR|cost sensitivity|Respect declared cost limits; no paid component without approval|core/scripts/runtime.py|code|test_role_rules.RoleRuleTest.test_no_paid_component_without_a_verified_approval|partial
 ROLE-07|@CAR|NEVER create, edit or generate code files|The architect writes documentation only|core/policies/roles.json|code|-|equivalent-unverified
 ROLE-08|@CSP|Never implement in investigation mode|Investigation reports and waits for confirmation|core/scripts/runtime.py|code|test_role_rules.RoleRuleTest.test_investigation_mode_changes_nothing|partial
 ROLE-09|@CSP|May I apply this fix?|Bug fix diagnoses with evidence and asks before the fix|core/scripts/runtime.py|code|test_role_rules.RoleRuleTest.test_a_fix_needs_the_users_confirmation|partial
-ROLE-10|@CSP|Direct implementation|Direct task entry without an epic|-|none|-|missing
+ROLE-10|@CSP|Direct implementation|Direct task entry without an epic|core/scripts/engine.py|code|test_compositions.CompositionTest.test_a_task_run_needs_criteria_first_and_the_feature_gate|equivalent-unverified
 ROLE-11|@CQA|independent|QA tests from specs and diagnoses without fixing|core/skills/verify-acceptance/SKILL.md|prompt|-|partial
 ROLE-12|@CQA|Testing in production is forbidden|Never test or change production|core/policies/roles.json|code|test_baseline.BaselineEvaluation.test_pinned_contract_cases|equivalent-unverified
-ROLE-13|@CQA|kill and start the processes again|Restart local servers before testing|-|none|-|missing
+ROLE-13|@CQA|kill and start the processes again|Restart local servers before testing|core/scripts/reference_host.py|code|test_reference_host.ReferenceHostTest.test_tests_refuse_a_stale_local_service|partial
 ROLE-14|@CQA|Autonomy over test data|QA prepares test data; v2 narrows this to disposable synthetic data|core/skills/prepare-test-infra/SKILL.md|code|test_reference_host.ReferenceHostTest.test_test_action_refuses_unverified_host_context|partial
 ROLE-15|@CIN|never widen permissions beyond what the requested task requires|Infra keeps least privilege in local settings|core/policies/roles.json|code|-|partial
 ROLE-16|@CIN|do not touch product code|Infra does not change product code|core/policies/roles.json|code|-|equivalent-unverified

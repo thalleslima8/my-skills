@@ -108,9 +108,36 @@ class ReferenceHostTest(unittest.TestCase):
         def fixture():
             return "synthetic result"
         with self.assertRaises(PermissionError):
-            self.host.run_tests(TrustedContext("tester"), fixture)
-        self.assertEqual(self.host.run_tests(TrustedContext("tester", (), True, True), fixture),
+            self.host.run_tests(TrustedContext("tester"), fixture, services=[])
+        self.assertEqual(self.host.run_tests(TrustedContext("tester", (), True, True), fixture, services=[]),
                          "synthetic result")
+
+    def test_tests_refuse_a_stale_local_service(self):
+        calls = []
+
+        def fixture():
+            calls.append(1)
+            return "synthetic result"
+        tester = TrustedContext("tester", (), True, True)
+        fresh = dict(name="backend", started_revision=REV, started_at="2026-01-02T10:00:00Z",
+                     last_change_at="2026-01-02T09:00:00Z")
+        self.assertEqual(self.host.run_tests(tester, fixture, services=[fresh]), "synthetic result")
+        for stale in (dict(fresh, started_revision="d" * 40), dict(fresh, last_change_at="2026-01-02T11:00:00Z")):
+            with self.subTest(service=stale), self.assertRaisesRegex(PermissionError, "restart it before testing"):
+                self.host.run_tests(tester, fixture, services=[fresh, stale])
+        self.assertEqual(calls, [1])
+        # The host names its services explicitly; [] declares none. A malformed fact never runs the tests.
+        with self.assertRaises(TypeError):
+            self.host.run_tests(tester, fixture)
+        for services in (None, (), "backend", [dict(fresh, port=8080)], [dict(fresh, started_at=" ")],
+                         [{k: v for k, v in fresh.items() if k != "last_change_at"}]):
+            with self.subTest(services=services), self.assertRaisesRegex(ValueError, "declare the long-running"):
+                self.host.run_tests(tester, fixture, services=services)
+        with self.assertRaisesRegex(PermissionError, "no valid start time"):
+            self.host.run_tests(tester, fixture, services=[dict(fresh, started_at="2026-01-02T10:00:00")])
+        self.assertEqual(calls, [1])
+        with self.assertRaisesRegex(PermissionError, "operation denied"):
+            rt.authorize(tester, "restart-service")
 
 
 class HandleSupportTest(unittest.TestCase):

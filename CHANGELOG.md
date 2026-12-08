@@ -2,6 +2,25 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- v2 (`core/`): the last four parity obligations that were missing now have code enforcement and tests (`evals/parity/obligations.txt`; no row of it is marked `missing`, and `docs/v2/open-obligations.md` states the limits).
+  - ROLE-04: the `record-decision` stage validates the new `decision-register` schema (`core/schemas/decision-register.json`). It refuses an empty register, duplicate decision IDs, a blank `settled_by` and a technical decision without a `test_strategy` (what is tested, the contract, the minimum mocks, the prevented behavior) (DA-019).
+  - ROLE-10: a fifth composition, `task` (plan, implement-slice, review-full, delivery), started with `engine.begin_task_run` from a task text without an epic (DA-018). The run stores the task text and gives it to every stage as the `question` context, also after a resumed session. A stored run whose task text does not match its composition is refused. The `specify` stage must give acceptance criteria that validate as `requirements`; the run stores them, cannot leave `plan` without them, and every gate, a CI round included, must judge those same criteria.
+  - ROLE-13: `ReferenceHost.run_tests` requires the long-running local services as an explicit list (`core/schemas/services.json`; `[]` declares none) and refuses the test run while a service started from another revision, before the last source change, or with a time without a time zone (`flowpolicy.stale_service_errors`, DA-020). V2 does not restart the service; the host operator does, and no role gets a process-kill operation.
+  - PR-05: `engine.begin_feedback_run` requires a triaged fix request (`core/schemas/comment-triage.json`) with one entry for every pending comment (DA-021). `flowpolicy.flag_reply_text` quotes the contradicted rule and asks the user to reply `/flow confirm {rule ID}`; a flagged thread waits and is never applied as a `change`. A `contradicts-standard` item needs that confirmation and the rule ID and level of the flag. A thread whose flags disagree on the rule ID or the level is never applied. The pull request description sections, and the justification lines, count only as whole lines outside HTML comments and fenced code. A confirmed MUST contradiction stays a MUST exception at every gate of the run, so delivery needs authenticated approval; a confirmed SHOULD contradiction needs a justified deviation in the delivery facts and in the pull request description.
+  - Skills: `mediate-decisions` and `plan-slices` ask for a test strategy per technical decision; `verify-acceptance` asks for fresh local services before any test; `review-change` triages every pull request comment and flags one that contradicts a register rule instead of applying it.
+
+### Changed
+
+- v2 (`core/`): `ReferenceHost.run_tests` requires the `services` argument, and `engine.begin_feedback_run` requires the `fix_request` argument.
+
+### Fixed
+
+- v2 (`core/`): a CI fix round after a completed run cleared the completed state, so the delta review and the delivery gate run again on the corrected revision.
+
 ## [0.12.0] - 2026-11-06
 
 ### Added

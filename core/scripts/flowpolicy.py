@@ -5,6 +5,7 @@ them runs a command. A host calls them, so a model cannot skip a rule.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from fnmatch import fnmatchcase
 import re
 
@@ -277,7 +278,8 @@ def pending_feedback(threads, reviews, comments, *, user):
         if thread["isResolved"]:
             continue
         last = thread["comments"][-1]
-        if MARKER in last["body"] and last["author"] != user:
+        # A flag waits for the user even when the host posted it from the user's own account.
+        if carries(last["body"], FLAG_MARKER) or (MARKER in last["body"] and last["author"] != user):
             continue
         waiting.append(thread)
     replies = [c["createdAt"] for c in comments + reviews if MARKER in c["body"]]
@@ -293,6 +295,194 @@ def reply_text(sha, summary):
     if not re.fullmatch(r"[0-9a-f]{7,40}", sha) or not summary.strip() or "\n" in summary.strip():
         raise ValueError("a reply names a commit and one line")
     return f"Addressed in {sha}: {summary.strip()}\n{MARKER}"
+
+
+FLAG_MARKER = "<!-- /flow flag -->"
+LEVELS = ("must", "should")
+CONFIRM = "/flow confirm"
+FLAG_LINE = re.compile(r'(?P<rule>\S+) \((?P<level>MUST|SHOULD)\): "')
+RULE_ID = re.compile(r"\S+")
+APPLIED = ("change", "contradicts-standard")
+
+
+def flag_reply_text(rule_id, level, rule):
+    """The reply for a comment that contradicts a project standard: quote the rule and ask the user.
+
+    The reply carries `FLAG_MARKER` and `MARKER`, so the thread waits for the user. Nothing is applied
+    before the user confirms with the line `/flow confirm {rule ID}`.
+    """
+    if not isinstance(level, str) or level.lower() not in LEVELS:
+        raise ValueError("a flag names the level of the rule: MUST or SHOULD")
+    if not isinstance(rule_id, str) or not RULE_ID.fullmatch(rule_id.strip()):
+        raise ValueError("a flag quotes one rule ID without spaces")
+    if not isinstance(rule, str) or not rule.strip() or "\n" in rule.strip():
+        raise ValueError("a flag quotes one rule line")
+    rule_id = rule_id.strip()
+    return (f'{rule_id} ({level.upper()}): "{rule.strip()}"\n'
+            "This comment contradicts the rule above. It is not applied unless you reply in this thread "
+            f"with this first line: {CONFIRM} {rule_id}\n{FLAG_MARKER}\n{MARKER}")
+
+
+def instant(text):
+    """An ISO 8601 time with a time zone, or None. A naive or malformed value is never a time."""
+    if not isinstance(text, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+    except ValueError:
+        return None
+    return moment if moment.utcoffset() is not None else None
+
+
+def carries(body, marker):
+    """A body carries a marker only on a line of its own. A quoted or embedded marker does not count."""
+    return marker in (line.strip() for line in body.replace("\r\n", "\n").split("\n"))
+
+
+def flag_state(thread, *, user):
+    """The flag of a review thread: its rule ID, its level, whether the user confirmed it and whether
+    the flags of the thread disagree.
+
+    None when the thread carries no flag. `rule` and `level` come from the flag replies. Anybody can post
+    a comment that looks like a flag, so every flag of the thread must name the same rule ID and level;
+    when they disagree, or one has no valid first line, the state is a conflict that is never confirmed.
+    Only a comment by `user` after the last flag, without `MARKER`, with the first line
+    `/flow confirm {rule ID}`, confirms it. The flag reply never confirms, whoever posted it. An invalid
+    time is never a confirmation.
+    """
+    flags = [c for c in thread["comments"] if carries(c["body"], FLAG_MARKER)]
+    if not flags:
+        return None
+    named = set()
+    for flag in flags:
+        match = FLAG_LINE.match(flag["body"])
+        named.add((match["rule"], match["level"].lower()) if match else None)
+    if len(named) != 1 or None in named:
+        return {"rule": None, "level": None, "confirmed": False, "conflict": True}
+    (rule, level), = named
+    since = instant(flags[-1]["createdAt"])
+
+    def confirms(comment):
+        at = instant(comment["createdAt"])
+        lines = comment["body"].strip().split("\n")
+        return (comment["author"] == user and not carries(comment["body"], MARKER) and at is not None
+                and at > since and lines[0].strip() == f"{CONFIRM} {rule}")
+    confirmed = since is not None and any(confirms(c) for c in thread["comments"])
+    return {"rule": rule, "level": level, "confirmed": confirmed, "conflict": False}
+
+
+def comment_round_errors(triage, waiting, *, user):
+    """Every pending comment has one triage entry, and a flagged comment is applied only as the user confirmed.
+
+    `triage` is valid against `comment-triage.json`; `waiting` is the result of `pending_feedback`. A review
+    thread is named by its `id`, a review body or a conversation comment by its `url`. Items of kind `change`
+    and `contradicts-standard` are applied; `reply-only` items are answered without a change. A thread with a
+    flag is applied only as a `contradicts-standard` item with the rule ID and level of its flags, after
+    the user confirmed it; flags that disagree are never applied. A confirmed MUST contradiction needs its rule in `must_exceptions`; a SHOULD one
+    needs a deviation with a justification. A comment outside a review thread cannot carry a confirmation.
+    """
+    threads = {t.get("id"): t for t in waiting["threads"]}
+    others = waiting["reviews"] + waiting["comments"]
+    errors = ["a pending review thread has no id"] if None in threads else []
+    if any(c.get("url") is None for c in others):
+        errors.append("a pending review or comment has no url")
+    pending = (set(threads) | {c.get("url") for c in others}) - {None}
+    names = [item["id"] for item in triage["fix_request"]]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    errors += [f"comment {n} has more than one triage entry" for n in twice]
+    errors += [f"comment {n} has no triage entry" for n in sorted(pending - set(names))]
+    errors += [f"triage entry {n} names no pending comment" for n in sorted(set(names) - pending)]
+    justified = {d["rule"] for d in triage["deviations"]}
+    for item in triage["fix_request"]:
+        name, kind, rule, level = item["id"], item["kind"], item.get("rule"), item.get("level")
+        thread = threads.get(name)
+        flag = flag_state(thread, user=user) if thread else None
+        if kind != "contradicts-standard":
+            if rule is not None or level is not None:
+                errors.append(f"comment {name}: only a contradicts-standard item names a rule and a level")
+            elif kind in APPLIED and flag is not None:
+                errors.append(f"comment {name} carries a flag: apply it only as a confirmed contradicts-standard item")
+        elif rule is None or level is None:
+            errors.append(f"comment {name} contradicts a standard but names no rule ID and level")
+        elif thread is None:
+            errors.append(f"comment {name} is not in a review thread: the user cannot confirm it, so it is not applied")
+        elif flag is not None and flag["conflict"]:
+            errors.append(f"comment {name}: the flags in its thread disagree on the rule or the level, "
+                          "so it is not applied")
+        elif flag is None or not flag["confirmed"]:
+            errors.append(f"comment {name} contradicts {rule}: flag it in the thread and wait for the user")
+        elif (rule, level) != (flag["rule"], flag["level"]):
+            errors.append(f"comment {name} names {rule} ({level.upper()}) but the user confirmed "
+                          f"{flag['rule']} ({flag['level'].upper()})")
+        elif level == "must" and rule not in triage["must_exceptions"]:
+            errors.append(f"comment {name} breaks MUST rule {rule}: it needs a MUST exception")
+        elif level == "should" and rule not in justified:
+            errors.append(f"comment {name} breaks SHOULD rule {rule}: it needs a justified deviation")
+    return errors
+
+
+def deviation_justification_errors(description, rules):
+    """Each SHOULD rule an applied comment breaks has a line `- {rule ID}: {justification}` in the
+    `## Justified SHOULD deviations` section of the pull request description. Only the text a reader sees
+    counts: the heading is a whole line, and HTML comments and fenced code blocks are ignored."""
+    lines = visible_lines(description) if isinstance(description, str) else []
+    start = heading_index(lines, SECTIONS[3])
+    section = []
+    if start is not None:
+        for line in lines[start + 1:]:
+            if SECTION_END.match(line):
+                break
+            section.append(line.strip())
+    return [f"the pull request description does not justify the SHOULD deviation from {rule}"
+            for rule in rules
+            if not any(re.fullmatch(re.escape(f"- {rule}:") + r"\s+\S.*", line) for line in section)]
+
+
+HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
+SECTION_END = re.compile(r" {0,3}#{1,2}(?:[ \t]|$)")
+
+
+def visible_lines(text):
+    """The lines of a Markdown text that a reader sees: without HTML comments and fenced code blocks."""
+    lines, fence = [], None
+    for line in HTML_COMMENT.sub("", text.replace("\r\n", "\n")).split("\n"):
+        opening = FENCE.match(line)
+        if fence is None and opening:
+            fence = opening[1]
+        elif fence is not None:
+            if opening and opening[1][0] == fence[0] and len(opening[1]) >= len(fence) \
+                    and not line.strip().strip(fence[0]):
+                fence = None
+        else:
+            lines.append(line)
+    return lines
+
+
+def heading_index(lines, heading):
+    """The index of the first line that is exactly the heading, or None."""
+    whole = re.compile(r" {0,3}" + re.escape(heading) + r"[ \t]*")
+    return next((index for index, line in enumerate(lines) if whole.fullmatch(line)), None)
+
+
+def stale_service_errors(services, *, revision):
+    """A long-running local service that started before the run revision or the last change serves stale code.
+
+    Each service is valid against `services.json`: {name, started_revision, started_at, last_change_at}.
+    The times compare as ISO 8601 instants with a time zone; a naive or malformed time is refused.
+    """
+    errors = []
+    for service in services:
+        name = service.get("name") or "an unnamed service"
+        started, changed = instant(service.get("started_at")), instant(service.get("last_change_at"))
+        if started is None or changed is None:
+            errors.append(f"{name} has no valid start time or last change time with a time zone; "
+                          "restart it before testing")
+        elif service.get("started_revision") != revision:
+            errors.append(f"{name} did not start from the run revision; restart it before testing")
+        elif started <= changed:
+            errors.append(f"{name} started before the last source change; restart it before testing")
+    return errors
 
 
 def pull_request_errors(existing, run_branch, *, complete):
@@ -311,9 +501,12 @@ SECTIONS = ("## Summary", "## Epics — order and why", "## Decisions made durin
 
 
 def description_errors(text):
-    """The description records order, decisions, deviations, findings and CI, in this order."""
-    positions = [text.find(s) for s in SECTIONS]
-    errors = [f"missing section: {s}" for s, p in zip(SECTIONS, positions) if p < 0]
+    """The description records order, decisions, deviations, findings and CI, in this order.
+
+    Each section is a whole heading line that a reader sees, outside HTML comments and fenced code."""
+    lines = visible_lines(text)
+    positions = [heading_index(lines, s) for s in SECTIONS]
+    errors = [f"missing section: {s}" for s, p in zip(SECTIONS, positions) if p is None]
     if not errors and positions != sorted(positions):
         errors.append("sections are out of order")
     return errors

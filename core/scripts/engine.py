@@ -10,6 +10,16 @@ from runtime import CORE, delivery_errors, ready_stages, schema_check
 MAX_HANDOFF_BYTES = 24_000
 
 
+def check_run(state):
+    """Validate a run against `run.json`, plus what the schema vocabulary cannot say.
+
+    A run of the `task` composition carries its task text, and no other run carries one.
+    """
+    schema_check("run", state)
+    if (state.get("composition", {}).get("name") == "task") != ("task" in state):
+        raise ValueError("a task run, and only a task run, carries the task text")
+
+
 def load_workflow(name):
     if name not in {"mediate", "plan", "implement-slice", "review-full",
                     "review-delta", "delivery", "resume"}:
@@ -21,20 +31,29 @@ def load_compositions():
     return json.loads((CORE / "workflows" / "compositions.json").read_text())["compositions"]
 
 
-def start_composition(run_id, branch, revision, name):
-    """Begin a top-level workflow made of the permanent workflow graphs, in order."""
+def start_composition(run_id, branch, revision, name, *, task=None):
+    """Begin a top-level workflow made of the permanent workflow graphs, in order.
+
+    A `task` run stores its task text, so a resumed session still has it. No other run has one.
+    """
     sequence = load_compositions().get(name)
     if sequence is None:
         raise ValueError("unknown composition")
+    if (name == "task") != (task is not None):
+        raise ValueError("a task run, and only a task run, carries the task text")
+    if task is not None and (not isinstance(task, str) or not task.strip()):
+        raise ValueError("a task run needs the task text")
     state = workflow_state(run_id, branch, revision, sequence[0])
     state["composition"] = {"name": name, "index": 0}
-    schema_check("run", state)
+    if task is not None:
+        state["task"] = task
+    check_run(state)
     return state
 
 
 def advance(state, role):
     """Move to the next workflow once every stage of the current one is done."""
-    schema_check("run", state)
+    check_run(state)
     _not_blocked(state)
     if role != "orchestrator":
         raise PermissionError("only the host's orchestrator advances a composition")
@@ -49,18 +68,20 @@ def advance(state, role):
     index = position["index"] if position.get("detour") == "ci" else position["index"] + 1
     if index >= len(sequence):
         return {**state, "completed": True}
+    if position["name"] == "task" and sequence[index] != "plan" and "requirements" not in state:
+        raise ValueError("a task run needs its acceptance criteria before implementation")
     result = {**state, "workflow": sequence[index], "reports": {},
               "composition": {"name": position["name"], "index": index}}
     if flowpolicy.session_action(state.get("agent_calls", 0), mediation=state["workflow"] == "mediate") \
             == "stop-at-boundary":
         result["paused"] = "session call budget reached; resume in a new session"
-    schema_check("run", result)
+    check_run(result)
     return result
 
 
 def resume_session(state, role):
     """A new session continues a paused run at its boundary with a fresh call budget."""
-    schema_check("run", state)
+    check_run(state)
     if role != "orchestrator":
         raise PermissionError("only the host's orchestrator resumes a paused run")
     if "blocker" in state:
@@ -75,7 +96,7 @@ def ci_transition(state, run, role):
     allowed for an infrastructure failure. A real failure goes to a fix round.
     Returns (state, decision). Only a decision of `rerun-failed` changes the state.
     """
-    schema_check("run", state)
+    check_run(state)
     _not_blocked(state)
     if role != "orchestrator":
         raise PermissionError("only the host's orchestrator reads CI results")
@@ -85,7 +106,7 @@ def ci_transition(state, run, role):
     decision = flowpolicy.ci_decision(run, reruns_used=used)
     if decision["action"] == "rerun-failed":
         state = {**state, "ci_reruns": used + 1}
-        schema_check("run", state)
+        check_run(state)
     return state, decision
 
 
@@ -104,12 +125,10 @@ def model_for(call, requested=None):
 def begin_run(run_id, *, date, default_branch, revision, porcelain, resumable, epics, all_epics,
               composition, session_agent_calls, github, run_here=False, names=()):
     """Start a run: a clean session, GitHub access, one run branch, a clean tree, a scope and an order."""
-    branch = flowpolicy.run_branch(date, default_branch)
-    problems = (flowpolicy.clean_session_errors(session_agent_calls, run_here=run_here)
-                + flowpolicy.github_errors(authenticated=github["authenticated"], has_remote=github["remote"])
-                + flowpolicy.tree_errors(porcelain, resumable=resumable))
-    if problems:
-        raise ValueError("; ".join(problems))
+    if composition == "task":
+        raise ValueError("a run with epics is never a task run; start a task run without epics")
+    branch = _run_branch(date=date, default_branch=default_branch, porcelain=porcelain, resumable=resumable,
+                         session_agent_calls=session_agent_calls, github=github, run_here=run_here)
     scope = flowpolicy.select_epics(epics, names)
     ordered, skipped, nothing = flowpolicy.order_epics(scope, all_epics)
     if not ordered:
@@ -118,30 +137,82 @@ def begin_run(run_id, *, date, default_branch, revision, porcelain, resumable, e
     return state, {"epics": [e["slug"] for e in ordered], "skipped": skipped, "nothing_pending": nothing}
 
 
-def begin_feedback_run(run_id, *, branch, revision, threads, reviews, comments, user, requested):
-    """Start a feedback run only when the user asked and there is something new to answer."""
+def begin_task_run(run_id, *, task, date, default_branch, revision, porcelain, resumable,
+                   session_agent_calls, github, run_here=False):
+    """Start a direct task run without an epic: the same start checks as an epic run.
+
+    The run stores the task text, and every request of the run carries it as the `question`
+    context. The `specify` stage then writes the acceptance criteria before any implementation.
+    """
+    if not isinstance(task, str) or not task.strip():
+        raise ValueError("a task run needs the task text")
+    branch = _run_branch(date=date, default_branch=default_branch, porcelain=porcelain, resumable=resumable,
+                         session_agent_calls=session_agent_calls, github=github, run_here=run_here)
+    return start_composition(run_id, branch, revision, "task", task=task)
+
+
+def _run_branch(*, date, default_branch, porcelain, resumable, session_agent_calls, github, run_here):
+    branch = flowpolicy.run_branch(date, default_branch)
+    problems = (flowpolicy.clean_session_errors(session_agent_calls, run_here=run_here)
+                + flowpolicy.github_errors(authenticated=github["authenticated"], has_remote=github["remote"])
+                + flowpolicy.tree_errors(porcelain, resumable=resumable))
+    if problems:
+        raise ValueError("; ".join(problems))
+    return branch
+
+
+def begin_feedback_run(run_id, *, branch, revision, threads, reviews, comments, user, requested,
+                       fix_request, must_exceptions=None, deviations=None):
+    """Start a feedback run only when the user asked and there is something new to answer.
+
+    `fix_request` has one triage entry per pending comment, valid against `comment-triage.json`:
+    {id, kind, rule?, level?}. A flagged comment is applied only as a `contradicts-standard` item
+    that the user confirmed in its review thread; the confirmation comes from the thread, never
+    from the item. `must_exceptions` lists rule IDs; `deviations` lists {rule, justification}.
+    The run stores the rules of the confirmed contradictions, and its gates check them again.
+    """
     if requested is not True:
         raise ValueError("never poll the pull request: a feedback run starts when the user asks")
     waiting = flowpolicy.pending_feedback(threads, reviews, comments, user=user)
     if not (waiting["threads"] or waiting["reviews"] or waiting["comments"]):
         raise ValueError("no unresolved feedback")
-    return start_composition(run_id, branch, revision, "pr-feedback"), waiting
+    triage = {"fix_request": fix_request,
+              "must_exceptions": [] if must_exceptions is None else must_exceptions,
+              "deviations": [] if deviations is None else deviations}
+    try:
+        schema_check("comment-triage", triage)
+    except ValueError as error:
+        raise ValueError("comment round: " + str(error)) from None
+    problems = flowpolicy.comment_round_errors(triage, waiting, user=user)
+    if problems:
+        raise ValueError("comment round: " + "; ".join(problems))
+    state = start_composition(run_id, branch, revision, "pr-feedback")
+    flagged = [i for i in fix_request if i["kind"] == "contradicts-standard"]
+    rules = {level: sorted({i["rule"] for i in flagged if i["level"] == level}) for level in flowpolicy.LEVELS}
+    if flagged:
+        state["contradicted_rules"] = {level: ids for level, ids in rules.items() if ids}
+        check_run(state)
+    return state, waiting
 
 
 def workflow_state(run_id, branch, revision, workflow):
     load_workflow(workflow)
     state = dict(version=1, run_id=run_id, branch=branch, revision=revision,
                  workflow=workflow, reports={})
-    schema_check("run", state)
+    check_run(state)
     return state
 
 
 def get_requests(state, context, role_scopes):
     """Host supplies minimal identifiers and context, not full transcripts."""
-    schema_check("run", state)
+    check_run(state)
     if not isinstance(context, Mapping):
         raise ValueError("context must be a mapping")
     _not_blocked(state)
+    if "task" in state:
+        if context.get("question", state["task"]) != state["task"]:
+            raise ValueError("a task run asks its stored task text, never another question")
+        context = {**context, "question": state["task"]}
     flow = load_workflow(state["workflow"])
     if {k for k, v in state["reports"].items() if v["status"] == "done"} - {
         stage["id"] for stage in flow["stages"]
@@ -171,7 +242,7 @@ def get_requests(state, context, role_scopes):
 def submit(state, stage_id, role, report, *, trusted_evidence,
            gate_context=None):
     """Accept normalized results only from the host-bound role channel."""
-    schema_check("run", state)
+    check_run(state)
     schema_check("stage-report", report)
     _not_blocked(state)
     if report["revision"] != state["revision"]:
@@ -186,6 +257,7 @@ def submit(state, stage_id, role, report, *, trusted_evidence,
         raise PermissionError("wrong role for the stage")
     if len(json.dumps(report).encode()) > MAX_HANDOFF_BYTES:
         raise ValueError("stage result is over budget")
+    recorded = {}
     if report["status"] == "done":
         actual = set(report["evidence"])
         if actual != set(stage["evidence"]) or not actual <= set(trusted_evidence):
@@ -193,6 +265,7 @@ def submit(state, stage_id, role, report, *, trusted_evidence,
         if stage_id in {"full-gate", "delta-gate", "check-evidence"}:
             if not gate_context:
                 raise ValueError("gate stages require trusted delivery facts")
+            _same_requirements(state, gate_context)
             facts = gate_context.get("policy")
             if not isinstance(facts, Mapping):
                 raise ValueError("gate stages require trusted workspace facts")
@@ -209,16 +282,83 @@ def submit(state, stage_id, role, report, *, trusted_evidence,
             )
             if errors:
                 raise ValueError("delivery blocked: " + "; ".join(errors))
+            _contradicted_rules_recorded(state, gate_context, final=stage_id == "check-evidence")
         if stage_id == "counter-round":
             rounds = trusted_evidence["counter-round-disposition"]
             if type(rounds) is not int or not 0 <= rounds <= 1:
                 raise ValueError("a question permits at most one counter-argument")
         if stage_id == "approve-readiness" and trusted_evidence["readiness-record"] is not True:
             raise ValueError("critical prerequisites for implementation are unresolved")
-    result = {**state, "reports": {**state["reports"], stage_id: report},
+        if stage_id == "record-decision":
+            _check_decision_register(trusted_evidence["decision-register"])
+        if stage_id == "specify" and state.get("composition", {}).get("name") == "task":
+            recorded["requirements"] = _task_requirements(trusted_evidence["acceptance-spec"])
+    result = {**state, **recorded, "reports": {**state["reports"], stage_id: report},
               "agent_calls": state.get("agent_calls", 0) + 1}
-    schema_check("run", result)
+    check_run(result)
     return result
+
+
+def _check_decision_register(register):
+    """Every technical decision states its test strategy."""
+    try:
+        schema_check("decision-register", register)
+    except ValueError as error:
+        raise ValueError("decision register: " + str(error)) from None
+    names = [d["id"] for d in register["decisions"]]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        raise ValueError("decision register: duplicate decision: " + ", ".join(twice))
+    missing = [d["id"] for d in register["decisions"] if d["kind"] == "technical" and "test_strategy" not in d]
+    if missing:
+        raise ValueError("a technical decision needs a test strategy: " + ", ".join(missing))
+
+
+def _task_requirements(spec):
+    """A task run writes its acceptance criteria first, in the shape the delivery gate judges."""
+    try:
+        schema_check("requirements", spec)
+    except ValueError as error:
+        raise ValueError("a task run needs acceptance criteria first: " + str(error)) from None
+    return json.loads(json.dumps(spec))
+
+
+def _same_requirements(state, gate_context):
+    """A gate judges the criteria the run recorded, never criteria supplied later."""
+    stored = state.get("requirements")
+    if stored is None:
+        if state.get("composition", {}).get("name") == "task":
+            raise ValueError("a task run has no recorded acceptance criteria")
+        return
+    if gate_context.get("requirements") != stored:
+        raise ValueError("the gate must judge the acceptance criteria the run recorded")
+
+
+def _contradicted_rules_recorded(state, gate_context, *, final):
+    """An applied comment that breaks a MUST rule stays a MUST exception at every gate.
+
+    The delivery rules then demand authenticated human approval for it. At the final gate, an
+    applied comment that breaks a SHOULD rule is a deviation that the commit body names and the
+    pull request description justifies. Rule IDs match whole list items, never substrings.
+    """
+    stored = state.get("contradicted_rules", {})
+    exceptions = gate_context["evidence"]["must_exceptions"]  # a list of rule IDs: `evidence.json`
+    missing = [r for r in stored.get("must", ()) if r not in exceptions]
+    if missing:
+        raise ValueError("an applied comment breaks MUST rules without a MUST exception: " + ", ".join(missing))
+    if not final:
+        return
+    deviations = gate_context["policy"].get("deviations", [])
+    if type(deviations) is not list or not all(isinstance(d, str) for d in deviations):
+        raise ValueError("the deviations of the delivery facts must be a list of strings")
+    missing = [r for r in stored.get("should", ()) if r not in deviations]
+    if missing:
+        raise ValueError("an applied comment breaks SHOULD rules without a recorded deviation: "
+                         + ", ".join(missing))
+    errors = flowpolicy.deviation_justification_errors(gate_context["policy"].get("description"),
+                                                       stored.get("should", ()))
+    if errors:
+        raise ValueError("; ".join(errors))
 
 
 MAX_FIX_ROUNDS = 2
@@ -226,7 +366,7 @@ MAX_FIX_ROUNDS = 2
 
 def record_fix_round(state, kind, role):
     """Count a review or CI correction round; the third attempt stops the run."""
-    schema_check("run", state)
+    check_run(state)
     if role != "orchestrator" or kind not in {"review", "ci"}:
         raise PermissionError("only the host's orchestrator records a review or CI round")
     rounds = dict(state.get("fix_rounds", {}))
@@ -253,7 +393,7 @@ def next_fix_round(state, kind, role, revision):
     blocked gate. The counters stay with the run; only the stage reports reset.
     The returned state has a "blocker" when the budget is exhausted.
     """
-    schema_check("run", state)
+    check_run(state)
     _not_blocked(state)
     accepted = {"review": {"blocked"}, "ci": {"blocked", "done"}}.get(kind, set())
     if not any(state["reports"].get(s, {}).get("status") in accepted for s in GATE_STAGES):
@@ -264,21 +404,22 @@ def next_fix_round(state, kind, role, revision):
         raise PermissionError("only the host's orchestrator opens a fix round")
     if state.get("fix_rounds", {}).get(kind, 0) >= MAX_FIX_ROUNDS:
         return {**state, "blocker": f"{kind} fix rounds are exhausted"}
-    result = {**record_fix_round(state, kind, role), "revision": revision,
-              "workflow": "review-delta", "reports": {}}
+    # A corrected revision is not delivered yet: a CI round after a completed run runs its gates again.
+    result = {**{k: v for k, v in record_fix_round(state, kind, role).items() if k != "completed"},
+              "revision": revision, "workflow": "review-delta", "reports": {}}
     position = state.get("composition")
     if position:
         sequence = load_compositions()[position["name"]]
         # A CI round is judged again by the delivery gate; a review round by the delta gate.
         index = sequence.index("delivery") if kind == "ci" and "delivery" in sequence else position["index"]
         result["composition"] = {"name": position["name"], "index": index, "detour": kind}
-    schema_check("run", result)
+    check_run(result)
     return result
 
 
 def reopen(state, stage_id, role):
     """Explicitly resume the same blocked or handed-off stage, never a done one."""
-    schema_check("run", state)
+    check_run(state)
     _not_blocked(state)
     if role != "orchestrator" or state["reports"].get(stage_id, {}).get("status") not in {
         "blocked", "handoff"

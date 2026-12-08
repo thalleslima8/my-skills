@@ -14,6 +14,7 @@ Read the pending items, the decisions that bind them, the register and the code 
 - Context map: path, relevant lines and why they matter.
 - Decisions in force.
 - For each item: files, approach, tests, rule IDs and open question.
+- For each technical decision: what is tested, the contract, the minimum mocks and the behavior that the tests prevent.
 - Verification commands, including a targeted command for each layer.
 
 ## Questions

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Triage of the pending pull request feedback for one comment round",
+  "type": "object",
+  "required": [
+    "fix_request",
+    "must_exceptions",
+    "deviations"
+  ],
+  "properties": {
+    "fix_request": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "must_exceptions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^\\S+$"
+      },
+      "uniqueItems": true
+    },
+    "deviations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/deviation"
+      },
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "change",
+            "reply-only",
+            "contradicts-standard"
+          ]
+        },
+        "rule": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "must",
+            "should"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "deviation": {
+      "type": "object",
+      "required": [
+        "rule",
+        "justification"
+      ],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "justification": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -15,6 +15,12 @@ from simulator import Simulator
 REV = ["%x" % n * 40 for n in range(1, 8)]
 ORCH = TrustedContext("orchestrator")
 REQUIREMENTS = {"version": 1, "mandatory": ["AC-1"]}
+TASK = "Export the orders as CSV"
+DECISIONS = {"version": 1, "decisions": [
+    dict(id="DA-001", kind="technical", settled_by="consensus",
+         test_strategy=dict(tests="the export endpoint", contract="CSV columns", mocks="the clock",
+                            prevents="a missing column")),
+    dict(id="DA-002", kind="business", settled_by="user")]}
 
 
 def evidence(**changes):
@@ -46,6 +52,8 @@ def happy():
                                        "review-delta", "delivery")
               for s in engine.load_workflow(name)["stages"]}
     script["counter-round"] = {"trusted": {"counter-round-disposition": 0}}
+    script["record-decision"] = {"trusted": {"decision-register": DECISIONS}}
+    script["specify"] = {"trusted": {"acceptance-spec": REQUIREMENTS}}
     script["approve-readiness"] = {"trusted": {"readiness-record": True}}
     script["full-gate"] = gate()
     script["delta-gate"] = gate()
@@ -69,7 +77,7 @@ class CompositionTest(unittest.TestCase):
     def simulate(self, name, script, revision=REV[0], begin=True):
         host = self.host(revision)
         if begin:
-            host.begin_composition("run-1", BRANCH, name)
+            host.begin_composition("run-1", BRANCH, name, task=TASK if name == "task" else None)
         simulator = Simulator(host, script, self.scopes)
         return host, simulator, simulator.run_composition(ORCH)
 
@@ -81,7 +89,7 @@ class CompositionTest(unittest.TestCase):
                     engine.load_workflow(workflow)
                 self.assertIn(sequence[-1], {"review-full", "delivery"})
         self.assertEqual(sorted(engine.load_compositions()),
-                         ["bug-fix", "code-review", "feature", "pr-feedback"])
+                         ["bug-fix", "code-review", "feature", "pr-feedback", "task"])
 
     def test_feature_runs_every_workflow_in_order_with_independent_opinions(self):
         script = happy()
@@ -95,10 +103,81 @@ class CompositionTest(unittest.TestCase):
         self.assertEqual(simulator.seen["analyst-initial"]["prior"], {"frame": ["question"]})
 
     def test_other_compositions_complete(self):
-        for name in ("bug-fix", "code-review", "pr-feedback"):
+        for name in ("bug-fix", "code-review", "pr-feedback", "task"):
             with self.subTest(name=name):
                 (self.base / "state" / ".ai-dev-state" / "run.json").unlink(missing_ok=True)
                 self.assertTrue(self.simulate(name, happy())[2]["completed"])
+
+    def fresh(self):
+        (self.base / "state" / ".ai-dev-state" / "run.json").unlink(missing_ok=True)
+
+    def test_a_task_run_needs_criteria_first_and_the_feature_gate(self):
+        host = self.host(REV[0])
+        host.begin_composition("run-1", BRANCH, "task", task=TASK)
+        simulator = Simulator(host, happy(), self.scopes)
+        state = simulator.run_composition(ORCH)
+        self.assertTrue(state["completed"])
+        self.assertEqual((state["requirements"], state["task"]), (REQUIREMENTS, TASK))
+        self.assertEqual(simulator.seen["specify"]["context"], {"question": TASK})
+        cases =[("acceptance criteria first", {"specify": {"trusted": {"acceptance-spec": True}}}),
+                 ("acceptance criteria first",
+                  {"specify": {"trusted": {"acceptance-spec": {"version": 1, "mandatory": []}}}}),
+                 ("acceptance criteria the run recorded",
+                  {"full-gate": {"gate": {**gate()["gate"], "requirements": {"version": 1, "mandatory": ["AC-9"]}}}}),
+                 ("open MUST finding", {"full-gate": gate(findings=[dict(
+                     id="F1", severity="medium", status="open", late=False, level="must", rule="API-1")])})]
+        for text, change in cases:
+            with self.subTest(text=text, change=change):
+                self.fresh()
+                with self.assertRaisesRegex(ValueError, text):
+                    self.simulate("task", {**happy(), **change})
+
+    def test_a_task_run_keeps_its_criteria_through_resume_and_fix_rounds(self):
+        script = happy()
+        script["specify"] = [{"status": "blocked", "evidence": [], "next_action": "ask"},
+                             {"trusted": {"acceptance-spec": REQUIREMENTS}}]
+        script["full-gate"] = {"status": "blocked", "evidence": [], "next_action": "fix"}
+        host, simulator, state = self.simulate("task", script)
+        self.assertEqual((state["workflow"], state["reports"]["specify"]["status"]), ("plan", "blocked"))
+        self.assertNotIn("requirements", state)
+        with self.assertRaisesRegex(ValueError, "not complete"):
+            host.advance_workflow(ORCH)
+        restored = self.host(REV[0])  # a new process reads the stored run
+        restored.resume_stage("specify", ORCH)
+        state = Simulator(restored, script, self.scopes).run_composition(ORCH)
+        self.assertEqual((state["workflow"], state["requirements"]), ("review-full", REQUIREMENTS))
+        fixed = self.host(REV[1])
+        fixed.start_fix_round(ORCH, "review")
+        self.assertEqual(fixed.run_state()["requirements"], REQUIREMENTS)
+        other = {"gate": {**gate()["gate"], "requirements": {"version": 1, "mandatory": ["AC-9"]}}}
+        with self.assertRaisesRegex(ValueError, "acceptance criteria the run recorded"):
+            Simulator(fixed, {**happy(), "delta-gate": other}, self.scopes).run_composition(ORCH)
+        final = Simulator(fixed, happy(), self.scopes).run_composition(ORCH)
+        self.assertTrue(final["completed"])
+        self.assertEqual(final["requirements"], REQUIREMENTS)
+        # CI fails after delivery: the CI round keeps the criteria, and its gates judge them again.
+        ci = self.host(REV[2])
+        ci.start_fix_round(ORCH, "ci")
+        self.assertEqual((ci.run_state()["composition"]["detour"], ci.run_state()["requirements"]),
+                         ("ci", REQUIREMENTS))
+        self.assertNotIn("completed", ci.run_state())
+        with self.assertRaisesRegex(ValueError, "acceptance criteria the run recorded"):
+            Simulator(ci, {**happy(), "delta-gate": other}, self.scopes).run_composition(ORCH)
+        with self.assertRaisesRegex(ValueError, "acceptance criteria the run recorded"):
+            Simulator(ci, {**happy(), "check-evidence": other}, self.scopes).run_composition(ORCH)
+        simulator = Simulator(ci, happy(), self.scopes)
+        final = simulator.run_composition(ORCH)
+        self.assertEqual(list(simulator.seen), ["check-evidence", "checkpoint"])
+        self.assertTrue(final["completed"])
+        self.assertEqual((final["requirements"], final["task"], final["fix_rounds"]),
+                         (REQUIREMENTS, TASK, {"review": 1, "ci": 1}))
+
+    def test_the_run_stores_criteria_in_the_shape_of_the_requirements_schema(self):
+        # The schema validator has no reference between files, so run.json repeats requirements.json.
+        schemas = ROOT / "core" / "schemas"
+        stored = json.loads((schemas / "run.json").read_text())["properties"]["requirements"]
+        requirements = json.loads((schemas / "requirements.json").read_text())
+        self.assertEqual(stored, {k: v for k, v in requirements.items() if k != "$schema"})
 
     def test_blocked_stage_stops_the_composition_and_resume_continues_it(self):
         script = happy()

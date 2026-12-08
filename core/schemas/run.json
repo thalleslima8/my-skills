@@ -161,6 +161,58 @@
     "completed": {
       "type": "boolean",
       "const": true
+    },
+    "requirements": {
+      "type": "object",
+      "required": [
+        "version",
+        "mandatory"
+      ],
+      "properties": {
+        "version": {
+          "const": 1,
+          "type": "integer"
+        },
+        "mandatory": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "task": {
+      "title": "The task text. A run of the task composition has it and no other run has it: engine.check_run refuses a mismatch.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "contradicted_rules": {
+      "type": "object",
+      "properties": {
+        "must": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "should": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,

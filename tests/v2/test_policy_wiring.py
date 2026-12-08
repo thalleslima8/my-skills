@@ -202,21 +202,195 @@ class BeginRunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no GitHub remote"):
             self.begin(github=dict(authenticated=True, remote=False))
 
+    def begin_task(self, **changes):
+        args = dict(task="Export the orders as CSV", date="2026-12-06", default_branch="main", revision=REV,
+                    porcelain="", resumable=False, session_agent_calls=0,
+                    github=dict(authenticated=True, remote=True))
+        return engine.begin_task_run("run-1", **{**args, **changes})
+
+    def test_a_task_run_starts_without_an_epic_but_not_without_a_task(self):
+        state = self.begin_task()
+        self.assertEqual((state["branch"], state["workflow"], state["composition"]),
+                         (BRANCH, "plan", {"name": "task", "index": 0}))
+        for task in ("", "   ", None):
+            with self.subTest(task=task), self.assertRaisesRegex(ValueError, "needs the task text"):
+                self.begin_task(task=task)
+        with self.assertRaisesRegex(ValueError, "do not belong"):
+            self.begin_task(porcelain=" M x")
+        with self.assertRaisesRegex(ValueError, "already carries"):
+            self.begin_task(session_agent_calls=1)
+        with self.assertRaisesRegex(ValueError, "not authenticated"):
+            self.begin_task(github=dict(authenticated=False, remote=True))
+        with self.assertRaisesRegex(ValueError, "never a task run"):
+            self.begin(composition="task")
+
+    def test_a_task_run_never_reaches_implementation_without_criteria(self):
+        planned = finish(self.begin_task(), "plan")
+        with self.assertRaisesRegex(ValueError, "acceptance criteria before implementation"):
+            engine.advance(planned, ORCH)
+        recorded = {**planned, "requirements": {"version": 1, "mandatory": ["AC-1"]}}
+        self.assertEqual(engine.advance(recorded, ORCH)["workflow"], "implement-slice")
+
+    def test_a_task_run_keeps_its_task_text_for_a_resumed_session(self):
+        state = self.begin_task()
+        self.assertEqual(state["task"], "Export the orders as CSV")
+        plan = engine.load_workflow("plan")["stages"]
+        scopes = {s["role"]: ["question", "rules"] for s in plan}
+        register = next(s for s in plan if s["id"] == "register")
+        state["reports"] = {"register": report(REV, register["evidence"])}
+
+        def specify(run):
+            """The request the analyst gets in a new session that reads only the stored run."""
+            stored = engine.resume_session(json.loads(json.dumps(run)), ORCH)
+            return {r["id"]: r for r in engine.get_requests(stored, {}, scopes)}["specify"]
+        self.assertEqual(specify(state)["context"], {"question": "Export the orders as CSV"})
+        blocked = engine.submit(state, "specify", "analyst", report(REV, [], status="blocked"), trusted_evidence={})
+        self.assertEqual(specify(engine.reopen(blocked, "specify", ORCH))["context"],
+                         {"question": "Export the orders as CSV"})
+        with self.assertRaisesRegex(ValueError, "stored task text"):
+            engine.get_requests(state, {"question": "Delete the orders"}, scopes)
+        self.assertEqual(engine.get_requests(state, {"question": "Export the orders as CSV"}, scopes)[0]["context"],
+                         {"question": "Export the orders as CSV"})
+        self.assertNotIn("task", engine.start_composition("run-1", BRANCH, REV, "feature"))
+        for name, task in (("feature", "Export"), ("task", None)):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "only a task run"):
+                engine.start_composition("run-1", BRANCH, REV, name, task=task)
+        with self.assertRaisesRegex(ValueError, "needs the task text"):
+            engine.start_composition("run-1", BRANCH, REV, "task", task=" ")
+        # A stored run that lost its task text, or a non-task run that carries one, is refused, not skipped.
+        textless = {k: v for k, v in state.items() if k != "task"}
+        foreign = dict(engine.start_composition("run-1", BRANCH, REV, "feature"), task="Delete the orders")
+        for stored in (textless, foreign):
+            with self.subTest(composition=stored["composition"]["name"]):
+                with self.assertRaisesRegex(ValueError, "only a task run"):
+                    engine.get_requests(stored, {"question": "Delete the orders"}, scopes)
+                with self.assertRaisesRegex(ValueError, "only a task run"):
+                    engine.resume_session(stored, ORCH)
+
     def test_feedback_never_starts_by_polling(self):
         with self.assertRaisesRegex(ValueError, "never poll"):
             engine.begin_feedback_run("run-2", branch=BRANCH, revision=REV, threads=[], reviews=[],
-                                      comments=[], user="me", requested=False)
+                                      comments=[], user="me", requested=False, fix_request=[])
 
     def test_feedback_runs_start_only_with_something_new(self):
         with self.assertRaisesRegex(ValueError, "no unresolved feedback"):
             engine.begin_feedback_run("run-2", branch=BRANCH, revision=REV, threads=[], reviews=[],
-                                      comments=[], user="me", requested=True)
-        thread = dict(isResolved=False, comments=[dict(author="rev", body="fix this", createdAt="2026-12-06T10:00:00Z",
-                                                       url="u")])
+                                      comments=[], user="me", requested=True, fix_request=[])
+        thread = dict(id="t1", isResolved=False, comments=[dict(author="rev", body="fix this",
+                                                                createdAt="2026-12-06T10:00:00Z", url="u")])
         state, waiting = engine.begin_feedback_run("run-2", branch=BRANCH, revision=REV, threads=[thread],
-                                                    reviews=[], comments=[], user="me", requested=True)
+                                                    reviews=[], comments=[], user="me", requested=True,
+                                                    fix_request=[dict(id="t1", kind="change")])
         self.assertEqual(state["workflow"], "implement-slice")
         self.assertEqual(len(waiting["threads"]), 1)
+
+    def feedback(self, thread, item, **changes):
+        args = dict(branch=BRANCH, revision=REV, threads=[thread], reviews=[], comments=[], user="me",
+                    requested=True, fix_request=[item])
+        return engine.begin_feedback_run("run-2", **{**args, **changes})
+
+    def test_a_comment_against_a_standard_is_not_applied_before_confirmation(self):
+        def note(author, body, at):
+            return dict(author=author, body=body, createdAt=at, url="u")
+
+        def answered(body, author="me", rule="R-7"):
+            flag = flagged if rule == "R-7" else flagged_should
+            return dict(flag, comments=flag["comments"] + [note(author, body, "2026-12-06T12:00:00Z")])
+        comment = note("rev", "call it result", "2026-12-06T10:00:00Z")
+        flag = note("bot", flowpolicy.flag_reply_text("R-7", "must", "Names describe the behavior."),
+                    "2026-12-06T11:00:00Z")
+        flagged = dict(id="t1", isResolved=False, comments=[comment, flag])
+        flagged_should = dict(flagged, comments=[comment, dict(flag, body=flowpolicy.flag_reply_text(
+            "R-8", "should", "Prefer short names."))])
+        confirmed = answered("/flow confirm R-7")
+        declined = answered("no, do not apply")
+        must = dict(id="t1", kind="contradicts-standard", rule="R-7", level="must")
+        should = dict(must, rule="R-8", level="should")
+        justified = [dict(rule="R-8", justification="the generated client keeps its names")]
+        plain = dict(id="t2", isResolved=False, comments=[note("rev", "add a test", "2026-12-06T10:00:00Z")])
+
+        # An unconfirmed flag waits for the user, also when the host posted it from the user's own account.
+        own = dict(flagged, comments=[comment, dict(flag, author="me")])
+        for thread in (flagged, own):
+            with self.subTest(thread=thread["comments"][-1]["author"]):
+                with self.assertRaisesRegex(ValueError, "no unresolved feedback"):
+                    self.feedback(thread, must, must_exceptions=["R-7"])
+                with self.assertRaisesRegex(ValueError, "t1 names no pending comment"):
+                    self.feedback(thread, must, threads=[thread, plain], must_exceptions=["R-7"],
+                                  fix_request=[dict(id="t2", kind="change"), must])
+        refused = (
+            ("wait for the user", dict(flagged, comments=[comment]), must, {"must_exceptions": ["R-7"]}),
+            ("unexpected field", dict(flagged, comments=[comment]), dict(must, confirmed=True), {}),
+            ("wait for the user", answered("/flow confirm R-7", author="rev"), must, {"must_exceptions": ["R-7"]}),
+            ("wait for the user", declined, must, {"must_exceptions": ["R-7"]}),
+            ("carries a flag", declined, dict(id="t1", kind="change"), {}),
+            ("t1 has no triage entry", confirmed, dict(must, id="other"), {"must_exceptions": ["R-7"]}),
+            (r"names R-8 \(SHOULD\) but the user confirmed R-7 \(MUST\)", confirmed, should,
+             {"deviations": justified}),
+            ("needs a MUST exception", confirmed, must, {}),
+            ("needs a MUST exception", confirmed, must, {"must_exceptions": ["R-77"]}),
+            ("needs a justified deviation", answered("/flow confirm R-8", rule="R-8"), should,
+             {"deviations": [dict(rule="R-88", justification="x")]}),
+            ("unknown value", confirmed, dict(must, kind="ignore"), {}),
+            ("invalid type", confirmed, "t1", {}),
+            ("invalid type", confirmed, must, {"must_exceptions": "R-7"}),
+            ("justification: invalid format", confirmed, must,
+             {"must_exceptions": ["R-7"], "deviations": [dict(rule="R-7", justification=" ")]}),
+        )
+        for text, thread, item, changes in refused:
+            with self.subTest(text=text, item=item), self.assertRaisesRegex(ValueError, text):
+                self.feedback(thread, item, **changes)
+        state, _ = self.feedback(declined, dict(id="t1", kind="reply-only"))
+        self.assertNotIn("contradicted_rules", state)
+
+        state, _ = self.feedback(confirmed, must, must_exceptions=["R-7"])
+        self.assertEqual(state["contradicted_rules"], {"must": ["R-7"]})
+        gate = engine.advance(finish(state, "implement-slice"), ORCH)
+        self.assertEqual((gate["workflow"], gate["contradicted_rules"]), ("review-delta", {"must": ["R-7"]}))
+        gate["reports"] = {"review-fix": report(REV, ["delta-review", "open-finding-dispositions"])}
+        delta = lambda gate_context: engine.submit(gate, "delta-gate", ORCH, report(REV, ["gate-result"]),
+                                                   trusted_evidence={"gate-result": True}, gate_context=gate_context)
+        with self.assertRaisesRegex(ValueError, "without a MUST exception: R-7"):
+            delta(context())
+        excepted = context()
+        excepted["evidence"]["must_exceptions"] = ["R-7"]
+        with self.assertRaisesRegex(ValueError, "lacks authenticated human approval: R-7"):
+            delta(excepted)
+
+        # A CI round after the delivery gate keeps the rules, and its delta gate checks them again.
+        delivered = dict(state, workflow="delivery", composition={"name": "pr-feedback", "index": 2},
+                         reports={"check-evidence": report(REV, ["final-gate"])})
+        ci = engine.next_fix_round(delivered, "ci", ORCH, NEW)
+        self.assertEqual((ci["workflow"], ci["composition"]["detour"], ci["contradicted_rules"]),
+                         ("review-delta", "ci", {"must": ["R-7"]}))
+        ci["reports"] = {"review-fix": report(NEW, ["delta-review", "open-finding-dispositions"])}
+        corrected = context(head=NEW)
+        corrected["evidence"]["revision"] = NEW
+        with self.assertRaisesRegex(ValueError, "without a MUST exception: R-7"):
+            engine.submit(ci, "delta-gate", ORCH, report(NEW, ["gate-result"]),
+                          trusted_evidence={"gate-result": True}, gate_context=corrected)
+
+        state, _ = self.feedback(answered("/flow confirm R-8", rule="R-8"), should, deviations=justified)
+        self.assertEqual(state["contradicted_rules"], {"should": ["R-8"]})
+        final = dict(state, workflow="delivery", composition={"name": "pr-feedback", "index": 2}, reports={})
+        submit = lambda **policy: engine.submit(final, "check-evidence", ORCH, report(REV, ["final-gate"]),
+                                                trusted_evidence={"final-gate": True}, gate_context=context(**policy))
+        message = "fix(core): apply the review comments\n\nDeviations: R-8 accepted by the user in the thread"
+        description = chr(10).join(flowpolicy.SECTIONS[:4] + ("- R-8: the generated client keeps its names",)
+                                   + flowpolicy.SECTIONS[4:])
+        with self.assertRaisesRegex(ValueError, "without a recorded deviation: R-8"):
+            submit(description=description)
+        with self.assertRaisesRegex(ValueError, "without a recorded deviation: R-8"):
+            submit(commit_message=message.replace("R-8", "R-88"), deviations=["R-88"], description=description)
+        with self.assertRaisesRegex(ValueError, "must be a list of strings"):
+            submit(commit_message=message, deviations="R-88", description=description)
+        with self.assertRaisesRegex(ValueError, "does not justify the SHOULD deviation from R-8"):
+            submit(commit_message=message, deviations=["R-8"])
+        self.assertEqual(submit(commit_message=message, deviations=["R-8"], description=description)
+                         ["reports"]["check-evidence"]["status"], "done")
+
+        state, _ = self.feedback(plain, dict(id="t2", kind="change"))
+        self.assertNotIn("contradicted_rules", state)
 
 
 class RunRulesTest(unittest.TestCase):

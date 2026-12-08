@@ -12,7 +12,7 @@ import stat
 
 import flowpolicy
 from engine import advance, get_requests, next_fix_round, reopen, resume_session, start_composition, submit
-from runtime import Broker, TrustedContext, replace_file_below, state_read, state_write
+from runtime import Broker, TrustedContext, replace_file_below, schema_check, state_read, state_write
 
 PROTECTED = frozenset({
     ".git", ".ai-dev", ".ai-dev-state", ".claude", ".agents", ".codex",
@@ -54,8 +54,8 @@ class ReferenceHost:
         self._current(state)
         return state_write(self.state_root, reopen(state, stage, actor.role), digest, "run")
 
-    def begin_composition(self, run_id, branch, name):
-        return self.begin(start_composition(run_id, branch, self.revision, name))
+    def begin_composition(self, run_id, branch, name, *, task=None):
+        return self.begin(start_composition(run_id, branch, self.revision, name, task=task))
 
     def advance_workflow(self, actor):
         state, digest = state_read(self.state_root, "run")
@@ -138,10 +138,23 @@ class ReferenceHost:
             "write-product-scope", relative_path=relative_path
         )
 
-    def run_tests(self, actor, trusted_runner):
-        """Run a host-selected test fixture. Never accept a model command."""
+    def run_tests(self, actor, trusted_runner, *, services):
+        """Run a host-selected test fixture. Never accept a model command.
+
+        `services` lists the long-running local services the tests use, as host facts valid against
+        `services.json`; an empty list declares that there are none. A stale service refuses the run
+        before it reaches `trusted_runner`. The host refuses; it does not restart the service.
+        """
         if not isinstance(actor, TrustedContext) or not callable(trusted_runner):
             raise ValueError("trusted actor and fixture runner are required")
+        try:
+            schema_check("services", services)
+        except ValueError as error:
+            raise ValueError("declare the long-running local services as a list, [] for none: "
+                             + str(error)) from None
+        stale = flowpolicy.stale_service_errors(services, revision=self.revision)
+        if stale:
+            raise PermissionError("tests refused: " + "; ".join(stale))
         return Broker(self.project_root, actor, {
             "run-isolated-test": lambda _: trusted_runner()
         }).invoke("run-isolated-test")

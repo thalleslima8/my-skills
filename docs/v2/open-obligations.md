@@ -1,13 +1,13 @@
 # Obligations still missing
 
-Each entry says why code cannot enforce it yet and what the owner decides. None is deferred as a group.
+No row of `evals/parity/obligations.txt` is marked `missing`. Each row names a destination and an
+enforcement level. 72 of the 180 rows have no evaluation yet (`-`). No row is marked `verified`.
 
-| ID | Obligation | Why it stays missing | Owner decision |
+The last four rows that stayed missing (ROLE-04, ROLE-10, ROLE-13, PR-05) were closed as follows:
+
+| ID | Obligation | V2 enforcement | Limit |
 |---|---|---|---|
-| ROLE-04 | The architect requires a test strategy per decision | A decision register entry has no schema field for a strategy. Adding one changes the `decision-register` evidence shape that the starter and the legacy sessions do not know. | Approve a `test_strategy` field in the decision schema, or keep the rule in the architect prompt only. |
-| ROLE-10 | Direct task entry without an epic | A run needs a spec and a gate. A task without an epic has no acceptance criteria, so the delivery gate cannot judge it. | Say whether a task run may skip the spec, and which gate then applies. |
-| ROLE-13 | Restart local servers before testing | The restart exists in the `local-api-client` extension (`host restart`). A tester role that must restart a server needs a broker operation that kills processes, which the threat model denies. | Approve a narrow, host-owned restart operation, or keep it as an instruction to the user. |
-| PR-05 | Flag a comment that contradicts a project standard before applying it | The check compares free text with the project's standards. Only a model can judge that. | Accept it as a prompt rule in `review-change`, with model evidence marked pending, or provide a machine-readable standards index. |
-
-Everything else that was missing at the start of this batch now has a destination, an enforcement
-level and an evaluation in `evals/parity/obligations.txt`. No row is marked `verified`.
+| ROLE-04 | The architect requires a test strategy per decision | The `record-decision` stage refuses a technical decision without a `test_strategy` (`core/schemas/decision-register.json`). | The engine checks presence: it refuses an empty register, duplicate IDs and blank fields (DA-019). The quality of the strategy is model judgment. The engine does not check the `business` label, so a technical decision labelled `business` skips the check. Only the `mediate` workflow has a `record-decision` stage, so `task`, `bug-fix`, `code-review` and `pr-feedback` runs record no decision register. |
+| ROLE-10 | Direct task entry without an epic | The `task` composition (DA-018) writes acceptance criteria before implementation, and every gate judges those criteria. | No native evidence. |
+| ROLE-13 | Restart local servers before testing | The reference host requires an explicit list of the long-running local services before a test run (`core/schemas/services.json`; an empty list declares none). It refuses the test run while a service started from another revision, started before the last source change, or has a time without a time zone (DA-020). | V2 refuses a stale service and does not restart it, as the legacy session did. The host operator restarts it, for example with `api.py host restart` from the `local-api-client` extension. No role gets a process-kill operation. The list is a host fact: an undeclared service is not checked. Exploratory tests against host servers have no v2 workflow. |
+| PR-05 | Flag a comment that contradicts a project standard before applying it | A feedback run needs a triage entry (`core/schemas/comment-triage.json`) for every pending comment (DA-021). A flagged thread waits, and no item of kind `change` can apply it. A `contradicts-standard` item is accepted only after a user reply below the last flag whose first line is `/flow confirm {rule ID}`, and only with the rule ID and level of the flag. Anybody can post a flag, so a thread whose flags disagree on the rule ID or the level is never applied. A confirmed MUST contradiction stays a MUST exception at every gate, so it needs authenticated approval. A confirmed SHOULD contradiction needs a justified deviation at triage, the same rule in the deviations of the delivery facts, and a `- {rule ID}: {justification}` line in the "Justified SHOULD deviations" section of the pull request description. | Detection of the contradiction is model judgment (`review-change`). A comment outside a review thread cannot carry the confirmation, so it is never applied. |
