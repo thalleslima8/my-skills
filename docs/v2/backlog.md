@@ -57,6 +57,61 @@ The consolidated review on PR #1 reopened unmet acceptance. E04–E07 are
 reopened by the E12 audit: obligations are lost in skill extraction, role
 denial cases are incomplete, and workflow and isolation controls are partial.
 
+## Acceptance criteria by epic (reviewed at `bba1231`)
+
+Each criterion shows its best evidence: **D** deterministic test, **S**
+simulated run, **N** native validation. `[x]` needs the level the criterion
+requires; otherwise it stays `[ ]`. Review plan steps 2 to 6 on PR #1 name the
+work that remains.
+
+**E08–E11 (reopened)**
+- [x] Claude Code and Copilot profiles render deterministically and are read-only (D).
+- [ ] Claude Code loads all eight profiles and denies direct edits and shell (N).
+- [ ] Copilot native validation: DEFERRED, NOT VALIDATED (DA-008).
+- [x] CLI commands, dry runs, rollback, user-file preservation, junction and symlink refusal (D, Linux and Windows CI).
+- [ ] W03 symlink refusal without administrator privilege (N: the CI runner is elevated).
+- [ ] New-project and legacy onboarding on the final SHAs (E16).
+
+**E12 — parity (step 2)**
+- [x] 180-obligation matrix with source, destination, enforcement, evaluation, status (`parity.md`).
+- [ ] Independent review of the 180 rows: now 138 partial, 42 equivalent-unverified, 0 verified.
+- [ ] `begin_run`, `begin_task_run` and `ci_transition` wired into the production flow, not only called by tests.
+- [ ] Positive and negative tests for review, CI, evidence, MUST approval, resume and session-limit gates.
+- [ ] Broker 64 KB edit limit: alternative implemented, or restriction accepted by the maintainer.
+- [ ] Each obligation verified, or a maintainer-approved scope change.
+
+**E13 — runtime (step 4)**
+- [x] Allowed edit succeeds, out-of-scope edit fails, stale evidence rejected, resume works (S, D through `ReferenceHost`).
+- [ ] Same results in a native Claude Code session (N).
+- [ ] Native tools, plugins, hooks, extra MCP and subprocesses cannot bypass the broker (N).
+- [ ] Independent specialist sessions, authenticated human approval, isolated test runner (N).
+
+**E14 — workflows (step 4)**
+- [x] Four compositions run through the simulator (S).
+- [ ] `ai-dev run` operational beyond `--simulate` and `--dry-run`.
+- [ ] feature, bug-fix, code-review and pr-feedback end to end with a real model (N).
+- [ ] Other workflows have complete contracts and validation criteria.
+
+**E15 — distribution (step 3)**
+- [x] Resolution, cache, lockfile, upgrade, rollback and two versions at once, on local fixtures (D).
+- [ ] HTTPS acquisition of a real pre-release with immutable commit and verified digest.
+- [ ] Package install, offline cache, tampered version refused.
+
+**E16 — starter kit (step 5)** (ai-starter-kit PR #1)
+- [ ] Validated against the final my-skills SHA in disposable new and legacy projects, with one native flow each.
+- [ ] Compatible SHAs of both repositories and merge order recorded.
+
+**E17 — native and cross-platform (step 4)**
+- [x] Linux and Windows CI (D).
+- [ ] Claude Code validation of contexts, scoped writes, isolated runner, resume, reviews and permissions (N).
+
+**E18 — release (step 6)**
+- [ ] v1 and v2 comparison; tokens only where measured.
+- [ ] Independent final review and CI at the final SHAs.
+- [ ] Reproducible acceptance test and maintainer acceptance.
+- [ ] README, CHANGELOG, architecture and limitations updated.
+- [ ] Explicit maintainer authorization for release and merge. No automatic merge.
+
 E01 evidence: inspected both tracked layouts and default heads, legacy execution
 and review rules, marketplace metadata, usage reporting, and starter conventions.
 Architecture and backlog are documentation-only. Implementation and runtime
