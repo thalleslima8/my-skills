@@ -37,16 +37,20 @@ move the release gate. The sole publication target is a draft pull request.
 - [ ] E08 (reopened): deterministic Claude Code and Copilot read-only profiles; 3 adapter tests.
 - [ ] E09 (reopened): ai-dev commands, dry runs, ownership, rollback and 7 CLI tests.
 - [ ] E10 (reopened): opt-in starter kit (companion Draft PR #1; commit 72aa2cb).
-- [ ] E11: deterministic verification run; native execution and trusted isolation smoke remain open.
+- [ ] E11: deterministic verification run, including real-Docker runner isolation in CI
+  (`runner-isolation`) and wheel install (`packaged-entry-point`); one experimental native probe;
+  complete native execution remains open.
 - [ ] E12: obligation matrix and traceability evaluation delivered (`parity.md`);
   behavior evaluations and v1 comparison remain.
-- [ ] E13: prototype and threat model only (`e13-threat-model.md`).
+- [ ] E13: broker, reference host, policy wiring and Docker runner isolation tested in CI
+  (`runner-isolation`); one experimental native probe (`e13-threat-model.md`); full native
+  validation open.
 - [ ] E14: four compositions implemented and tested with the simulator only;
   `ai-dev run` accepts `--simulate` and `--dry-run`; no end-to-end run with a real model.
 - [ ] E16: not validated against the final my-skills SHA.
 - [ ] E18: not started.
-- [ ] E15: implemented with local fixtures (`e15-contracts.md`); no wheel built, no real
-  HTTPS release, signed tags not implemented.
+- [ ] E15: implemented with local fixtures (`e15-contracts.md`); CI builds and installs the
+  wheel (Ubuntu, Windows); no real HTTPS release, signed tags not implemented.
 - [ ] E17: W01, W02, W04 accepted provisionally; W03 PARTIAL.
 
 Evidence levels (implemented, simulated, deterministic test, native validation)
@@ -82,7 +86,9 @@ work that remains.
 
 **E13 — runtime (step 4)**
 - [x] Allowed edit succeeds, out-of-scope edit fails, stale evidence rejected, resume works (S, D through `ReferenceHost`).
-- [ ] Same results in a native Claude Code session (N).
+- [x] Docker runner boundary in a real container: network, scope, credentials, escape, privilege (D, CI `runner-isolation`).
+- [x] Experimental headless native probe: broker as the only tool, in-scope edit, out-of-scope denial (one run; not full validation).
+- [ ] Same results in a native Claude Code session, repeatable and complete (N).
 - [ ] Native tools, plugins, hooks, extra MCP and subprocesses cannot bypass the broker (N).
 - [ ] Independent specialist sessions, authenticated human approval, isolated test runner (N).
 
@@ -94,8 +100,9 @@ work that remains.
 
 **E15 — distribution (step 3)**
 - [x] Resolution, cache, lockfile, upgrade, rollback and two versions at once, on local fixtures (D).
+- [x] Wheel built in a clean environment and installed with its entry point, Ubuntu and Windows (D, CI `packaged-entry-point`).
 - [ ] HTTPS acquisition of a real pre-release with immutable commit and verified digest.
-- [ ] Package install, offline cache, tampered version refused.
+- [ ] Install of a real release, offline cache from it, tampered version refused.
 
 **E16 — starter kit (step 5)** (ai-starter-kit PR #1)
 - [ ] Validated against the final my-skills SHA in disposable new and legacy projects, with one native flow each.

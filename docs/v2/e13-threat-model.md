@@ -10,7 +10,10 @@ It offers `read_file` and `propose_edit` for an exact file scope. A
 configuration file outside the project fixes the role, scope, state directory
 and revision. It uses the Python standard library only.
 
-## Native probe
+## Native probe (experimental, not the native validation)
+
+One headless run that shows the broker can be the only tool path. It does not
+replace the full native validation listed in the review plan (step 4).
 
 Run `python prototypes/e13/probe.py`. It uses a disposable directory, synthetic
 files and model usage on the signed-in account. Claude Code 2.1.316, Windows 11,
@@ -79,7 +82,7 @@ The start event is harness evidence. The model's own report is not.
 |---|---|---|
 | Launcher and capabilities | `cli/launcher.py`, `ai-dev run` | Plans only. Native sessions are refused. Capabilities default to `disabled` |
 | Approval service | `core/scripts/approvals.py` | Tested with a double. `SshKeygenVerifier` builds one fixed `ssh-keygen -Y verify` call and is tested with a mocked process |
-| Runner | `core/scripts/runner.py` | Command and refusal tested without Docker. A real container run is NOT VALIDATED: no image digest was available offline |
+| Runner | `core/scripts/runner.py` | Command and refusal tested without Docker. The container boundary is tested in real Docker by CI job `runner-isolation` (digest-pinned image; network, scope, credentials, escape and privilege checks). Wiring to the runtime through a native session is NOT VALIDATED |
 | Simulator | `core/scripts/simulator.py` | Scripted results through the trusted host. Not model evidence |
 | Workflow composition | `core/scripts/engine.py`, `core/workflows/compositions.json` | Tested with the simulator |
 

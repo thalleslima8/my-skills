@@ -111,7 +111,8 @@ Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discove
   cache are tested with synthetic release repositories (no network).
 - Tested: two projects on two versions; offline check; tampered cache, lock and
   pin; refusal without a confirmation; atomic migration and rollback.
-- NOT VALIDATED: a wheel was not built or installed; no real HTTPS fetch; signed
+- Wheel: built and installed by CI job `packaged-entry-point` (Ubuntu and Windows).
+- NOT VALIDATED: install of a real release; no real HTTPS fetch; signed
   tags are not implemented; the two symlink tests are skipped on this host.
 
 ## E13 and E14 implementation (local, Windows 11, non-elevated)
@@ -122,7 +123,17 @@ Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discove
   third review round writes a blocker. A CI failure after delivery returns to
   delta review and then the delivery gate.
 - T5 on POSIX has a test that runs only on Linux. It is skipped on this host.
-- NOT VALIDATED: any native session, real signer, real container, Windows T5,
+- Runner isolation: CI job `runner-isolation` (Ubuntu 24.04) runs
+  `tests/isolation/test_docker_isolation.py` in a real Docker container from an
+  image pinned by digest (`core/runner-image.json`, re-checked against the
+  registry each run). It checks denied network, denied writes outside scope,
+  unreachable host files and credentials, denied escape primitives, an
+  unprivileged process and a positive control. This is deterministic evidence of
+  the container boundary, not of the whole runtime or of a native session.
+- Native evidence so far: one experimental headless probe (see
+  `e13-threat-model.md`, "Native probe"). It is not the native validation of E13,
+  E14 or E17.
+- NOT VALIDATED: any complete native session, real signer, Windows T5,
   cancellation, plugin and hook bypass.
 
 ## E12 rules in code, and T5 on Linux

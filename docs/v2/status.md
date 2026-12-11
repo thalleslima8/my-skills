@@ -15,6 +15,10 @@ A passing CI run does not authorize a release.
 
 Missing evidence is never PASS.
 
+The experimental native probe (one headless Claude Code run, synthetic files) is partial
+evidence about the broker. It is not native validation: no independent contexts,
+approvals, test isolation, resume, reviews or workflow runs were observed.
+
 ## Status by epic
 
 | Epic | Implemented | Simulated | Deterministic test | Native validation |
@@ -22,9 +26,9 @@ Missing evidence is never PASS.
 | E08 Adapters | Read-only Claude Code and Copilot profiles | — | Rendering and profile tests | Not done (Copilot: DEFERRED, DA-008) |
 | E09 CLI | init, migrate, check, doctor, upgrade, rollback, adapter add | — | CLI tests, Linux and Windows | Not applicable |
 | E12 Parity | 180-obligation matrix (`parity.md`): 138 partial, 42 equivalent-unverified, 0 missing, 0 verified | — | Traceability tests | No independent review yet |
-| E13 Runtime | Broker, reference host, policy wiring | Scripted runs through the pinned engine | Policy, approval, session-limit and Git-boundary tests | Not done. Native sessions are refused by default |
+| E13 Runtime | Broker, reference host, policy wiring | Scripted runs through the pinned engine | Policy, approval, session-limit and Git-boundary tests; Docker runner isolation in real containers (CI `runner-isolation`) | One experimental headless probe (`e13-threat-model.md`), not the full validation. Native sessions are refused by default |
 | E14 Workflows | Four compositions: feature, bug-fix, code-review, pr-feedback | Run with the simulator only | Simulator tests | Not done. `ai-dev run` accepts only `--simulate` and `--dry-run` |
-| E15 Distribution | Resolution, cache, integrity, lockfile | — | Local fixtures | No real HTTPS release, wheel or signed tag |
+| E15 Distribution | Resolution, cache, integrity, lockfile | — | Local fixtures; wheel built and installed in CI | No real HTTPS release or signed tag |
 | E16 Starter kit | Companion PR ai-starter-kit#1 | — | Not rerun against the final SHA | Not done |
 | E17 Native, cross-platform | Windows fixes W01–W04 | — | CI on Ubuntu 24.04 and Windows 2025 | W03 partial: the CI runner is elevated |
 | E18 Release | — | — | — | Not started |

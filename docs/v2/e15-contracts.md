@@ -65,7 +65,11 @@ a recovery record.
 ## Limits
 
 - Signed tags are not implemented. Packaging (`pyproject.toml`) is declared and
-  its entry point is tested, but no wheel was built or installed.
+  its entry point is tested. CI job `packaged-entry-point` builds the wheel in a
+  clean environment, installs it in a fresh one and runs `ai-dev --help` and
+  `tests/packaging/smoke.py` on Ubuntu 24.04 and Windows 2025 (passed at
+  `f1f2190`). Not shown: install of a real release, offline cache from that
+  install, upgrade and rollback of an installed package.
 - The package name `cli` is generic and may collide in a shared environment.
 - The renderer in the cache runs as Python code in the CLI process after the
   digest check. The digest protects against change after trust. It does not
