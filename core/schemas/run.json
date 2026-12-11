@@ -158,6 +158,29 @@
       "type": "string",
       "minLength": 1
     },
+    "ci": {
+      "title": "The CI mode that the host found in the project's workflow files for the run branch.",
+      "type": "object",
+      "required": [
+        "mode",
+        "may_have_no_run"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "push",
+            "pull-request",
+            "unknown",
+            "none"
+          ]
+        },
+        "may_have_no_run": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
     "completed": {
       "type": "boolean",
       "const": true

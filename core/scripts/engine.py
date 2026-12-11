@@ -95,15 +95,27 @@ def ci_transition(state, run, role):
     A result for another commit is stale and counts as no result. One re-run is
     allowed for an infrastructure failure. A real failure goes to a fix round.
     Returns (state, decision). Only a decision of `rerun-failed` changes the state.
+    A run whose stored CI mode is `none` has no CI result to read: local tests are its
+    only validation. A stored mode `unknown` expects CI, as `push` does. A run without a stored
+    mode judges the result it gets.
     """
     check_run(state)
     _not_blocked(state)
     if role != "orchestrator":
         raise PermissionError("only the host's orchestrator reads CI results")
+    ci = state.get("ci", {})
+    if ci.get("mode") == "none":
+        return state, {"action": "report", "reason": "no CI configured; local tests are the only validation"}
     if run is not None and run.get("head_sha") != state["revision"]:
         run = None
     used = state.get("ci_reruns", 0)
     decision = flowpolicy.ci_decision(run, reruns_used=used)
+    if run is None and ci.get("mode") == "unknown":
+        decision = {**decision, "reason": "no run for this commit, and the host could not read the CI "
+                                          "triggers with certainty; do not assume success"}
+    elif run is None and ci.get("may_have_no_run"):
+        decision = {**decision, "reason": "no run for this commit: a paths filter can skip CI; "
+                                          "do not assume success"}
     if decision["action"] == "rerun-failed":
         state = {**state, "ci_reruns": used + 1}
         check_run(state)
@@ -122,9 +134,37 @@ def model_for(call, requested=None):
     return requested
 
 
+def record_ci(state, workflows, *, default_branch, role):
+    """Store the CI mode that the workflow texts give for the run branch. A host fact, never a question.
+
+    `workflows` holds the texts of the project's `.github/workflows/*.yml` and `*.yaml` files. The
+    host reads them again in every session, because they are never remembered. Nothing in them is
+    executed. `default_branch` is None when the host found no default branch; a mode that depends
+    on it is then `unknown`, never `none`. Only a changed mode changes the state.
+    """
+    check_run(state)
+    if role != "orchestrator":
+        raise PermissionError("only the host's orchestrator records the CI mode")
+    return _with_ci(state, workflows, default_branch)
+
+
+def _with_ci(state, workflows, default_branch):
+    if not isinstance(workflows, (list, tuple)) or not all(isinstance(t, str) for t in workflows):
+        raise ValueError("the CI workflows must be a list of workflow texts")
+    found = flowpolicy.ci_mode(workflows, state["branch"], default_branch)
+    if state.get("ci") == found:
+        return state
+    result = {**state, "ci": found}
+    check_run(result)
+    return result
+
+
 def begin_run(run_id, *, date, default_branch, revision, porcelain, resumable, epics, all_epics,
-              composition, session_agent_calls, github, run_here=False, names=()):
-    """Start a run: a clean session, GitHub access, one run branch, a clean tree, a scope and an order."""
+              composition, session_agent_calls, github, workflows, run_here=False, names=()):
+    """Start a run: a clean session, GitHub access, one run branch, a clean tree, a scope and an order.
+
+    The run stores its CI mode from `workflows`, the texts of the project's workflow files.
+    """
     if composition == "task":
         raise ValueError("a run with epics is never a task run; start a task run without epics")
     branch = _run_branch(date=date, default_branch=default_branch, porcelain=porcelain, resumable=resumable,
@@ -133,22 +173,23 @@ def begin_run(run_id, *, date, default_branch, revision, porcelain, resumable, e
     ordered, skipped, nothing = flowpolicy.order_epics(scope, all_epics)
     if not ordered:
         raise ValueError("nothing pending in scope")
-    state = start_composition(run_id, branch, revision, composition)
+    state = _with_ci(start_composition(run_id, branch, revision, composition), workflows, default_branch)
     return state, {"epics": [e["slug"] for e in ordered], "skipped": skipped, "nothing_pending": nothing}
 
 
 def begin_task_run(run_id, *, task, date, default_branch, revision, porcelain, resumable,
-                   session_agent_calls, github, run_here=False):
+                   session_agent_calls, github, workflows, run_here=False):
     """Start a direct task run without an epic: the same start checks as an epic run.
 
     The run stores the task text, and every request of the run carries it as the `question`
     context. The `specify` stage then writes the acceptance criteria before any implementation.
+    The run stores its CI mode from `workflows`, as `begin_run` does.
     """
     if not isinstance(task, str) or not task.strip():
         raise ValueError("a task run needs the task text")
     branch = _run_branch(date=date, default_branch=default_branch, porcelain=porcelain, resumable=resumable,
                          session_agent_calls=session_agent_calls, github=github, run_here=run_here)
-    return start_composition(run_id, branch, revision, "task", task=task)
+    return _with_ci(start_composition(run_id, branch, revision, "task", task=task), workflows, default_branch)
 
 
 def _run_branch(*, date, default_branch, porcelain, resumable, session_agent_calls, github, run_here):

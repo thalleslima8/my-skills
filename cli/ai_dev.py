@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -310,8 +311,56 @@ def git_head(root):
     return run.stdout.strip()
 
 
+def git_default_branch(root):
+    """The default branch that the clone records for `origin`, else None.
+
+    None means unknown: the host does not guess `main`. A CI mode that depends on the default
+    branch is then `unknown`, and a push names only flow/<date> branches.
+    """
+    run = subprocess.run(["git", "-C", str(root), "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+                         capture_output=True, text=True)
+    name = run.stdout.strip()
+    if run.returncode or not re.fullmatch(r"origin/[A-Za-z0-9._/-]+", name):
+        return None
+    return name[len("origin/"):]
+
+
+MAX_WORKFLOW_BYTES = 256_000
+MAX_WORKFLOWS = 100
+
+
+def ci_workflows(root):
+    """Read the texts of `.github/workflows/*.yml` and `*.yaml` for the CI mode. Nothing in them runs.
+
+    A link, a file that is not regular, a file that is too large or that is not UTF-8 text stops
+    the run: a workflow that the host skips could hide the CI of the run branch.
+    """
+    folder = root / ".github" / "workflows"
+    if not os.path.lexists(folder):
+        return []
+    if folder.resolve() != root.resolve() / ".github" / "workflows" or not folder.is_dir():
+        raise ValueError("the CI workflows folder must be a real folder in the project, not a link")
+    texts = []
+    for path in sorted(folder.iterdir()):
+        if path.suffix not in {".yml", ".yaml"}:
+            continue
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"CI workflow {path.name} is not a regular file; the host reads no linked workflow")
+        if info.st_size > MAX_WORKFLOW_BYTES or len(texts) >= MAX_WORKFLOWS:
+            raise ValueError(f"CI workflow {path.name} is over the read limit")
+        try:
+            texts.append(path.read_bytes().decode("utf-8"))
+        except UnicodeDecodeError:
+            raise ValueError(f"CI workflow {path.name} is not UTF-8 text") from None
+    return texts
+
+
 def run_workflow(root, args):
-    """Drive a workflow from the project lock. Native sessions are disabled until validated."""
+    """Drive a workflow from the project lock. Native sessions are disabled until validated.
+
+    Each invocation reads the CI workflow files again and stores the CI mode in the run.
+    """
     state = load_state(root)
     if state is None or state["kind"] != "lock":
         raise ValueError("not initialized: run init first")
@@ -332,16 +381,21 @@ def run_workflow(root, args):
                          "Use --simulate for a scripted run or --dry-run to see the launch plan")
     engine, reference_host, runtime, simulator = pinned_modules(
         fw["core"] / "scripts", ("engine", "reference_host", "runtime", "simulator"))
+    default_branch = git_default_branch(root)
+    workflows = ci_workflows(root)
     state_dir.mkdir(parents=True, exist_ok=True)
     host = reference_host.ReferenceHost(state_dir, root, revision)
     if runtime.state_read(state_dir, "run")[0] is None:
-        host.begin(engine.workflow_state("run-" + revision[:12], engine.flowpolicy.run_branch(date.today().isoformat(), "main"), revision, args.workflow))
+        branch = engine.flowpolicy.run_branch(date.today().isoformat(), default_branch)
+        host.begin(engine.workflow_state("run-" + revision[:12], branch, revision, args.workflow))
+    host.record_ci(runtime.TrustedContext("orchestrator"), workflows, default_branch=default_branch)
     script = json.loads(args.simulate.read_text(encoding="utf-8"))
     agents = {}
     for path in sorted((fw["core"] / "agents").glob("*.json")):
         agents[path.stem] = json.loads(path.read_text(encoding="utf-8"))["accepts"]
     order = simulator.Simulator(host, script, agents).run()
-    return {"simulated": True, "workflow": args.workflow, "revision": revision, "stages": order}
+    return {"simulated": True, "workflow": args.workflow, "revision": revision, "stages": order,
+            "ci": host.run_state()["ci"]}
 
 
 def parser():

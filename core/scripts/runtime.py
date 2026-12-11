@@ -277,7 +277,10 @@ def approval_payload(value):
 
 def valid_approval(value, key, maintainers, repository, revision):
     schema_check("approval", value)
-    if not key or len(key) < 32 or value["maintainer"] not in maintainers:
+    # A key from JSON is text, not bytes: refuse it instead of failing inside hmac.
+    if not isinstance(key, (bytes, bytearray)) or len(key) < 32:
+        return False
+    if not isinstance(maintainers, (list, tuple, set, frozenset)) or value["maintainer"] not in maintainers:
         return False
     if value["repository"] != repository or value["revision"] != revision:
         return False

@@ -1,5 +1,7 @@
 import hashlib
+import os
 from pathlib import Path
+import stat
 import sys
 import tempfile
 import unittest
@@ -7,7 +9,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "core/scripts"))
 from engine import workflow_state
+import reference_host
 from reference_host import ReferenceHost
+import runner
 import runtime as rt
 from runtime import TrustedContext
 
@@ -193,13 +197,171 @@ class VcsGatewayTest(unittest.TestCase):
         actor = TrustedContext("orchestrator")
         for argv in (["git", "push", "--force"], ["git", "commit", "--no-verify"], ["gh", "pr", "merge", "1"]):
             with self.subTest(argv=argv), self.assertRaisesRegex(PermissionError, "refused"):
-                self.host.run_vcs(actor, argv, self.execute)
+                self.host.run_vcs(actor, argv, self.execute, default_branch="main")
         self.assertEqual(self.calls, [])
-        self.assertEqual(self.host.run_vcs(actor, ["git", "status", "--porcelain"], self.execute), "ran")
+        self.assertEqual(self.host.run_vcs(actor, ["git", "status", "--porcelain"], self.execute, default_branch="main"), "ran")
         self.assertEqual(self.calls, [["git", "status", "--porcelain"]])
+
+    def test_the_executor_gets_the_argv_that_was_checked(self):
+        # Review F9 class: an argv that changes between two reads must not pass the check with one
+        # value and reach the executor with another.
+        class Shifting:
+            reads = 0
+
+            def __iter__(self):
+                Shifting.reads += 1
+                yield from (["git", "status"] if Shifting.reads == 1 else ["git", "merge", "x"])
+
+        actor = TrustedContext("orchestrator")
+        self.host.run_vcs(actor, Shifting(), self.execute, default_branch="main")
+        self.assertEqual(self.calls, [["git", "status"]])
+        self.host.run_vcs(actor, iter(["git", "status"]), self.execute, default_branch="main")
+        self.assertEqual(self.calls[-1], ["git", "status"])
+        for argv in (["./git", "push", "origin", "flow/2026-12-05"], ["/tmp/x/gh", "auth", "status"]):
+            with self.subTest(argv=argv), self.assertRaisesRegex(PermissionError, "without a path"):
+                self.host.run_vcs(actor, argv, self.execute, default_branch="main")
+        self.assertEqual(len(self.calls), 2)
 
     def test_only_the_orchestrator_may_run_them(self):
         for role in ("developer", "reviewer", "tester"):
             with self.subTest(role=role), self.assertRaises(PermissionError):
-                self.host.run_vcs(TrustedContext(role), ["git", "status"], self.execute)
+                self.host.run_vcs(TrustedContext(role), ["git", "status"], self.execute, default_branch="main")
         self.assertEqual(self.calls, [])
+
+    def test_merge_and_force_push_never_reach_the_executor_for_any_role(self):
+        # The host is the only Git path of a run: native sessions get no Git tool (cli/launcher.py).
+        for role in ("orchestrator", "developer", "integrator"):
+            for argv in (["gh", "pr", "merge", "7", "--squash"], ["git", "push", "--force", "origin", "x"],
+                         ["git", "push", "origin", "+flow/2026-01-01"]):
+                with self.subTest(role=role, argv=argv), self.assertRaises(PermissionError):
+                    self.host.run_vcs(TrustedContext(role), argv, self.execute, default_branch="main")
+        self.assertEqual(self.calls, [])
+
+
+    def test_global_options_and_an_unknown_default_branch_do_not_open_a_path(self):
+        actor = TrustedContext("orchestrator")
+        for argv in (["git", "-C", "x", "merge", "y"], ["git", "-c", "a=b", "push", "--force"],
+                     ["git", "-C", ".", "push", "origin", "main"], ["gh", "-R", "o/r", "pr", "merge", "1"]):
+            with self.subTest(argv=argv), self.assertRaisesRegex(PermissionError, "refused"):
+                self.host.run_vcs(actor, argv, self.execute, default_branch="main")
+        with self.assertRaises(TypeError):  # no silent `main`: the caller names the default branch
+            self.host.run_vcs(actor, ["git", "status"], self.execute)
+        with self.assertRaisesRegex(PermissionError, "default branch is unknown"):
+            self.host.run_vcs(actor, ["git", "push", "origin", "master"], self.execute, default_branch=None)
+        self.assertEqual(self.calls, [])
+        self.host.run_vcs(actor, ["git", "push", "origin", "flow/2026-12-05"], self.execute, default_branch=None)
+        self.assertEqual(self.calls, [["git", "push", "origin", "flow/2026-12-05"]])
+
+    def test_the_allowlist_and_the_named_run_branch_apply_before_the_executor(self):
+        actor = TrustedContext("orchestrator")
+        for argv in (["git", "push"], ["git", "config", "core.hooksPath", "x"], ["git", "update-ref", "refs/heads/main", "x"],
+                     ["GIT", "merge", "x"], ["gh", "alias", "set", "m", "pr merge"],
+                     ["git", "push", "origin", "flow/2026-12-05"]):
+            with self.subTest(argv=argv), self.assertRaisesRegex(PermissionError, "refused"):
+                self.host.run_vcs(actor, argv, self.execute, default_branch="main", run_branch="flow/2026-12-05-2")
+        self.assertEqual(self.calls, [])
+        self.host.run_vcs(actor, ["git", "push", "-u", "origin", "flow/2026-12-05-2"], self.execute,
+                          default_branch="main", run_branch="flow/2026-12-05-2")
+        self.assertEqual(self.calls, [["git", "push", "-u", "origin", "flow/2026-12-05-2"]])
+
+
+class OutputLimitHostTest(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(t.cleanup)
+        self.base = Path(t.name)
+        for name in ("state", "project"):
+            (self.base / name).mkdir()
+        self.host = ReferenceHost(self.base / "state", self.base / "project", REV)
+        self.long = "\n".join("line %d" % n for n in range(500))
+
+    def test_long_command_output_shows_the_last_lines_and_saves_the_whole_text_outside_the_project(self):
+        shown = self.host.run_vcs(TrustedContext("orchestrator"), ["git", "log"], lambda _: self.long, default_branch="main")
+        marker, *lines = shown.split("\n")
+        self.assertEqual(lines, self.long.split("\n")[-100:])
+        self.assertIn("400 lines", marker)
+        saved = list((self.base / "state" / "output").iterdir())
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0].read_text(encoding="utf-8"), self.long)
+        self.assertIn(str(saved[0]), marker)
+        self.assertEqual(list((self.base / "project").iterdir()), [])
+
+    def test_short_output_is_unchanged_and_writes_no_file(self):
+        result = {"exit_code": 0, "output": "ok"}
+        self.assertIs(self.host.run_vcs(TrustedContext("orchestrator"), ["git", "status"], lambda _: result, default_branch="main"),
+                      result)
+        self.assertFalse((self.base / "state" / "output").exists())
+
+    def test_a_host_parser_gets_every_line_with_whole(self):
+        self.assertEqual(self.host.run_vcs(TrustedContext("orchestrator"), ["git", "log"],
+                                           lambda _: self.long, default_branch="main", whole=True), self.long)
+        self.assertFalse((self.base / "state" / "output").exists())
+
+    def test_runner_results_keep_the_exit_code_and_mark_the_cut(self):
+        tester = TrustedContext("tester", (), True, True)
+        result = self.host.run_tests(tester, lambda: {"exit_code": 1, "output": self.long, "runner": "docker"},
+                                     services=[])
+        cut = result["cuts"]["output"]
+        self.assertEqual((result["exit_code"], result["runner"], result["truncated"], cut["omitted_lines"]),
+                         (1, "docker", True, 400))
+        self.assertEqual(result["output"].split("\n")[1:], self.long.split("\n")[-100:])
+        self.assertEqual(Path(cut["saved_to"]).read_text(encoding="utf-8"), self.long)
+        self.assertTrue(Path(cut["saved_to"]).resolve().is_relative_to((self.base / "state").resolve()))
+
+    def run_git(self, result):
+        return self.host.run_vcs(TrustedContext("orchestrator"), ["git", "log"], lambda _: result,
+                                 default_branch="main")
+
+    def test_secrets_are_redacted_before_the_output_is_shown_or_saved(self):
+        token = "ghp_" + "b" * 30
+        long = "Authorization: Bearer " + "c" * 20 + "\n" + self.long + "\npassword=" + "d" * 12 + "\n" + token
+        shown = self.run_git(long)
+        (saved,) = (self.base / "state" / "output").iterdir()
+        for text in (shown, saved.read_text(encoding="utf-8")):
+            for secret in ("c" * 20, "d" * 12, token):
+                self.assertNotIn(secret, text)
+        self.assertIn("3 secret shapes redacted, best effort", shown.split("\n")[0])
+        self.assertEqual(self.run_git("token=" + token), "token=[redacted]")  # short output too
+        if os.name == "posix":
+            self.assertEqual(stat.S_IMODE(saved.stat().st_mode), 0o600)
+
+    def test_only_the_newest_logs_are_kept(self):
+        for n in range(reference_host.OUTPUT_LOGS + 3):
+            self.run_git(self.long + "\nrun %d" % n)
+        logs = list((self.base / "state" / "output").iterdir())
+        self.assertEqual(len(logs), reference_host.OUTPUT_LOGS)
+        self.assertIn("run %d" % (reference_host.OUTPUT_LOGS + 2), "".join(p.read_text() for p in logs))
+
+    def test_bytes_stdout_and_other_result_shapes_are_bounded_or_refused(self):
+        shown = self.run_git(self.long.encode("utf-8"))
+        self.assertEqual(shown.split("\n")[1:], self.long.split("\n")[-100:])
+        result = self.run_git({"exit_code": 1, "stdout": self.long, "stderr": self.long.encode(), "files": ["a"]})
+        self.assertEqual(set(result["cuts"]), {"stdout", "stderr"})
+        for key in ("stdout", "stderr"):
+            self.assertEqual(len(result[key].split("\n")), 101)
+        self.assertEqual(result["files"], ["a"])
+        for refused in ({"output": "ok", "lines": self.long.split("\n") * 10}, ["a", "b"], 7):
+            with self.subTest(result=type(refused).__name__), self.assertRaises(ValueError):
+                self.run_git(refused)
+
+    def test_a_runner_cut_stays_visible_and_is_never_called_the_whole_output(self):
+        tester = TrustedContext("tester", (), True, True)
+        received = runner.captured(1, ("x" * 99 + "\n").encode() * 2_100)
+        result = self.host.run_tests(tester, lambda: received, services=[])
+        marker = result["output"].split("\n")[0]
+        self.assertIn("the runner dropped the first 10000 bytes", marker)
+        self.assertIn("saved the output it received", marker)
+        self.assertNotIn("whole", marker)
+        cut = result["cuts"]["output"]
+        self.assertEqual((cut["runner_dropped_bytes"], cut["omitted_bytes"] > 10_000), (10_000, True))
+
+    def test_a_linked_output_folder_is_refused(self):
+        target = self.base / "elsewhere"
+        target.mkdir()
+        try:
+            (self.base / "state" / "output").symlink_to(target, target_is_directory=True)
+        except OSError:
+            self.skipTest("no symbolic link privilege")
+        with self.assertRaisesRegex(ValueError, "symbolic"):
+            self.host.run_vcs(TrustedContext("orchestrator"), ["git", "log"], lambda _: self.long, default_branch="main")
+        self.assertEqual(list(target.iterdir()), [])

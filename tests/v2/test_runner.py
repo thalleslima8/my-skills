@@ -69,6 +69,15 @@ class DockerRunnerTest(unittest.TestCase):
                           result["docker_socket"]), (0, "none", False, False))
         self.assertEqual(self.calls[-1][1], "run")
 
+    def test_output_over_the_cap_keeps_the_last_line_and_marks_the_cut(self):
+        data = b"first line\n" + b"x" * runner.MAX_OUTPUT + b"\nlast line"
+        result = runner.captured(1, data)
+        self.assertEqual(len(result["output"]), runner.MAX_OUTPUT)
+        self.assertTrue(result["output"].endswith("\nlast line"))
+        self.assertNotIn("first line", result["output"])
+        self.assertEqual((result["exit_code"], result["truncated"]), (1, True))
+        self.assertEqual(runner.captured(0, b"short"), {"exit_code": 0, "output": "short"})
+
 
 if __name__ == "__main__":
     unittest.main()

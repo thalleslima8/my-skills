@@ -18,10 +18,15 @@ from reference_host import ReferenceHost
 from runtime import TrustedContext, migration_safe_path
 
 PATH_SCHEMA = {"type": "string", "description": "Relative path with forward slashes"}
+READ_LIMIT = 64_000  # bytes; a larger file is read in slices and has no digest (DA-024)
 TOOLS = [
-    {"name": "read_file", "description": "Read an in-scope text file and its digest.",
-     "inputSchema": {"type": "object", "properties": {"path": PATH_SCHEMA},
-                     "required": ["path"], "additionalProperties": False}},
+    {"name": "read_file",
+     "description": "Read an in-scope text file and its digest. A file over 64,000 bytes returns "
+                    "a slice from `offset` with its size and `next_offset`, and no digest.",
+     "inputSchema": {"type": "object", "properties": {
+         "path": PATH_SCHEMA, "offset": {"type": "integer", "minimum": 0},
+         "limit": {"type": "integer", "minimum": 1}},
+         "required": ["path"], "additionalProperties": False}},
     {"name": "propose_edit",
      "description": "Replace an in-scope text file. expected_digest is null for a new file.",
      "inputSchema": {"type": "object", "properties": {
@@ -29,6 +34,30 @@ TOOLS = [
          "content": {"type": "string"}},
          "required": ["path", "expected_digest", "content"], "additionalProperties": False}},
 ]
+
+
+def read_slice(data, offset, limit):
+    """A whole file up to READ_LIMIT with its digest; otherwise a marked slice with no digest.
+
+    A slice ends on a character boundary, so slices read from `next_offset` rebuild the file.
+    """
+    for value in (offset, limit):
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError("offset and limit are integers")
+    if offset < 0 or limit < 1 or offset > len(data):
+        raise ValueError("offset or limit is out of range")
+    if offset < len(data) and data[offset] & 0xC0 == 0x80:
+        raise ValueError("offset is not at a character boundary")
+    end = min(offset + min(limit, READ_LIMIT), len(data))
+    while 0 < end < len(data) and data[end] & 0xC0 == 0x80:
+        end -= 1
+    if end == offset < len(data):
+        raise ValueError("limit is smaller than one character")
+    content = data[offset:end].decode("utf-8")
+    if offset == 0 and end == len(data) and len(data) <= READ_LIMIT:
+        return {"content": content, "digest": hashlib.sha256(data).hexdigest()}
+    return {"content": content, "truncated": True, "offset": offset, "size": len(data),
+            "next_offset": end if end < len(data) else None}
 
 
 class Server:
@@ -47,9 +76,12 @@ class Server:
         if path not in self.scope:
             raise PermissionError("path is not in the approved scope")
         if name == "read_file":
-            data = migration_safe_path(self.project, path).read_bytes()
-            return {"content": data.decode("utf-8"), "digest": hashlib.sha256(data).hexdigest()}
+            return read_slice(migration_safe_path(self.project, path).read_bytes(),
+                              arguments.get("offset", 0), arguments.get("limit", READ_LIMIT))
         if name == "propose_edit":
+            target = migration_safe_path(self.project, path)
+            if target.is_file() and target.stat().st_size > READ_LIMIT:
+                raise ValueError("a file larger than read_file returns whole cannot be replaced")
             return {"digest": self.host.apply_text_proposal(
                 self.actor, path, arguments["expected_digest"], arguments["content"])}
         raise PermissionError("unknown operation")

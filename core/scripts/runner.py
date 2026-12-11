@@ -27,6 +27,14 @@ class RunSpec:
     cpus: float = 1.0
 
 
+def captured(exit_code, data):
+    """Keep the end of the output, where failures are reported, and mark a cut with its size."""
+    result = {"exit_code": exit_code, "output": data[-MAX_OUTPUT:].decode("utf-8", "replace")}
+    if len(data) > MAX_OUTPUT:
+        result.update(truncated=True, omitted_bytes=len(data) - MAX_OUTPUT)
+    return result
+
+
 class RunnerUnavailable(RuntimeError):
     """The capability is missing; the operation must not run elsewhere."""
 
@@ -76,8 +84,7 @@ class DockerRunner(Runner):
     @staticmethod
     def _subprocess(argv, timeout, _spec):
         run = subprocess.run(argv, capture_output=True, timeout=timeout)
-        return {"exit_code": run.returncode,
-                "output": (run.stdout + run.stderr)[:MAX_OUTPUT].decode("utf-8", "replace")}
+        return captured(run.returncode, run.stdout + run.stderr)
 
     def command(self, spec):
         """The only command this runner starts. No input can change a flag."""

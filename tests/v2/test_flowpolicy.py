@@ -24,14 +24,208 @@ class GitPolicyTest(unittest.TestCase):
             with self.subTest(argv=argv):
                 self.assertTrue(fp.git_errors(argv, default_branch="main"), argv)
 
+    def test_global_options_do_not_hide_a_refused_command(self):
+        refused = (["git", "-C", "x", "merge", "y"], ["git", "-c", "a=b", "push", "--force"],
+                   ["git", "-C", ".", "push", "origin", "main"], ["git", "--git-dir=.git", "push", "origin", "main"],
+                   ["git", "--no-pager", "-C", "x", "reset", "--hard"], ["git", "-c", "core.hooksPath=x", "commit"],
+                   ["git", "--config-env=core.hooksPath=X", "status"], ["git", "--exec-path=/x", "status"],
+                   ["git", "--unknown-option", "status"], ["git", "push", "origin", "w:refs/heads/main"],
+                   ["git", "push", "--all"], ["git", "push", "-fu", "origin", "w"], ["git", "push", "-d", "origin", "w"],
+                   ["gh", "-R", "o/r", "pr", "merge", "1"], ["gh", "pr", "-R", "o/r", "merge", "1"],
+                   ["gh", "--repo=o/r", "pr", "close", "1"], ["gh", "pr", "--unknown", "merge", "1"],
+                   ["gh", "api", "-X", "PUT", "repos/o/r/pulls/1/merge"],
+                   ["gh", "api", "graphql", "-f", "query=mutation{mergePullRequest(input:{})}"],
+                   ["C:\\Program Files\\Git\\bin\\git.exe", "merge", "y"])
+        for argv in refused:
+            with self.subTest(argv=argv):
+                self.assertTrue(fp.git_errors(argv, default_branch="main"), argv)
+        # Category B (review N1, N2): `git -C x status` and `gh -R o/r pr view 1` passed; another
+        # repository, work tree or host is now refused (test_another_repository_is_refused).
+        for argv in (["git", "--no-pager", "log", "-1"], ["gh", "api", "-X", "GET", "repos/o/r/pulls/1"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(fp.git_errors(argv, default_branch="main"), [])
+
+    def test_an_unknown_default_branch_allows_only_a_push_that_names_a_run_branch(self):
+        for argv in (["git", "push"], ["git", "push", "origin", "HEAD"], ["git", "push", "origin", "master"]):
+            with self.subTest(argv=argv):
+                self.assertIn("the default branch is unknown", "".join(fp.git_errors(argv, default_branch=None)))
+        self.assertEqual(fp.git_errors(["git", "push", "-u", "origin", "flow/2026-12-05"], default_branch=None), [])
+
     def test_ordinary_commands_pass(self):
         for argv in (["git", "status", "--porcelain"], ["git", "add", "-A"], ["git", "commit", "-F", "m.txt"],
-                     ["git", "push", "-u", "origin", "flow/2026-12-05"], ["git", "push"],
+                     ["git", "push", "-u", "origin", "flow/2026-12-05"],
                      ["gh", "pr", "create", "--draft"], ["gh", "run", "watch", "1", "--exit-status"],
                      ["gh", "pr", "comment", "1", "--body-file", "x"]):
             with self.subTest(argv=argv):
-                self.assertEqual(fp.git_errors(argv), [])
-        self.assertTrue(fp.git_errors([]))
+                self.assertEqual(fp.git_errors(argv, default_branch="main"), [])
+        self.assertTrue(fp.git_errors([], default_branch="main"))
+
+    def test_the_commands_that_the_legacy_flow_documents_pass(self):
+        thread_query = ("query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name)"
+                        "{pullRequest(number:$pr){reviewThreads(first:100){nodes{id isResolved}}}}}")
+        reply = ("mutation($t:ID!,$b:String!){addPullRequestReviewThreadReply("
+                 "input:{pullRequestReviewThreadId:$t,body:$b}){comment{url}}}")
+        for argv in (["git", "fetch", "origin"], ["git", "fetch", "origin", "main"],
+                     ["git", "switch", "-c", "flow/2026-12-05", "origin/main"], ["git", "switch", "flow/2026-12-05"],
+                     ["git", "rev-parse", "--git-path", "info/exclude"], ["git", "rev-parse", "HEAD"],
+                     ["git", "diff", "--quiet", "abc123", "HEAD", "--", "docs/a.md"], ["git", "diff", "HEAD"],
+                     ["git", "log", "origin/main..HEAD"], ["git", "log", "-1", "--format=%H"],
+                     ["git", "show", "HEAD:plugins/a.md"], ["git", "mv", "a.md", "b.md"],
+                     ["git", "branch", "--show-current"], ["git", "push", "origin", "flow/2026-12-05-2"],
+                     ["gh", "auth", "status"],
+                     ["gh", "repo", "view", "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name"],
+                     ["gh", "pr", "create", "--draft", "--base", "main", "--head", "flow/2026-12-05", "--title", "t",
+                      "--body-file", "b.md"],
+                     ["gh", "pr", "edit", "7", "--body-file", "b.md"], ["gh", "pr", "checks", "7", "--watch"],
+                     ["gh", "pr", "list", "--head", "flow/2026-12-05", "--state", "open"],
+                     fp.ci_commands("push", "flow/2026-12-05", "abc")[0], ["gh", "run", "view", "9", "--log-failed"],
+                     ["gh", "run", "rerun", "9", "--failed"], ["gh", "api", "repos/o/r/pulls/7/reviews"],
+                     ["gh", "api", "repos/o/r/issues/7/comments"],
+                     ["gh", "api", "graphql", "-f", "query=" + thread_query, "-F", "owner=o", "-F", "name=r",
+                      "-F", "pr=7"],
+                     ["gh", "api", "graphql", "-f", "query=" + reply, "-f", "t=T1", "-f", "b=Addressed"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(fp.git_errors(argv, default_branch="main"), [])
+
+    def test_the_allowlist_refuses_every_form_that_it_does_not_list(self):
+        # Category B (review F3): a bare `git push` used the upstream, which may be the default branch.
+        reply = "addPullRequestReviewThreadReply(input:{}){comment{id}}"
+        refused = (["git", "push"], ["git", "push", "origin", "HEAD"], ["git", "push", "--repo=origin", "main"],
+                   ["git", "push", "--repo=origin", "flow/2026-12-05"],
+                   ["git", "push", "origin", "refs/heads/*:refs/heads/*"],
+                   ["git", "push", "origin", "flow/2026-12-05:main"], ["git", "push", "upstream", "flow/2026-12-05"],
+                   ["git", "push", "origin", "feature/x"],
+                   ["git", "config", "alias.m", "merge"], ["git", "m", "x"], ["git", "config", "core.hooksPath", "x"],
+                   ["git", "update-ref", "refs/heads/main", "HEAD"], ["git", "fetch", "origin", "main:main"],
+                   ["git", "fetch", "origin", "+refs/heads/x"], ["git", "fetch", "https://example.invalid/r", "x"],
+                   ["git", "fetch", "--upload-pack=x", "origin"], ["git", "checkout", "-f"], ["git", "checkout", "x"],
+                   ["git", "clean", "-fdx"], ["git", "reset", "HEAD~1"], ["git", "rebase", "main"],
+                   ["git", "stash"], ["git", "switch", "main"], ["git", "switch", "-C", "flow/2026-12-05"],
+                   ["git", "switch", "-c", "feature/x", "origin/main"], ["git", "switch", "--discard-changes", "x"],
+                   ["git", "diff", "--output=x"], ["git", "log", "--ext-diff"], ["git", "add", "-f", "x"],
+                   ["git", "commit", "--amend", "-m", "x"], ["git", "commit", "-m", "x", "a.md"],
+                   ["git", "branch", "x"], ["git", "tag", "v1"], ["git", "--no-pager"],
+                   ["GIT", "merge", "x"], ["Git.EXE", "merge", "x"], ["git", "MERGE", "x"], ["GH", "pr", "merge", "1"],
+                   ["bash", "-c", "git merge x"], ["git-merge", "x"], ["curl", "https://api.github.com"],
+                   ["gh", "api", "-X", "PATCH", "repos/o/r/git/refs/heads/main", "-f", "sha=x"],
+                   ["gh", "api", "-X", "DELETE", "repos/o/r/git/refs/heads/flow/2026-12-05"],
+                   ["gh", "api", "repos/o/r/pulls/1", "-f", "state=closed"],
+                   ["gh", "api", "--method=POST", "repos/o/r/issues/1/comments"],
+                   ["gh", "api", "--input", "body.json", "repos/o/r/pulls/1"],
+                   ["gh", "api", "-H", "X-HTTP-Method-Override: DELETE", "repos/o/r/git/refs/heads/x"],
+                   ["gh", "api", "graphql", "-F", "query=@q.graphql"],
+                   ["gh", "api", "graphql", "-f", "query={viewer{login}}", "-f", "operationName=X"],
+                   ["gh", "api", "graphql", "-f", "query=mutation{" + reply + " resolveReviewThread(input:{}){x}}"],
+                   ["gh", "api", "graphql", "-f", "query=mutation{x: resolveReviewThread(input:{}){thread{id}}}"],
+                   ["gh", "api", "graphql", "-f", 'query={viewer{login}} # """\nmutation{deleteRef(input:{}){x}} """'],
+                   ["gh", "api", "graphql", "-f", "query=mutation{" + reply + "} mutation{deleteRef(input:{}){x}}"],
+                   ["gh", "pr", "edit", "1", "--base", "main"], ["gh", "pr", "edit", "1", "--add-reviewer", "x"],
+                   ["gh", "alias", "set", "m", "pr merge"], ["gh", "pr", "create", "--base", "develop"],
+                   ["gh", "pr", "create", "--head", "main"], ["gh", "config", "set", "editor", "x"],
+                   ["gh", "repo", "edit", "--default-branch", "x"], ["gh", "auth", "status", "--show-token"],
+                   ["gh", "secret", "set", "X"], ["gh", "workflow", "run", "x"])
+        for argv in refused:
+            with self.subTest(argv=argv):
+                self.assertTrue(fp.git_errors(argv, default_branch="main"), argv)
+
+    def test_a_graphql_document_the_host_cannot_lex_like_the_server_is_refused(self):
+        # Review F8: GraphQL reads `\"""` inside a block string as an escaped quote.
+        hidden = ('mutation{addPullRequestReviewThreadReply(input:{body:"""a\\"""b"""}){clientMutationId} '
+                  'mergePullRequest(input:{pullRequestId:"PR_x"} # """\n){clientMutationId}}')
+        for document in (hidden, '{viewer{login(x:"""a""")}}',
+                         "{viewer{login}} # x\rmutation{mergePullRequest(input:{}){x}}",
+                         '{viewer{login(x:"a\\x")}}', "{viewer{login}} \x00", '{viewer{login(x:"a)}}'):
+            with self.subTest(document=document):
+                self.assertTrue(fp.git_errors(["gh", "api", "graphql", "-f", "query=" + document],
+                                              default_branch="main"))
+        reply = 'mutation,{addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:"T",body:"a\\"b"}){x}}'
+        self.assertEqual(fp.git_errors(["gh", "api", "graphql", "-f", "query=" + reply], default_branch="main"), [])
+
+    def test_the_tool_is_git_or_gh_by_name_without_a_path(self):
+        # Review F9: the executor runs argv[0] as given.
+        for tool in ("./git", "/tmp/x/gh", "C:\\x\\git.exe", "x/git", "git.cmd", " git", "git ", "gh.exe.exe"):
+            with self.subTest(tool=tool):
+                self.assertIn("without a path", "".join(fp.git_errors([tool, "status"], default_branch="main")))
+        for argv in (["Git.EXE", "status"], ["GH", "auth", "status"], ["git.exe", "status"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(fp.git_errors(argv, default_branch="main"), [])
+
+    def test_another_repository_work_tree_or_host_is_refused(self):
+        # Review N1, N2: the run works only in the project clone and on its repository.
+        for argv in (["git", "-C", "x", "status"], ["git", "-Cx", "status"], ["git", "--git-dir=x", "status"],
+                     ["git", "--git-dir", "x", "status"], ["git", "--work-tree=x", "status"],
+                     ["git", "--namespace=x", "push", "origin", "flow/2026-12-05"], ["git", "--bare", "status"],
+                     ["gh", "-R", "o/r", "pr", "view", "1"], ["gh", "pr", "view", "1", "--repo=o/r"],
+                     ["gh", "pr", "comment", "1", "-Ro/r", "-b", "x"], ["gh", "api", "--hostname", "x", "user"],
+                     ["gh", "pr", "comment", "https://github.com/o/r/pull/1", "-b", "x"],
+                     ["gh", "run", "rerun", "https://github.com/o/r/actions/runs/1"], ["gh", "repo", "view", "o/r"],
+                     ["gh", "api", "https://example.invalid/x"], ["gh", "api", "//example.invalid/x"]):
+            with self.subTest(argv=argv):
+                self.assertTrue(fp.git_errors(argv, default_branch="main"), argv)
+
+    def test_an_option_value_is_read_once_and_as_the_tool_reads_it(self):
+        # Review N3: a later value must not replace the checked one.
+        for argv in (["gh", "api", "-X", "POST", "-X", "GET", "repos/o/r/x"],
+                     ["gh", "api", "--method", "POST", "-X", "GET", "repos/o/r/x"],
+                     ["gh", "api", "graphql", "-f", "query={viewer{login}}", "-f", "query[]=mutation{x}"],
+                     ["gh", "api", "graphql", "-f", "query={viewer{login}}", "-F", "query=mutation{x}"],
+                     ["gh", "api", "repos/o/r/x", "-X", "GET", "-f", "a[b]=c"],
+                     ["gh", "pr", "create", "--head", "flow/2026-12-05", "-H", "main"],
+                     ["git", "switch", "-c", "flow/2026-12-05", "--create", "main"],
+                     ["git", "commit", "-F", "a.txt", "--file", "b.txt"]):
+            with self.subTest(argv=argv):
+                self.assertTrue(fp.git_errors(argv, default_branch="main"), argv)
+        for argv in (["git", "log", "--author", "x", "--grep", "a", "--grep", "b"],
+                     ["git", "branch", "--sort", "-committerdate"], ["git", "commit", "-m", "a", "-m", "b"],
+                     ["gh", "api", "graphql", "-f", "query={viewer{login}}", "-H", "Accept: x", "-H", "Accept: y"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(fp.git_errors(argv, default_branch="main"), [])
+
+    def test_a_file_option_names_a_relative_file_inside_the_project(self):
+        for argv in (["git", "commit", "-F", "/etc/passwd"], ["git", "commit", "--file=../x"],
+                     ["git", "commit", "-F", "C:\\x.txt"], ["git", "commit", "-F", "~/x"], ["git", "commit", "-F", "-"],
+                     ["gh", "pr", "comment", "1", "--body-file", "a/../../x"],
+                     ["gh", "pr", "create", "-F", "\\\\server\\x"], ["gh", "pr", "edit", "1", "-F", "/x"],
+                     ["git", "commit", "-F", ".git/config"], ["git", "commit", "-F", "a/.GIT/x"]):
+            with self.subTest(argv=argv):
+                self.assertIn("relative file", "".join(fp.git_errors(argv, default_branch="main")))
+        self.assertEqual(fp.git_errors(["git", "commit", "-F", ".flow/message.txt"], default_branch="main"), [])
+
+    def test_git_diff_and_gh_api_read_nothing_outside_the_project_and_api(self):
+        # Review F9 class: `git diff` implies --no-index for a path outside the work tree.
+        for argv in (["git", "diff", "/etc/passwd", "x"], ["git", "diff", "--", "../x", "y"],
+                     ["git", "diff", "C:\\x", "y"], ["git", "diff", "\\\\server\\x", "y"],
+                     ["gh", "api", "-X", "GET", "graphql?query=mutation{mergePullRequest(input:{}){x}}"],
+                     ["gh", "api", "graphql?x=1", "-f", "query={viewer{login}}"],
+                     ["gh", "api", "user", "-H", "Accept: x\r\nX-HTTP-Method-Override: DELETE"]):
+            with self.subTest(argv=argv):
+                self.assertTrue(fp.git_errors(argv, default_branch="main"), argv)
+        for argv in (["git", "diff", "origin/main..HEAD", "--", "docs/a.md"], ["git", "diff", "HEAD:a.md", "b.md"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(fp.git_errors(argv, default_branch="main"), [])
+
+    def test_git_stash_runs_only_with_the_fixed_argv(self):
+        # Review N4: the legacy flow parks changes made before the run with one fixed command.
+        for argv in (["git", "stash", "push", "-u", "-m", fp.STASH_MESSAGE], ["git", "stash", "list"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(fp.git_errors(argv, default_branch="main"), [])
+        for argv in (["git", "stash", "push", "-u"], ["git", "stash", "pop"], ["git", "stash", "drop"],
+                     ["git", "stash", "push", "-u", "-m", "x"], ["git", "stash", "clear"]):
+            with self.subTest(argv=argv):
+                self.assertTrue(fp.git_errors(argv, default_branch="main"), argv)
+
+    def test_a_named_run_branch_is_the_only_branch_a_push_or_switch_may_name(self):
+        named = dict(default_branch="main", run_branch="flow/2026-12-05-2")
+        self.assertEqual(fp.git_errors(["git", "push", "origin", "flow/2026-12-05-2"], **named), [])
+        for argv in (["git", "push", "origin", "flow/2026-12-05"], ["git", "switch", "flow/2026-12-05"],
+                     ["gh", "pr", "create", "--head", "flow/2026-12-05"]):
+            with self.subTest(argv=argv):
+                self.assertIn("names only the run branch", "".join(fp.git_errors(argv, **named)))
+        started = dict(default_branch="main", run_branch="work/export")
+        self.assertEqual(fp.git_errors(["git", "push", "-u", "origin", "work/export"], **started), [])
+        for run_branch in ("main", "flow/*", "a:b", "+x"):
+            with self.subTest(run_branch=run_branch):
+                self.assertTrue(fp.git_errors(["git", "status"], default_branch="main", run_branch=run_branch))
 
 
 class CommitTest(unittest.TestCase):
@@ -86,6 +280,44 @@ class CiModeTest(unittest.TestCase):
     def test_path_filters_can_leave_a_commit_without_a_run(self):
         result = self.mode("on:\n  push:\n    paths: ['src/**']\n")
         self.assertEqual(result, {"mode": "push", "may_have_no_run": True})
+
+    def test_common_forms_are_read(self):
+        push = ("on: push # every branch\n", "on: {push: {}}\n", "on:\n  - push\n  - pull_request\n",
+                "\ufeffon: push\n", "on:\r\n  push:\r\n", "on:\n  push:\n    branches:\n      - main # x\n      - 'flow/**' # run\n",
+                "on:\n  push:\n    branches: [\n      main,\n      'flow/**'\n    ]\n",
+                "on:\n  push:\n    branches: ['flow/202[0-9]-*']\n",
+                "on:\n  schedule:\n    - cron: '0 0 * * *'\n  push: {branches: ['flow/**']}\n",
+                "---\nname: x # comment\n'on':\n  push:\n    branches-ignore: [main]\n")
+        for text in push:
+            with self.subTest(text=text):
+                self.assertEqual(self.mode(text)["mode"], "push")
+
+    def test_negated_patterns_and_tags_only_pushes_do_not_run_for_the_run_branch(self):
+        for text in ("on:\n  push:\n    branches: ['**', '!flow/**']\n", "on:\n  push:\n    tags: ['v*']\n",
+                     "on:\n  push:\n    branches: ['flow/2026-12-0[6-9]']\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self.mode(text)["mode"], "none")
+        self.assertEqual(self.mode("on:\n  push:\n    branches: ['!main', 'flow/**']\n")["mode"], "push")
+
+    def test_a_form_the_host_cannot_read_with_certainty_is_unknown_never_none(self):
+        unclear = ("on: *events\n", "on: &events [push]\n", "on: !!str push\n",
+                   "on:\n  push:\n    branches: *list\n", "on:\n  push:\n    branches: [main\n",
+                   "on:\n  push:\n    unknown-filter: [x]\n", "on:\n  push:\n    branches: ['flow/[!a]*']\n",
+                   "on:\n  push:\n    branches: [main]\n    branches-ignore: [x]\n", "? on\n: push\n",
+                   "on: push\n---\non: push\n", "on:\n\tpush:\n",
+                   "on:\n  workflow_dispatch:\n    inputs:\n      x:\n        description: |\n          text\n")
+        for text in unclear:
+            with self.subTest(text=text):
+                self.assertEqual(self.mode(text), {"mode": "unknown", "may_have_no_run": True})
+        # A certain push in another file still decides; a certain pull request does not hide an unknown.
+        self.assertEqual(fp.ci_mode([unclear[0], "on: push\n"], "flow/2026-12-05", "main")["mode"], "push")
+        self.assertEqual(fp.ci_mode([unclear[0], "on: pull_request\n"], "flow/2026-12-05", "main")["mode"], "unknown")
+
+    def test_an_unknown_default_branch_makes_a_pull_request_filter_unknown(self):
+        pull = "on:\n  pull_request:\n    branches: [master]\n"
+        self.assertEqual(fp.ci_mode([pull], "flow/2026-12-05", None)["mode"], "unknown")
+        self.assertEqual(fp.ci_mode(["on: pull_request\n"], "flow/2026-12-05", None)["mode"], "pull-request")
+        self.assertEqual(fp.ci_mode([], "flow/2026-12-05", None)["mode"], "none")
 
     def test_this_repository_workflow_is_pull_request_and_branch_push(self):
         text = (ROOT / ".github/workflows/v2-validation.yml").read_text(encoding="utf-8")
@@ -359,4 +591,63 @@ class OutputLimitTest(unittest.TestCase):
         text = "\n".join(str(n) for n in range(250))
         long = fp.tail_for_context(text, "log.txt")
         self.assertEqual((long["save_to"], long["omitted"], len(long["show"].split("\n"))), ("log.txt", 150, 100))
-        self.assertEqual(long["full"], text)
+        self.assertTrue(long["truncated"])
+        self.assertNotIn("full", long)  # the host saves the text itself; it is not returned
+
+    def test_exactly_the_line_limit_is_not_cut(self):
+        text = "\n".join("line %d" % n for n in range(100))
+        for whole in (text, text + "\n"):  # a final newline ends the last line; it is not a 101st line
+            with self.subTest(final_newline=whole.endswith("\n")):
+                self.assertEqual(fp.tail_for_context(whole, "log.txt"),
+                                 {"show": whole, "save_to": None, "truncated": False, "omitted": 0, "omitted_bytes": 0})
+        view = fp.tail_for_context(text + "\nline 100\n", "log.txt")
+        self.assertEqual((view["truncated"], view["omitted"], view["show"]),
+                         (True, 1, "\n".join("line %d" % n for n in range(1, 101)) + "\n"))
+
+    def test_known_secret_shapes_are_redacted_and_other_text_stays(self):
+        text = ("Authorization: Bearer abcdefghijkl\ncurl -H 'x' https://user:pass@example.invalid/x\n"
+                "token=ghp_" + "a" * 30 + "\nAPI_KEY='two words'\naws AKIA" + "A" * 16 + "\n"
+                "-----BEGIN RSA PRIVATE KEY-----\nsynthetic\n-----END RSA PRIVATE KEY-----\nplain line\n")
+        clean, count = fp.redact_secrets(text)
+        for secret in ("abcdefghijkl", "user:pass", "ghp_", "two words", "AKIA", "synthetic"):
+            self.assertNotIn(secret, clean)
+        self.assertEqual(count, 6)
+        self.assertIn("plain line\n", clean)
+        self.assertEqual(fp.redact_secrets("ordinary output\n"), ("ordinary output\n", 0))
+
+    def test_json_keys_cookies_and_short_password_keys_are_redacted(self):
+        secrets = ("tok-one", "pw-two", "cookie-three", "cookie-four", "pass-five", "pwd-six", "auth-seven")
+        text = ('{"token": "tok-one"}\n{"password":"pw-two"}\nCookie: sid=cookie-three\n'
+                "Set-Cookie: sid=cookie-four; HttpOnly\nDB_PASS=pass-five\npwd=pwd-six\n"
+                '{"authorization": "auth-seven"}\n5 passed in 0.3s\ntests passed: 4\n')
+        clean, count = fp.redact_secrets(text)
+        for secret in secrets:
+            with self.subTest(secret=secret):
+                self.assertNotIn(secret, clean)
+        self.assertEqual(count, len(secrets))
+        self.assertIn("5 passed in 0.3s\ntests passed: 4\n", clean)
+
+    def test_escaped_quotes_spaces_and_passphrases_are_redacted(self):
+        # Review N5: the value is the rest of the line.
+        text = ('password="ab\\"cd-one ef"\nsecret = two words here\npassphrase=phrase-three\n'
+                '{"api_key": "k\\"ey-four", "user": "u"}\nplain line\n')
+        clean, count = fp.redact_secrets(text)
+        for secret in ("cd-one", "two words", "phrase-three", "ey-four"):
+            with self.subTest(secret=secret):
+                self.assertNotIn(secret, clean)
+        self.assertEqual(count, 4)
+        self.assertIn("plain line\n", clean)
+
+    def test_a_single_long_line_is_cut_by_the_byte_bound_and_keeps_its_end(self):
+        text = "x" * 1_000_000 + "END"
+        view = fp.tail_for_context(text, "log.txt")
+        self.assertEqual(len(view["show"].encode()), fp.MAX_SHOWN_BYTES)
+        self.assertTrue(view["show"].endswith("END"))
+        self.assertEqual((view["truncated"], view["omitted"], view["omitted_bytes"]),
+                         (True, 0, 1_000_003 - fp.MAX_SHOWN_BYTES))
+
+    def test_the_byte_cut_never_splits_a_character(self):
+        text = "\u00e9" * 20  # two bytes each
+        view = fp.tail_for_context(text, "log.txt", max_bytes=7)
+        self.assertEqual(view["show"], "\u00e9" * 3)
+        self.assertEqual(view["omitted_bytes"], 34)

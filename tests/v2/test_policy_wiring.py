@@ -128,6 +128,40 @@ class CiTransitionTest(unittest.TestCase):
         with self.assertRaises(PermissionError):
             engine.ci_transition(self.state(), self.run_("success"), "developer")
 
+    def test_the_stored_ci_mode_decides_the_transition(self):
+        none = engine.record_ci(self.state(), [], default_branch="main", role=ORCH)
+        for run in (None, self.run_("success"), self.run_("failure", summary="runner lost network")):
+            state, decision = engine.ci_transition(none, run, ORCH)
+            self.assertEqual(decision, {"action": "report",
+                                        "reason": "no CI configured; local tests are the only validation"})
+            self.assertEqual(state, none)
+        filtered = engine.record_ci(self.state(), ["on:\n  push:\n    paths-ignore: ['docs/**']\n"],
+                                    default_branch="main", role=ORCH)
+        decision = engine.ci_transition(filtered, None, ORCH)[1]
+        self.assertEqual(decision["action"], "report")
+        self.assertIn("paths filter", decision["reason"])
+        self.assertEqual(engine.ci_transition(filtered, self.run_("success"), ORCH)[1]["action"], "continue")
+        unknown = engine.record_ci(self.state(), ["on: *events\n"], default_branch="main", role=ORCH)
+        self.assertEqual(unknown["ci"], {"mode": "unknown", "may_have_no_run": True})
+        decision = engine.ci_transition(unknown, None, ORCH)[1]  # CI is expected, never "no CI configured"
+        self.assertEqual(decision["action"], "report")
+        self.assertIn("could not read the CI triggers", decision["reason"])
+        self.assertEqual(engine.ci_transition(unknown, self.run_("success"), ORCH)[1]["action"], "continue")
+        no_default = engine.record_ci(self.state(), ["on:\n  pull_request:\n    branches: [master]\n"],
+                                      default_branch=None, role=ORCH)
+        self.assertEqual(no_default["ci"]["mode"], "unknown")
+
+    def test_record_ci_is_the_orchestrators_and_changes_only_a_changed_mode(self):
+        with self.assertRaises(PermissionError):
+            engine.record_ci(self.state(), [], default_branch="main", role="developer")
+        push = engine.record_ci(self.state(), ["on: push"], default_branch="main", role=ORCH)
+        self.assertIs(engine.record_ci(push, ["on: [push]"], default_branch="main", role=ORCH), push)
+        pull = engine.record_ci(push, ["on: pull_request"], default_branch="main", role=ORCH)
+        self.assertEqual(pull["ci"]["mode"], "pull-request")
+        for bad in ({"mode": "nightly", "may_have_no_run": False}, {"mode": "push"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                engine.check_run({**push, "ci": bad})
+
 
 class SessionBudgetTest(unittest.TestCase):
     def composition(self, name, workflow, calls):
@@ -166,7 +200,7 @@ class BeginRunTest(unittest.TestCase):
     def begin(self, **changes):
         args = dict(date="2026-12-06", default_branch="main", revision=REV, porcelain="", resumable=False,
                     epics=self.EPICS, all_epics=self.EPICS, composition="feature",
-                    session_agent_calls=0, github=dict(authenticated=True, remote=True))
+                    session_agent_calls=0, github=dict(authenticated=True, remote=True), workflows=[])
         return engine.begin_run("run-1", **{**args, **changes})
 
     def test_a_run_gets_its_branch_scope_and_dependency_order(self):
@@ -205,8 +239,21 @@ class BeginRunTest(unittest.TestCase):
     def begin_task(self, **changes):
         args = dict(task="Export the orders as CSV", date="2026-12-06", default_branch="main", revision=REV,
                     porcelain="", resumable=False, session_agent_calls=0,
-                    github=dict(authenticated=True, remote=True))
+                    github=dict(authenticated=True, remote=True), workflows=[])
         return engine.begin_task_run("run-1", **{**args, **changes})
+
+    def test_a_run_stores_the_ci_mode_of_its_workflow_files_at_start(self):
+        push = "on:\n  push:\n    branches: ['flow/**']\n"
+        pull = "on:\n  pull_request:\n    branches: [main]\n"
+        for workflows, mode in (([push], "push"), ([pull], "pull-request"), ([], "none"), ([pull, push], "push")):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.begin(workflows=workflows)[0]["ci"], {"mode": mode, "may_have_no_run": False})
+                self.assertEqual(self.begin_task(workflows=workflows)["ci"]["mode"], mode)
+        filtered = "on:\n  push:\n    paths: ['src/**']\n"
+        self.assertEqual(self.begin(workflows=[filtered])[0]["ci"], {"mode": "push", "may_have_no_run": True})
+        for bad in (None, "on: push", [b"on: push"]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "workflow texts"):
+                self.begin(workflows=bad)
 
     def test_a_task_run_starts_without_an_epic_but_not_without_a_task(self):
         state = self.begin_task()
@@ -441,7 +488,7 @@ class RunRulesTest(unittest.TestCase):
                          [["gh", "pr", "checks", "7", "--watch"]])
         self.assertEqual(flowpolicy.ci_commands("push", BRANCH, REV)[0][:3], ["gh", "run", "list"])
         self.assertEqual(flowpolicy.ci_commands("push", BRANCH, REV, run_id=5), [["gh", "run", "watch", "5", "--exit-status"]])
-        self.assertEqual(flowpolicy.git_errors(flowpolicy.ci_commands("push", BRANCH, REV)[0]), [])
+        self.assertEqual(flowpolicy.git_errors(flowpolicy.ci_commands("push", BRANCH, REV)[0], default_branch="main"), [])
 
     def test_only_the_user_marks_business_approval(self):
         before = "# Epic\nStatus: draft\n"
