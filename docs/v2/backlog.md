@@ -41,10 +41,17 @@ move the release gate. The sole publication target is a draft pull request.
 - [ ] E12: obligation matrix and traceability evaluation delivered (`parity.md`);
   behavior evaluations and v1 comparison remain.
 - [ ] E13: prototype and threat model only (`e13-threat-model.md`).
-- [ ] E14, E16, E18: not started.
+- [ ] E14: four compositions implemented and tested with the simulator only;
+  `ai-dev run` accepts `--simulate` and `--dry-run`; no end-to-end run with a real model.
+- [ ] E16: not validated against the final my-skills SHA.
+- [ ] E18: not started.
 - [ ] E15: implemented with local fixtures (`e15-contracts.md`); no wheel built, no real
   HTTPS release, signed tags not implemented.
 - [ ] E17: W01, W02, W04 accepted provisionally; W03 PARTIAL.
+
+Evidence levels (implemented, simulated, deterministic test, native validation)
+and the status of each epic at `bba1231` are in `status.md`. No epic is complete
+until the native level is recorded where its acceptance needs it.
 
 The consolidated review on PR #1 reopened unmet acceptance. E04–E07 are
 reopened by the E12 audit: obligations are lost in skill extraction, role
