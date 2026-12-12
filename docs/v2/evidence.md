@@ -3,6 +3,15 @@
 This is draft verification, not release acceptance. The planned delivery gate
 still requires native provider validation for unattended execution.
 
+## Current counts (CI run 48896537895, `f1ef3bf`)
+
+- Portable suite (`tests/v2`): 286 tests, OK, 2 skipped, on Ubuntu 24.04 and
+  on Windows 2025. I did not record which two tests were skipped on each OS.
+- Legacy HTTP helper: 147 tests, OK; 9 skipped on Windows, none on Ubuntu.
+- Jobs `runner-isolation` and `packaged-entry-point` (Ubuntu, Windows) passed.
+- Counts in the sections below come from earlier batches and are kept as
+  history. Where they differ, this section governs.
+
 ## Source and distribution compatibility
 
 - Stable workflow, dotnet and writing marketplace files and the legacy
@@ -18,7 +27,7 @@ still requires native provider validation for unattended execution.
 
 ## Executed checks
 
-- Portable suite: 28 tests passed, including 12 baseline contract subcases.
+- Portable suite (first batch, historical): 28 tests passed, including 12 baseline contract subcases.
   The declarative instructions for controlled writing and the rule register
   are checked structurally; that is not a model behavior evaluation.
 - Legacy HTTP helper: 147 tests passed. It uses loopback and temporary fixtures.
@@ -95,7 +104,7 @@ Reproduce the suites with `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discove
 ## Batch after the integration decision (local, Windows 11, non-elevated)
 
 - `legacy_guard.py check` and `parity.py check` pass; parity counts are the same.
-- v2: 69 tests, 2 skipped (symlink creation needs privilege). NOT VALIDATED
+- v2 (historical, earlier batch): 69 tests, 2 skipped (symlink creation needs privilege). NOT VALIDATED
   for those two on this host.
 - B1: refined patch only; protected files unchanged. Model behavior not run.
 - A2: retry limits and restart persistence tested on the reference host. No
