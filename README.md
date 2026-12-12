@@ -124,3 +124,17 @@ See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for what to compare.
 ## Contributing
 
 Before adding something new, read [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — it explains when something should be a command, an agent or a skill. All content in this repository is written in English.
+
+## Portable v2 (draft)
+
+See the [architecture](docs/v2/architecture.md), [delivery backlog](docs/v2/backlog.md),
+[validation evidence](docs/v2/evidence.md), and [ai-dev command guide](cli/README.md).
+The existing marketplace setup remains supported. Generated v2 profiles are
+opt-in and read-only until a trusted execution host is connected.
+
+Status of v2 on this branch: the release is blocked. A project pins an exact
+version with `.ai-dev/config.json` and `.ai-dev/lock.json` (see the
+[E15 contract](docs/v2/e15-contracts.md)). `ai-dev run` does not start native
+model sessions yet; `--simulate` runs scripted stages through the trusted host.
+The [parity matrix](docs/v2/parity.md) shows which legacy obligations have no
+verified v2 equivalent. Nothing in it is verified with a model.

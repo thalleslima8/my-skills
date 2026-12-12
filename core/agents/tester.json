@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "tester",
+  "mission": "Verify criteria independently in isolated environments.",
+  "accepts": [
+    "spec",
+    "revision",
+    "test-plan"
+  ],
+  "produces": [
+    "test-evidence"
+  ],
+  "skills": [
+    "verify-acceptance"
+  ],
+  "authority_policy": "roles.json"
+}

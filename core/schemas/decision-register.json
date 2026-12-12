@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "version",
+    "decisions"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/decision"
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "decision": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "settled_by"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^DA-[0-9]{3,}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "technical",
+            "business"
+          ]
+        },
+        "settled_by": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "test_strategy": {
+          "$ref": "#/$defs/test-strategy"
+        }
+      },
+      "additionalProperties": false
+    },
+    "test-strategy": {
+      "type": "object",
+      "required": [
+        "tests",
+        "contract",
+        "mocks",
+        "prevents"
+      ],
+      "properties": {
+        "tests": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "contract": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "mocks": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "prevents": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

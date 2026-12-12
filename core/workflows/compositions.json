@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "compositions": {
+    "feature": [
+      "mediate",
+      "plan",
+      "implement-slice",
+      "review-full",
+      "delivery"
+    ],
+    "bug-fix": [
+      "plan",
+      "implement-slice",
+      "review-full",
+      "delivery"
+    ],
+    "task": [
+      "plan",
+      "implement-slice",
+      "review-full",
+      "delivery"
+    ],
+    "code-review": [
+      "review-full"
+    ],
+    "pr-feedback": [
+      "implement-slice",
+      "review-delta",
+      "delivery"
+    ]
+  }
+}
