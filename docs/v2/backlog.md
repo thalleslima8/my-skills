@@ -40,8 +40,10 @@ move the release gate. The sole publication target is a draft pull request.
 - [ ] E11: deterministic verification run, including real-Docker runner isolation in CI
   (`runner-isolation`) and wheel install (`packaged-entry-point`); one experimental native probe;
   complete native execution remains open.
-- [ ] E12: obligation matrix and traceability evaluation delivered (`parity.md`);
-  behavior evaluations and v1 comparison remain.
+- [ ] E12: obligation matrix, traceability evaluation and independent review R1-R8
+  delivered (`parity.md`, `evals/parity/review.txt`); run start and CI result wired at host
+  level only; 10 rows missing; behavior evaluations and v1 comparison remain (`status.md`,
+  "Step 2 result").
 - [ ] E13: broker, reference host, policy wiring and Docker runner isolation tested in CI
   (`runner-isolation`); one experimental native probe (`e13-threat-model.md`); full native
   validation open.
@@ -78,10 +80,21 @@ work that remains.
 
 **E12 — parity (step 2)**
 - [x] 180-obligation matrix with source, destination, enforcement, evaluation, status (`parity.md`).
-- [ ] Independent review of the 180 rows: now 138 partial, 42 equivalent-unverified, 0 verified.
+- [x] Independent review of the 180 rows: 10 missing, 139 partial, 31 equivalent-unverified, 0 verified; 130 native-required.
+  (D: one verdict per row in `evals/parity/review.txt`, checked by `scripts/parity.py check`.
+  Not covered: the reviewers are model agents that wrote none of the destinations, with no
+  human review; the 130 native-required rows did not run natively. The 15 rows that the step-2
+  code changed had an independent delta review, R9: 14 unchanged, FLOW-07 stays missing, 0
+  regressions; `status.md`, "Step 2 result".)
 - [ ] `begin_run`, `begin_task_run` and `ci_transition` wired into the production flow, not only called by tests.
+  (Host level done, D: `ReferenceHost.begin_run`, `begin_task_run` and `ci_result`, DA-025 to
+  DA-027. CLI pending: `ai-dev run` does not call them, step 4.)
 - [ ] Positive and negative tests for review, CI, evidence, MUST approval, resume and session-limit gates.
+  (D for each gate in `evidence.md`, "Gate matrix". Open: the polish-round bound (REV-20) has
+  no code and no test.)
 - [ ] Broker 64 KB edit limit: alternative implemented, or restriction accepted by the maintainer.
+  (Restriction documented and submitted for maintainer acceptance, NOT accepted: DA-029,
+  `e13-threat-model.md`.)
 - [ ] Each obligation verified, or a maintainer-approved scope change.
 
 **E13 — runtime (step 4)**

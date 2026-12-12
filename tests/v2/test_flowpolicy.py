@@ -35,7 +35,15 @@ class GitPolicyTest(unittest.TestCase):
                    ["gh", "--repo=o/r", "pr", "close", "1"], ["gh", "pr", "--unknown", "merge", "1"],
                    ["gh", "api", "-X", "PUT", "repos/o/r/pulls/1/merge"],
                    ["gh", "api", "graphql", "-f", "query=mutation{mergePullRequest(input:{})}"],
-                   ["C:\\Program Files\\Git\\bin\\git.exe", "merge", "y"])
+                   ["C:\\Program Files\\Git\\bin\\git.exe", "merge", "y"],
+                   # `-c core.fsmonitor=false` is the one configuration option that passes, and it hides nothing.
+                   ["git", "-c", "core.fsmonitor=true", "status"], ["git", "-c", "CORE.FSMONITOR=false", "status"],
+                   ["git", "-ccore.fsmonitor=false", "status"], ["git", "-c", "status.showUntrackedFiles=all", "status"],
+                   ["git", "-c", "core.hooksPath=", "status"], ["git", "-c", "core.fsmonitor=false"],
+                   ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=x", "commit", "-m", "x"],
+                   ["git", "-c", "core.fsmonitor=false", "merge", "x"], ["git", "-c", "core.fsmonitor", "status"],
+                   ["git", "-c", "core.fsmonitor=false", "push", "--force", "origin", "flow/2026-12-05"],
+                   ["git", "--config-env=core.fsmonitor=X", "status"])
         for argv in refused:
             with self.subTest(argv=argv):
                 self.assertTrue(fp.git_errors(argv, default_branch="main"), argv)
@@ -72,7 +80,9 @@ class GitPolicyTest(unittest.TestCase):
                      ["git", "log", "origin/main..HEAD"], ["git", "log", "-1", "--format=%H"],
                      ["git", "show", "HEAD:plugins/a.md"], ["git", "mv", "a.md", "b.md"],
                      ["git", "branch", "--show-current"], ["git", "push", "origin", "flow/2026-12-05-2"],
-                     ["gh", "auth", "status"],
+                     ["gh", "auth", "status"], ["git", "remote", "get-url", "origin"],
+                     ["git", "-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=all"],
+                     ["git", "-c", "core.fsmonitor=false", "remote", "get-url", "origin"],
                      ["gh", "repo", "view", "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name"],
                      ["gh", "pr", "create", "--draft", "--base", "main", "--head", "flow/2026-12-05", "--title", "t",
                       "--body-file", "b.md"],
@@ -123,7 +133,10 @@ class GitPolicyTest(unittest.TestCase):
                    ["gh", "alias", "set", "m", "pr merge"], ["gh", "pr", "create", "--base", "develop"],
                    ["gh", "pr", "create", "--head", "main"], ["gh", "config", "set", "editor", "x"],
                    ["gh", "repo", "edit", "--default-branch", "x"], ["gh", "auth", "status", "--show-token"],
-                   ["gh", "secret", "set", "X"], ["gh", "workflow", "run", "x"])
+                   ["gh", "secret", "set", "X"], ["gh", "workflow", "run", "x"],
+                   ["git", "remote", "get-url", "upstream"], ["git", "remote", "set-url", "origin", "x"],
+                   ["git", "remote", "add", "x", "https://example.invalid/x"], ["git", "remote", "-v"],
+                   ["git", "remote", "get-url", "--push", "origin"])
         for argv in refused:
             with self.subTest(argv=argv):
                 self.assertTrue(fp.git_errors(argv, default_branch="main"), argv)

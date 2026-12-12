@@ -154,6 +154,40 @@
       "minimum": 0,
       "maximum": 1
     },
+    "ci_decision": {
+      "title": "The last CI decision of the host (ReferenceHost.ci_result) for the run revision. A CI fix round consumes a fix-round decision.",
+      "type": "object",
+      "required": [
+        "revision",
+        "action",
+        "reason"
+      ],
+      "properties": {
+        "revision": {
+          "type": "string",
+          "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "continue",
+            "report",
+            "rerun-failed",
+            "fix-round"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "simulated": {
+          "title": "Present only for a scripted CI result (Simulator.ci_result). It is not CI evidence: only a simulated host starts a CI fix round from it.",
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
     "paused": {
       "type": "string",
       "minLength": 1

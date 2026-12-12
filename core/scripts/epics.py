@@ -12,12 +12,60 @@ from runtime import atomic_write, migration_safe_path
 
 STATES = ("backlog", "in-progress", "done")
 SLUG = re.compile(r"[a-z0-9][a-z0-9._-]{0,80}")
+MAX_EPIC_BYTES = 1_000_000
+# `Depends on:`, `**Depends on:**`, `- Depends on:` and `**Depends on**:`, in any letter case.
+DEPENDS_ON = re.compile(r"(?:[-*+]\s+)?(?:\*\*|__)?depends on(?:\*\*|__)?:(?:\*\*|__)?(?P<names>.*)", re.IGNORECASE)
+PENDING_ITEM = re.compile(r"\s*[-*] \[ \]")
 
 
 def epic_path(root, state, slug):
     if state not in STATES or not SLUG.fullmatch(slug):
         raise ValueError("unknown state or unsafe slug")
     return f"docs/epics/{state}/{slug}.md"
+
+
+def read_epics(root):
+    """Read the epics below `docs/epics/{state}/` for a run. The function reads; it never writes.
+
+    Each epic is {"slug", "title", "path", "state", "depends_on", "pending"}: the title is the first
+    `# ` heading (else the slug), `depends_on` lists the slugs of a `Depends on:` line (DEPENDS_ON
+    forms; `none` or `-` is no dependency), and `pending` counts the unchecked `- [ ]` items. A link
+    or junction in the path (`docs`, `docs/epics`, the state folder, the file), a file that is not
+    regular or UTF-8 text, a file over MAX_EPIC_BYTES or an unsafe file name stops the read.
+    """
+    if not Path(root).is_dir():
+        return []
+    epics = []
+    for state in STATES:
+        folder = migration_safe_path(root, f"docs/epics/{state}")
+        if not folder.exists():
+            continue
+        if not folder.is_dir():
+            raise ValueError(f"docs/epics/{state} must be a folder")
+        for found_path in sorted(folder.glob("*.md")):
+            slug = found_path.stem
+            relative = f"docs/epics/{state}/{found_path.name}"
+            if not SLUG.fullmatch(slug):
+                raise ValueError(f"epic file is not a safe, regular text file: {relative}")
+            path = migration_safe_path(root, relative)
+            if not path.is_file():
+                raise ValueError(f"epic file is not a safe, regular text file: {relative}")
+            with path.open("rb") as handle:
+                data = handle.read(MAX_EPIC_BYTES + 1)
+            if len(data) > MAX_EPIC_BYTES:
+                raise ValueError(f"epic file is over the {MAX_EPIC_BYTES}-byte read limit: {relative}")
+            lines = data.decode("utf-8").splitlines()
+            title = next((line[2:].strip() for line in lines if line.startswith("# ")), "") or slug
+            depends_on = []
+            for line in lines:
+                found = DEPENDS_ON.match(line.strip())
+                if found:
+                    for name in (n.strip().strip("`*") for n in found["names"].split(",")):
+                        if name and name.lower() not in {"none", "-"} and name not in depends_on:
+                            depends_on.append(name)
+            epics.append({"slug": slug, "title": title, "path": epic_path(root, state, slug), "state": state,
+                          "depends_on": depends_on, "pending": sum(1 for line in lines if PENDING_ITEM.match(line))})
+    return epics
 
 
 def move_epic(root, slug, source, target, *, index="docs/README.md"):

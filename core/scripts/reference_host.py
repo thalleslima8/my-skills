@@ -8,12 +8,16 @@ from __future__ import annotations
 from pathlib import Path
 import hashlib
 import json
+import os
 import re
+import shutil
 import stat
+import subprocess
 
 import flowpolicy
-from engine import (advance, get_requests, next_fix_round, record_ci, reopen, resume_session, start_composition,
-                    submit)
+from engine import (advance, begin_run, begin_task_run, ci_transition, get_requests, next_fix_round, record_ci,
+                    reopen, resume_session, start_composition, submit)
+from epics import read_epics
 from runtime import (Broker, TrustedContext, atomic_write, migration_safe_path, replace_file_below,
                      schema_check, state_read, state_write)
 
@@ -23,14 +27,27 @@ PROTECTED = frozenset({
 })
 MAX_EDIT_BYTES = 512_000
 OUTPUT_LOGS = 50  # saved output logs kept below state_root/output; older ones are deleted at each save
+HOST_COMMAND_SECONDS = 60
+# The environment of a host command: what Git and the GitHub CLI need to find programs, the user's
+# configuration and a temporary folder. GH_ENV (the GitHub CLI login) goes to `gh` only.
+HOST_ENV = ("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "HOME", "USERPROFILE",
+            "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "TMPDIR", "TEMP", "TMP")
+GH_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
+GITHUB_REMOTE = re.compile(r"(?:https://(?:[^@/\s]+@)?github\.com/|ssh://git@github\.com/|git@github\.com:)"
+                           r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?")
 
 
 class ReferenceHost:
-    """Bind the project and authenticate callers outside this class."""
-    def __init__(self, state_root, project_root, revision):
+    """Bind the project and authenticate callers outside this class.
+
+    `simulated=True` marks a host that plays a scripted run (tests, `Simulator`): only such a host
+    starts a CI fix round from a simulated CI decision.
+    """
+    def __init__(self, state_root, project_root, revision, *, simulated=False):
         self.state_root = Path(state_root)
         self.project_root = Path(project_root)
         self.revision = revision
+        self.simulated = simulated is True
         if self.state_root.resolve().is_relative_to(self.project_root.resolve()):
             raise ValueError("store trusted state outside the project")
 
@@ -59,7 +76,94 @@ class ReferenceHost:
         return state_write(self.state_root, reopen(state, stage, actor.role), digest, "run")
 
     def begin_composition(self, run_id, branch, name, *, task=None):
+        """Test only: store a composition with no start checks. A run starts with `begin_run` or `begin_task_run`."""
         return self.begin(start_composition(run_id, branch, self.revision, name, task=task))
+
+    def begin_run(self, actor, run_id, *, date, default_branch, composition, workflows, names=(), run_here=False):
+        """Start an epic run on this host's revision after the start checks, and store it.
+
+        The host reads the start facts itself (`_start_facts`); the caller gives none of them. The
+        epics come from `docs/epics/` in the project (`epics.read_epics`); `names` selects some of
+        them. `workflows` holds the texts of the project's CI workflow files. Returns the order of
+        the epics, the skipped epics and the epics with nothing pending. Host level only: `ai-dev run`
+        does not call this method yet (step 4).
+        """
+        _, digest, facts = self._start_facts(actor, default_branch)
+        epics = read_epics(self.project_root)
+        state, plan = begin_run(run_id, date=date, default_branch=default_branch, revision=self.revision,
+                                resumable=False, epics=epics, all_epics=epics, composition=composition,
+                                workflows=workflows, run_here=run_here, names=tuple(names), **facts)
+        state_write(self.state_root, state, digest, "run")
+        return plan
+
+    def begin_task_run(self, actor, run_id, *, task, date, default_branch, workflows, run_here=False):
+        """Start a task run from a task text with the same start checks as `begin_run`, and store it.
+
+        Host level only: `ai-dev run` does not call this method yet (step 4).
+        """
+        _, digest, facts = self._start_facts(actor, default_branch)
+        state = begin_task_run(run_id, task=task, date=date, default_branch=default_branch, revision=self.revision,
+                               resumable=False, workflows=workflows, run_here=run_here, **facts)
+        return state_write(self.state_root, state, digest, "run")
+
+    def _start_facts(self, actor, default_branch):
+        """Return (stored run, its digest, start facts) that this host reads now.
+
+        The facts are the working tree (`git status --porcelain --untracked-files=all`), a GitHub
+        `origin` URL (`git remote get-url origin`), the GitHub CLI login (`gh auth status`) and the
+        agent calls that the stored run counts for this session. The Git commands carry
+        `-c core.fsmonitor=false`, and `--untracked-files=all` overrides `status.showUntrackedFiles`:
+        the clone's configuration cannot hide an untracked file or run its fsmonitor program. The
+        commands go through `run_vcs`. A stored run that is not complete is never replaced: the
+        host resumes it.
+        """
+        if actor.role != "orchestrator":
+            raise PermissionError("only the host's orchestrator starts a run")
+        stored, digest = state_read(self.state_root, "run")
+        if stored and not stored.get("completed"):
+            raise ValueError("a stored run is not complete: resume it, do not start another run")
+
+        def read(*argv):
+            return self.run_vcs(actor, argv, self._host_command, default_branch=default_branch, whole=True)
+
+        git = ("git", *flowpolicy.GIT_NO_FSMONITOR)
+        status = read(*git, "status", "--porcelain", "--untracked-files=all")
+        if status["returncode"] != 0:
+            raise ValueError("the host could not read the working tree: " + status["stderr"].strip()[:200])
+        origin = read(*git, "remote", "get-url", "origin")
+        login = read("gh", "auth", "status")
+        github = {"remote": origin["returncode"] == 0 and bool(GITHUB_REMOTE.fullmatch(origin["stdout"].strip())),
+                  "authenticated": login["returncode"] == 0}
+        calls = stored.get("agent_calls", 0) if stored else 0
+        return stored, digest, {"porcelain": status["stdout"], "github": github, "session_agent_calls": calls}
+
+    def _host_command(self, argv):
+        """Run one checked Git or GitHub CLI command in the project folder, without a shell.
+
+        The program comes from PATH, never from the project folder. A program that is not found
+        returns code 127, and a command that does not end in time returns code 124. A Git command
+        starts with `-c core.fsmonitor=false` (`flowpolicy.GIT_NO_FSMONITOR`), else the host refuses
+        it. The child gets only the environment variables in HOST_ENV, and `gh` also those in
+        GH_ENV: no GIT_* variable and no token reaches Git.
+        """
+        tool = flowpolicy.TOOL.fullmatch(argv[0])
+        if tool is None:
+            raise ValueError("the host runs only git or gh: " + argv[0])
+        git = tool["tool"].lower() == "git"
+        if git and tuple(argv[1:3]) != flowpolicy.GIT_NO_FSMONITOR:
+            raise ValueError("the host runs Git in the project only with -c core.fsmonitor=false")
+        names = HOST_ENV if git else HOST_ENV + GH_ENV
+        environment = {name: os.environ[name] for name in names if name in os.environ}
+        program = shutil.which(argv[0], path=environment.get("PATH"))
+        if program is None or Path(program).resolve().is_relative_to(self.project_root.resolve()):
+            return {"returncode": 127, "stdout": "", "stderr": argv[0] + " was not found outside the project"}
+        try:
+            done = subprocess.run([program, *argv[1:]], cwd=self.project_root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                                  timeout=HOST_COMMAND_SECONDS, env=environment)
+        except subprocess.TimeoutExpired:
+            return {"returncode": 124, "stdout": "", "stderr": argv[0] + " did not end in time"}
+        return {"returncode": done.returncode, "stdout": done.stdout, "stderr": done.stderr}
 
     def advance_workflow(self, actor):
         state, digest = state_read(self.state_root, "run")
@@ -83,16 +187,46 @@ class ReferenceHost:
         state, _ = state_read(self.state_root, "run")
         return state
 
+    def ci_result(self, actor, run, *, simulated=False):
+        """Judge the CI result of the stored run revision, and store the decision for that revision.
+
+        `run` is the CI run that the host read ({"conclusion", "head_sha", "failure_summary"}), or
+        None when it found none. A result for another commit counts as no result. The re-run
+        counter (`ci_reruns`) and the decision (`ci_decision`) stay with the run after a restart.
+        `simulated=True` marks a scripted result (`Simulator.ci_result`): the stored decision then
+        carries `"simulated": true`. Only a `fix-round` decision for the run revision permits a CI
+        fix round. Returns the decision.
+        """
+        state, digest = state_read(self.state_root, "run")
+        self._current(state)
+        new, decision = ci_transition(state, run, actor.role)
+        stored = {"revision": state["revision"], "action": decision["action"], "reason": decision["reason"]}
+        if simulated is not False:
+            stored["simulated"] = True
+        state_write(self.state_root, {**new, "ci_decision": stored}, digest, "run")
+        return decision
+
     def start_fix_round(self, actor, kind):
         """Move the stored run to this host's corrected revision.
 
         The stored counters apply after a restart. An exhausted budget is
-        written to the run as a blocker before the error.
+        written to the run as a blocker before the error. A CI round needs the
+        `fix-round` decision of `ci_result` for the run revision; the round
+        consumes it. A simulated decision permits a CI round only on a
+        simulated host.
         """
         state, digest = state_read(self.state_root, "run")
         if not state:
             raise ValueError("no run to correct")
+        decision = state.get("ci_decision", {})
+        if kind == "ci" and "blocker" not in state and (
+                decision.get("action") != "fix-round" or decision.get("revision") != state["revision"]):
+            raise ValueError("a CI fix round needs a failed CI result for the run revision: give it to ci_result")
+        if kind == "ci" and "blocker" not in state and "simulated" in decision and not self.simulated:
+            raise ValueError("a simulated CI result is not CI evidence: it starts no CI fix round on this host")
         new = next_fix_round(state, kind, actor.role, self.revision)
+        if kind == "ci" and "blocker" not in new:
+            new = {k: v for k, v in new.items() if k != "ci_decision"}
         digest = state_write(self.state_root, new, digest, "run")
         if "blocker" in new:
             raise ValueError("run is blocked: " + new["blocker"])

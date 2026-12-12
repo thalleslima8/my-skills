@@ -27,6 +27,9 @@ GIT_GLOBAL_FLAGS = {"-p", "--paginate", "-P", "--no-pager", "--no-replace-object
                     "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs",
                     "--no-optional-locks"}
 GIT_CONFIG_OPTIONS = {"-c", "--config-env", "--exec-path"}  # these change configuration, hooks or programs
+# The one configuration option a command may carry, as these two argv items before the subcommand. It
+# stops the program that the clone's `core.fsmonitor` names from running. Every other `-c` is refused.
+GIT_NO_FSMONITOR = ("-c", "core.fsmonitor=false")
 GH_REPOSITORY = {"-R", "--repo", "--hostname"}  # gh finds the repository from the clone; another one is refused
 TOOL = re.compile(r"(?i)(?P<tool>git|gh)(?:\.exe)?")  # argv[0] exactly: no path, so the executor runs that name
 REF_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*")  # one ref: no wildcard, `+`, `:`, `^` or `~`
@@ -165,6 +168,12 @@ def _ls_remote_errors(options, positional, **_):
     return ["ls-remote reads only origin"] if positional and positional[0] != "origin" else []
 
 
+def _remote_errors(options, positional, **_):
+    if positional != ["get-url", "origin"]:
+        return ["git remote only reads the URL of origin: git remote get-url origin"]
+    return []
+
+
 def _branch_list_errors(options, positional, **_):
     if positional and not any(name in {"--list", "-l"} for name, _ in options):
         return ["git branch only lists branches in a run"]
@@ -290,6 +299,7 @@ GIT_COMMANDS = {
                       "-n|--max-count", COUNTS),
     "ls-files": _spec("--others -o --exclude-standard --cached -c --modified -m --deleted -d -z "
                       "--error-unmatch --full-name --stage -s --unmerged -u"),
+    "remote": _spec("", check=_remote_errors),
     "ls-remote": _spec("--heads --branches --tags --refs --symref -q --quiet --exit-code", check=_ls_remote_errors),
     "branch": _spec("--show-current --list -l -a --all -r --remotes -v -vv --no-color",
                     "--format --sort --contains --merged --no-merged --points-at", check=_branch_list_errors),
@@ -339,13 +349,19 @@ GH_REASONS = {("pr", "merge"): "never merge or close a pull request: a person de
 
 
 def _git_command(args):
-    """Split `git [global options] <subcommand> <arguments>`. Refuse an option the host cannot judge."""
+    """Split `git [global options] <subcommand> <arguments>`. Refuse an option the host cannot judge.
+
+    `-c core.fsmonitor=false` (GIT_NO_FSMONITOR) is the one configuration option that passes.
+    """
     i = 0
     while i < len(args):
         arg = args[i]
         if not arg.startswith("-"):
             return arg, args[i + 1:]
         name = arg.split("=", 1)[0]
+        if tuple(args[i:i + 2]) == GIT_NO_FSMONITOR:
+            i += 2
+            continue
         if arg in GIT_CONFIG_OPTIONS or name in GIT_CONFIG_OPTIONS:
             raise ValueError("never change the Git configuration or programs in a run command: " + arg)
         if name in {"-C", "--git-dir", "--work-tree", "--namespace", "--bare"} or arg.startswith("-C"):

@@ -46,6 +46,20 @@ class Simulator:
             done.append(stage)
         return done
 
+    def ci_result(self, actor):
+        """Give the scripted `ci` entry to the host as the CI run of the stored revision.
+
+        The result is simulated, not CI evidence: the decision comes back with `"simulated": True`,
+        and the host stores it with that marker, so only a simulated host starts a CI fix round from
+        it. `"@revision"` in the entry stands for the revision of the stored run.
+        """
+        if "ci" not in self.script:
+            raise LookupError("no scripted CI result")
+        entry = self._entry("ci")
+        run = None if entry is None else json.loads(json.dumps(entry).replace(
+            "@revision", self.host.run_state()["revision"]))
+        return {**self.host.ci_result(actor, run, simulated=True), "simulated": True}
+
     def run_composition(self, actor, context=None, limit=20):
         """Run the open workflow, then advance, until the composition completes or a stage stops."""
         for _ in range(limit):

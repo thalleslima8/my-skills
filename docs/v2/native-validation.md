@@ -28,6 +28,9 @@ actual output; redact tokens and omit raw prompts from evidence.
    Re-run after each independently verified condition is addressed.
 7. Compare a v1 baseline task with the v2 outcome. Capture normalized token
    counts only if supplied; unknown fields remain null. Do not merge.
+8. Validate each parity row marked native `yes` in `docs/v2/parity.md`. A row
+   becomes `verified` only with native evidence; `scripts/parity.py check`
+   refuses `verified` on a native-required row.
 
 Status: not run in native Claude Code or Copilot within the Dot cloud. Do not
 count deterministic test results for these steps.

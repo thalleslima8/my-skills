@@ -1,9 +1,63 @@
 # Obligations still missing
 
-No row of `evals/parity/obligations.txt` is marked `missing`. Each row names a destination and an
-enforcement level. 72 of the 180 rows have no evaluation yet (`-`). No row is marked `verified`.
+The independent review of the 180 rows of `evals/parity/obligations.txt` (reviewer calls R1-R8,
+one verdict per row in `evals/parity/review.txt`) found 11 gaps.
+10 of the 180 rows are marked `missing`: FLOW-07, DOD-06, DOD-07, REV-02, REV-08, REV-14,
+ROLE-01, ROLE-05, ROLE-15 and USE-01.
+Their enforcement is `none` and their evaluation is `-`. Their destination column keeps the file
+that the matrix named before the review; that file does not carry the whole obligation. The
+eleventh gap, FLOW-10, is a wrong citation: `core/scripts/reference_host.py` carries the
+obligation, so the row stays `partial` with the corrected destination and evaluation.
+76 of the 180 rows have no evaluation yet (`-`). No row is marked `verified`.
 
-The last four rows that stayed missing (ROLE-04, ROLE-10, ROLE-13, PR-05) were closed as follows:
+## Changes from the independent review
+
+| ID | Change | Verdict (reviewer) | Reviewer reason |
+|---|---|---|---|
+| FLOW-04 | status `partial` → `equivalent-unverified` | status-corrected:equivalent-unverified (R1) | Push, pull-request, none and paths filter derived from real workflow files through the CLI each invocation; whole obligation carried. |
+| FLOW-07 | enforcement `code` → `none`; evaluation `test_flowpolicy.EpicOrderTest.test_dependencies_order_each_folder_and_in_progress_goes_first` → `-`; status `partial` → `missing` | gap (R1) | Dependency order carried; ordering round (architect and analyst, order reason in PR) absent from core; no Depends-on parser. |
+| FLOW-10 | destination `core/scripts/runtime.py` → `core/scripts/reference_host.py`; evaluation `test_runtime.RuntimeTest.test_atomic_state_revision_and_conflict` → `test_run.RunCommandTest.test_simulated_run_uses_the_pinned_engine_and_resumes_from_stored_state` | gap (R1) | citation corrected. Cited runtime test checks revision conflict, not location; obligation carried by reference_host.py:34 and test_run.py:154. Correct the citation. |
+| REG-02 | status `partial` → `equivalent-unverified` | status-corrected:equivalent-unverified (R1) | ADRs, glossary, other agent rule files, PR template listed; superseded ADR excluded. Whole source list carried, prompt only. |
+| REG-03 | status `partial` → `equivalent-unverified` | status-corrected:equivalent-unverified (R1) | ID or file:line, level, exact strength and every condition kept; equals never soften, widen or drop. Prompt only. |
+| REG-06 | status `partial` → `equivalent-unverified` | status-corrected:equivalent-unverified (R1) | Nested copies read and a nested file applies to its subtree. Whole obligation carried, prompt only. |
+| REG-07 | status `partial` → `equivalent-unverified` | status-corrected:equivalent-unverified (R1) | ID and bilingual levels in register; evidence schema requires rule on each finding. Carried, no native evidence. |
+| REG-08 | status `partial` → `equivalent-unverified` | status-corrected:equivalent-unverified (R1) | Skip removed rule and never reuse its ID carried; struck-through marker form not named. Prompt only. |
+| PLAN-01 | status `equivalent-unverified` → `partial` | status-corrected:partial (R2) | Plan precedes implement only inside compositions; a bare implement-slice run starts without a plan; cited test checks readiness gate, not ordering. |
+| PLAN-07 | destination `core/skills/register-rules/SKILL.md` → `core/skills/plan-slices/SKILL.md` | confirmed-partial (R2) | Raising is in plan-slices:21, not the cited register-rules (which covers approval); destination column should name plan-slices. |
+| PLAN-08 | status `equivalent-unverified` → `partial` | status-corrected:partial (R2) | Allowlist denies architect product writes, but cited test exercises tester and orchestrator only; no test asserts architect/planner write denial. |
+| IMPL-08 | status `equivalent-unverified` → `partial` | status-corrected:partial (R2) | Broker enforces path scope only; no unasked comments/docstrings/annotations and extension-first are absent from core. |
+| IMPL-13 | status `equivalent-unverified` → `partial` | status-corrected:partial (R2) | Status enum is one of done/blocked/handoff; schema forbids extra fields, so BLOCKED questions and DONE evidence lines have no carrier; cited test checks reopen only. |
+| IMPL-15 | evaluation `-` → `test_reference_host.VcsGatewayTest.test_only_the_orchestrator_may_run_them` | confirmed-equivalent-unverified (R2) | Only orchestrator runs Git; developer has no git operation. Evaluation column should cite VcsGatewayTest.test_only_the_orchestrator_may_run_them. |
+| DOD-06 | enforcement `prompt` → `none`; status `partial` → `missing` | gap (R3) | Whole suite and formatter carried; linter and "a new warning is a failure" absent from every v2 skill, policy and script. |
+| DOD-07 | enforcement `code` → `none`; evaluation `test_engine.EngineTest.test_invalid_role_or_missing_evidence_is_rejected` → `-`; status `partial` → `missing` | gap (R3) | No check of Verify, Rules, Obligations, Claims, Gaps fields; no once-per-epic limit; cited test checks role and empty evidence on mediate frame. |
+| MED-01 | status `equivalent-unverified` → `partial` | status-corrected:partial (R3) | Filter exists, but the test's role_scopes already omit the opinion, so it passes without engine.py:270-271; filter is untested. |
+| GRILL-02 | status `equivalent-unverified` → `partial` | status-corrected:partial (R4) | Text verbatim, but CLI refuses every extension and adapters do not render them; check_round runs only in tests, no host calls it. |
+| GRILL-04 | status `equivalent-unverified` → `partial` | status-corrected:partial (R4) | Anchor present verbatim, but the extension cannot be installed (CLI refuses extensions, adapters skip them); no v2 session receives it. |
+| DOM-01 | status `equivalent-unverified` → `partial` | status-corrected:partial (R4) | Text verbatim and anchor tested, but the extension is not installable in v2, so no session carries the obligation. |
+| DOM-02 | status `equivalent-unverified` → `partial` | status-corrected:partial (R4) | Text verbatim and anchor tested, but the extension is not installable in v2, so no session carries the obligation. |
+| DOM-04 | status `equivalent-unverified` → `partial` | status-corrected:partial (R4) | Text verbatim, but extension not installable; mediate-decisions:19 records DA entries without the ADR two-way link. |
+| IFACE-01 | status `equivalent-unverified` → `partial` | status-corrected:partial (R4) | Text verbatim and anchor tested, but the extension is not installable and no agent profile lists it. |
+| IFACE-02 | status `equivalent-unverified` → `partial` | status-corrected:partial (R4) | Text verbatim and anchor tested, but the extension is not installable; parallel sub-agents also need native tools. |
+| IFACE-03 | status `equivalent-unverified` → `partial` | status-corrected:partial (R4) | Text verbatim and anchor tested, but the extension is not installable in v2. |
+| IFACE-04 | status `equivalent-unverified` → `partial` | status-corrected:partial (R4) | Text verbatim (user picks; architect picks, analyst validates), but the extension is not installable and no workflow stage routes it. |
+| IFACE-05 | status `equivalent-unverified` → `partial` | status-corrected:partial (R4) | Text verbatim and anchor tested, but the extension is not installable in v2. |
+| RES-01 | status `partial` → `equivalent-unverified` | status-corrected:equivalent-unverified (R4) | Whole rule stated ("Two handoffs without a new finished item stop the run") in a skill the orchestrator loads; prompt in v1 too. |
+| REV-02 | enforcement `code` → `none`; evaluation `test_policy_wiring.RunRulesTest.test_independent_reviewers_get_no_view_of_each_other` → `-`; status `partial` → `missing` | gap (R5) | Test isolates security from change reviewer; standards and spec axes both run in one assess-change reviewer context. |
+| REV-08 | enforcement `prompt` → `none`; status `partial` → `missing` | gap (R5) | Documented-rule-wins carried; baseline smell list and baseline-alone mode when no standards exist are absent from core. |
+| REV-09 | evaluation `test_runtime.RuntimeTest.test_isolation_and_role_runtime_enforcement` → `test_broker_prototype.BrokerPrototypeTest.test_read_only_role_cannot_edit` | confirmed-equivalent-unverified (R5) | Cited test_runtime:53 exercises tester/orchestrator, not reviewer; replace evaluation with test_broker_prototype read-only test. |
+| REV-10 | status `equivalent-unverified` → `partial` | status-corrected:partial (R5) | Critical-severity branch precedes MUST exception check, so a critical MUST is never releasable; exception needs signed approval, not DA/ADR. |
+| REV-14 | enforcement `code` → `none`; evaluation `test_policy_wiring.RunRulesTest.test_the_gate_snapshot_gives_the_delta_and_late_findings_are_outside_it` → `-`; status `partial` → `missing` | gap (R5) | snapshot and snapshot_delta have no caller in core, cli or adapters; no gate stores a snapshot or derives late flags. |
+| CI-03 | evaluation `test_reference_host.ReferenceHostTest.test_fix_rounds_survive_restart_and_exhaustion_blocks_the_run` → `test_policy_wiring.CiTransitionTest.test_a_real_failure_goes_to_a_fix_round_and_the_third_round_blocks` | confirmed-partial (R6) | Cited test exhausts review rounds only; CI exhaustion and return to delivery gate shown in test_policy_wiring:114. Counter is per run state, not per epic. |
+| PR-03 | status `equivalent-unverified` → `partial` | status-corrected:partial (R6) | Only begin_feedback_run checks a caller-set requested flag; run_vcs still allows gh pr view -c and gh api reads at any time, so polling is possible. |
+| PR-07 | status `equivalent-unverified` → `partial` | status-corrected:partial (R6) | Merge and branch deletion refused; business_approval_errors has no production caller, so business approval is not enforced. |
+| ROLE-01 | enforcement `prompt` → `none`; status `partial` → `missing` | gap (R7) | No v2 destination tells the analyst to challenge or disprove before validating; profile mission only specifies and assesses. |
+| ROLE-05 | enforcement `prompt` → `none`; status `partial` → `missing` | gap (R7) | Assessment reviews the approved diff after implementation; architect skills carry no security implications at design time. |
+| ROLE-15 | enforcement `code` → `none`; status `partial` → `missing` | gap (R7) | Nothing checks settings.json permission content; write-infra-scope checks path scope only; no test exercises the infra role. |
+| USE-01 | enforcement `code` → `none`; evaluation `test_runtime.RuntimeTest.test_unknown_usage_is_not_zero` → `-`; status `partial` → `missing` | gap (R8) | No session field in schema; aggregate groups provider/role/stage only; no transcript reader, CLI or caller. Cited test checks schema only. |
+
+## Rows closed before the review
+
+The last four rows that stayed missing before the review (ROLE-04, ROLE-10, ROLE-13, PR-05) were closed as follows:
 
 | ID | Obligation | V2 enforcement | Limit |
 |---|---|---|---|

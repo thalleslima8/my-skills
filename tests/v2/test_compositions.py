@@ -33,6 +33,11 @@ def evidence(**changes):
 BRANCH = "flow/2026-12-06"
 
 
+def red(revision):
+    """A synthetic failed CI run of `revision` with a real (not infrastructure) failure."""
+    return dict(conclusion="failure", head_sha=revision, failure_summary="assertion failed in test_export")
+
+
 def policy(**changes):
     """Trusted facts about the working copy at the delivery gate."""
     facts = dict(branch="@branch", head="@revision", porcelain="", default_branch="main",
@@ -71,8 +76,8 @@ class CompositionTest(unittest.TestCase):
         self.scopes = {role: ["question", "rules", "scope", "source_refs"]
                        for role in ("analyst", "architect", "orchestrator")}
 
-    def host(self, revision):
-        return ReferenceHost(self.base / "state", self.base / "project", revision)
+    def host(self, revision, simulated=False):
+        return ReferenceHost(self.base / "state", self.base / "project", revision, simulated=simulated)
 
     def simulate(self, name, script, revision=REV[0], begin=True):
         host = self.host(revision)
@@ -156,6 +161,7 @@ class CompositionTest(unittest.TestCase):
         self.assertTrue(final["completed"])
         self.assertEqual(final["requirements"], REQUIREMENTS)
         # CI fails after delivery: the CI round keeps the criteria, and its gates judge them again.
+        self.assertEqual(fixed.ci_result(ORCH, red(REV[1]))["action"], "fix-round")
         ci = self.host(REV[2])
         ci.start_fix_round(ORCH, "ci")
         self.assertEqual((ci.run_state()["composition"]["detour"], ci.run_state()["requirements"]),
@@ -213,10 +219,14 @@ class CompositionTest(unittest.TestCase):
     def test_ci_failure_runs_delta_review_and_the_delivery_gate_again(self):
         host, _, state = self.simulate("pr-feedback", happy())
         self.assertTrue(state["completed"])
-        failed = self.host(REV[1])
-        # CI fails after delivery: the stored delivery gate result permits a CI round.
+        failed = self.host(REV[1], simulated=True)  # a scripted CI result permits a round only on a simulated host
+        # CI fails after delivery: the stored delivery gate result and a failed CI result permit a CI round.
         stored = failed.run_state()
         self.assertEqual(stored["revision"], REV[0])
+        with self.assertRaisesRegex(ValueError, "needs a failed CI result"):
+            failed.start_fix_round(ORCH, "ci")
+        decision = Simulator(host, {"ci": red("@revision")}, self.scopes).ci_result(ORCH)
+        self.assertEqual((decision["action"], decision["simulated"]), ("fix-round", True))
         failed.start_fix_round(ORCH, "ci")
         state = failed.run_state()
         self.assertEqual((state["workflow"], state["composition"]["detour"]), ("review-delta", "ci"))

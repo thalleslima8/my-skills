@@ -61,6 +61,28 @@ The start event is harness evidence. The model's own report is not.
 | T13 | Evidence refers to old or uncommitted content | Per-file expected digest only | OPEN: needs a tree digest |
 | T14 | A native session runs Git or GitHub around the delivery rules | No Git path in a session: `launcher.launch_errors` checks the final argv and files (broker tools only, `--tools ""`, no setting source, broker as the only MCP server, the planned `mcp.json` path, broker command and arguments, `broker.json` with a scope inside the project and no `.git` part, `vcs: host-only`). Git runs only through `ReferenceHost.run_vcs` (orchestrator, `flowpolicy.git_errors`: an allowlist that fails closed, refuses an unknown tool, subcommand, option or form, a tool path, another repository, work tree or host and a repeated option value, allows a push only as `git push [-u] origin <run-branch>`, refuses `config`, `update-ref`, `checkout`, `clean`, `reset` and a fetch that writes a local branch, and allows `gh api` only for reads and one review-thread reply, in a GraphQL document that it lexes like the server) (DA-022) | Git absent by construction, tested on the plan. Native enforcement NOT VALIDATED (e5) |
 
+## Restriction: files over 64,000 bytes (submitted for maintainer acceptance)
+
+Status: SUBMITTED FOR MAINTAINER ACCEPTANCE. The maintainer has NOT accepted
+this restriction (DA-029).
+
+- Limit: the broker `read_file` returns a file up to 64,000 bytes whole with
+  its digest (`READ_LIMIT`, `prototypes/e13/broker_mcp.py:21`). A larger file
+  returns a marked slice with no digest (DA-024, PROVISIONAL). `propose_edit`
+  refuses to replace a file larger than `READ_LIMIT`
+  (`prototypes/e13/broker_mcp.py:83-84`). The reference host alone allows
+  512,000 bytes (`MAX_EDIT_BYTES`, `core/scripts/reference_host.py`).
+- Consequence: a native role cannot change a text file over 64,000 bytes. The
+  host operator makes that change outside the session.
+- Reason: no new broker tool. A new tool is an unvalidated capability
+  (DA-022), and a whole-file replacement from a partial read would bind the
+  edit to content that the role did not see.
+- Alternative, if the maintainer wants one: a replacement of one unique old
+  text with a new text, bound to the digest of the whole file, as a separate
+  epic with native validation.
+- Tests: `tests/v2/test_broker_prototype.py` (`BrokerReadLimitTest`), over
+  the protocol only. No native session tried a change to such a file.
+
 ## Proposals that need approval
 
 1. **Bridge.** Continue with the MCP broker, started by a launcher. This is the
