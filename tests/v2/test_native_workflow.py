@@ -610,6 +610,9 @@ class OtherEntriesTest(Project):
         self.flow("attach", "001-greeting")
         self.assertEqual(self.state()["spec_id"], "001-greeting")
         self.assertEqual(self.status_line(), "Refining")
+        self.typed("v2-stop", "abort")
+        self.typed("v2-feature", "001-greeting")
+        self.assertEqual(self.status_line(), "Approved")
 
     def test_one_run_at_a_time_and_stop_frees_normal_use(self):
         self.typed("v2-task", REQUEST)

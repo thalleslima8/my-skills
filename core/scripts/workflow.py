@@ -290,8 +290,15 @@ def start(root, entry, argument, *, session_id):
                           "/v2-spec, then type /v2-approve " + spec_id + " "
                           + specs.baseline_digest(specs.read_spec(root, spec_id))[:12])
         state["spec_id"] = spec_id
+        _settle(root, spec_id)
     save(root, state, digest)
     return state
+
+
+def _settle(root, spec_id):
+    """An approval that still matches ends a revision that changed no approved section."""
+    if specs.field(specs.read_spec(root, spec_id), "Status") == "Refining" and is_approved(root, spec_id):
+        specs.set_status(root, spec_id, "Approved")
 
 
 def suspend(root, *, abort=False):
@@ -891,6 +898,8 @@ def advance(root):
     if state["phase"] == "specify" and not is_approved(root, spec_id):
         approve_spec(root, spec_id, specs.baseline_digest(specs.read_spec(root, spec_id)),
                      session_id=state["run_id"], basis="initial-request")
+    if state["phase"] in {"specify", "approval"}:
+        _settle(root, spec_id)
     if index + 1 == len(phases):
         state = {**state, "status": "completed"}
         if spec_id and state["entry"] in {"feature", "task", "bugfix", "pr-feedback"}:
