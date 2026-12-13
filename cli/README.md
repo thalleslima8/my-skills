@@ -19,6 +19,43 @@ the network.
 
 The contract of the configuration and lock files is in `docs/v2/e15-contracts.md`.
 
+## Native workflows
+
+`init` also writes the project hooks in `.claude/settings.json`. The CLI manages only the hook entries
+whose command starts with `ai-dev hook `; other settings stay yours. The hooks need `ai-dev`, Git and a
+POSIX shell (Git Bash on Windows) on `PATH`; `ai-dev doctor` reports them.
+
+In the project, declare the commands and the test data in `.ai-dev/config.json`:
+
+```json
+{"commands": {"test": {"argv": ["python", "-m", "unittest"]}}, "testing": {"data": "synthetic"}}
+```
+
+Set `testing.data` to `synthetic` or `disposable` only when the tests cannot reach production data or
+services. Without it, `ai-dev flow verify` refuses to run. Optional keys: `models` (per role), `limits`
+and `extensions`. Apply a change with `ai-dev upgrade`.
+
+```sh
+ai-dev spec new greeting --reduced
+ai-dev spec check 001-greeting
+ai-dev spec digest 001-greeting
+ai-dev flow status
+```
+
+The run state is in `.ai-dev-state/`, which Git ignores. Approvals are in `<home>/approvals/`, outside
+the project.
+
+What the hooks enforce, and what they do not:
+
+- Enforced during an active run, for the main session and subagents: the write paths per role and phase,
+  a short allow list of `ai-dev`, `git` and `gh` commands, no read of credential files, and the gates of
+  `ai-dev flow next`.
+- Behavioural only: skill and role instructions, and the order of work inside a phase.
+- Not a security boundary: the hooks do not isolate the operating system. A person or a process outside
+  the harness can change files. `bypassPermissions` mode is not supported and was not validated.
+- A role cannot run other programs during a run. Run project tools, code generators and extension
+  scripts outside a run.
+
 Migration installs v2 alongside v1. It does not convert in-progress v1 state
 or remove legacy assets. Existing project guidance remains yours. If absent,
 the CLI creates a project-owned AGENTS.md that rollback deliberately retains.

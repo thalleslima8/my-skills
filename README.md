@@ -127,14 +127,23 @@ Before adding something new, read [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) â
 
 ## Portable v2 (draft)
 
-See the [architecture](docs/v2/architecture.md), [delivery backlog](docs/v2/backlog.md),
-[validation evidence](docs/v2/evidence.md), and [ai-dev command guide](cli/README.md).
-The existing marketplace setup remains supported. Generated v2 profiles are
-opt-in and read-only until a trusted execution host is connected.
+v2 runs inside native Claude Code. `ai-dev init` installs seven workflow commands, eight role profiles,
+their skills and three project hooks:
 
-Status of v2 on this branch: the release is blocked. A project pins an exact
-version with `.ai-dev/config.json` and `.ai-dev/lock.json` (see the
-[E15 contract](docs/v2/e15-contracts.md)). `ai-dev run` does not start native
-model sessions yet; `--simulate` runs scripted stages through the trusted host.
-The [parity matrix](docs/v2/parity.md) shows which legacy obligations have no
-verified v2 equivalent. Nothing in it is verified with a model.
+| Command | Purpose |
+|---|---|
+| `/v2-spec` | Refine a request into an approved specification |
+| `/v2-feature` | Plan, implement, verify, review and deliver an approved specification |
+| `/v2-task` | A small change with a reduced specification |
+| `/v2-bugfix` | Diagnose, specify, fix and review a defect |
+| `/v2-review` | Review a change without modifying product code |
+| `/v2-pr-feedback` | Triage and resolve pull request comments |
+| `/v2-resume` | Continue a stopped run from its checkpoint |
+
+`/v2-approve` records an approval that you type, and `/v2-stop` ends or suspends a run.
+See the [ai-dev command guide](cli/README.md) for setup and for the limits of the enforcement, the
+[specification](specs/README.md) for the approved scope and the
+[evidence ledger](specs/evidence.md) for what is verified and what is not.
+
+The v2 commands do not replace the v1 marketplace plugins, which stay supported. No v2 release is
+published. The GitHub Copilot adapter is not validated natively. Merge always needs a person.

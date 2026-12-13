@@ -184,3 +184,203 @@ Preliminary mapping of all 180 historical obligations at 610fac2 to approved v2 
 | USE-01 | Report usage per session and agent kind | REQ-035, REQ-036 | AC-11 | R — reconcile required or equivalent behavior against mapped scope |
 | USE-02 | Compare calls, context size and reviews between versions | REQ-035, REQ-036 | AC-11 | U — retain optional extension or obtain explicit owner disposition before removing behavior |
 | LIC-01 | Keep license and attribution of reused content | REQ-002, REQ-033 | AC-01, AC-11 | R — preserve safety/licensing constraint, verify applicable outcome |
+
+## Final dispositions (T-21)
+
+This section replaces the preliminary column above. It records the destination of each obligation in native v2. It is a mapping from source and deterministic tests, not a behavioural parity proof: no 180 native model runs exist.
+
+| Disposition | Meaning | Count |
+|---|---|---|
+| native gate | Enforced by hook, gate or CLI | 56 |
+| native instruction | A skill or role instruction; a model can fail to follow it | 68 |
+| optional extension | Available when the project selects the extension | 35 |
+| superseded | Internal mechanism replaced; no approved behaviour lost | 15 |
+| v1 only | Not in native v2; the unchanged v1 plugin keeps it | 6 |
+
+Limits that apply to the rows above:
+
+- Extension scripts cannot run while a native run is active, because the shell allows `ai-dev`, `git` and `gh` only. Use them outside a run.
+- The `v1 only` rows need the owner's disposition at G2: FLOW-06, FLOW-07, FLOW-08, ROLE-15, EF-01, USE-02.
+
+| Legacy ID | Disposition | Evidence or rationale |
+|---|---|---|
+| FLOW-01 | superseded | The harness owns session context. A run keeps its own state; `core/scripts/workflow.py`; `test_native_workflow` |
+| FLOW-02 | superseded | Pre-existing changes are recorded at start and excluded from the run scope check (`core/scripts/workflow.py`; `test_native_workflow`) |
+| FLOW-03 | superseded | No pre-flight probe. `ai-dev flow ci` refuses when `gh` fails and assumes no success |
+| FLOW-04 | native gate | `flowpolicy.ci_mode` used by `ai-dev flow ci`; `CiTest` |
+| FLOW-05 | native gate | Project `commands` in `.ai-dev/config.json`; `ai-dev flow verify` runs them |
+| FLOW-06 | v1 only | A native run has one specification. Multi-epic runs stay in v1 `/flow` |
+| FLOW-07 | v1 only | A native run has one specification. Multi-epic runs stay in v1 `/flow` |
+| FLOW-08 | v1 only | A native run has one specification. Multi-epic runs stay in v1 `/flow` |
+| FLOW-09 | native gate | `ai-dev flow branch`; delivery on the default branch is refused (`core/scripts/guard.py`; `test_native_workflow`) |
+| FLOW-10 | native gate | `.ai-dev-state/` with its own ignore file (`core/scripts/workflow.py`; `test_native_workflow`) |
+| FLOW-11 | native gate | Optional `models` per role in the configuration, rendered into role profiles; `test_adapters` |
+| FLOW-12 | superseded | One run per project is enforced. The order of role launches is instruction only |
+| FLOW-13 | native gate | Only the orchestrator profile has the `Agent` tool; `test_adapters` |
+| REG-01 | native instruction | `core/skills/register-rules/SKILL.md` |
+| REG-02 | native instruction | `core/skills/register-rules/SKILL.md` |
+| REG-03 | native instruction | `core/skills/register-rules/SKILL.md` |
+| REG-04 | superseded | The register is built for each run; reuse is instruction only (`register-rules`) |
+| REG-05 | native instruction | `core/skills/register-rules/SKILL.md` |
+| REG-06 | native instruction | `core/skills/register-rules/SKILL.md` |
+| REG-07 | native instruction | `core/skills/register-rules/SKILL.md` |
+| REG-08 | native instruction | `core/skills/register-rules/SKILL.md` |
+| REG-09 | native instruction | `core/skills/register-rules/SKILL.md` |
+| PLAN-01 | native gate | A product write is refused before approval and before the implement phase (`core/scripts/guard.py`; `test_native_workflow`) |
+| PLAN-02 | superseded | Entry points choose the phases; `/v2-task` uses a reduced specification |
+| PLAN-03 | native instruction | `core/skills/plan-slices/SKILL.md` |
+| PLAN-04 | native instruction | `core/skills/plan-slices/SKILL.md` |
+| PLAN-05 | native instruction | `core/skills/plan-slices/SKILL.md` |
+| PLAN-06 | native instruction | `core/skills/plan-slices/SKILL.md` |
+| PLAN-07 | native instruction | `core/skills/plan-slices/SKILL.md` |
+| PLAN-08 | native gate | The architect writes specification files only (`core/scripts/guard.py`; `test_native_workflow`) |
+| PLAN-09 | native instruction | `plan-slices`, section Slices |
+| PLAN-10 | native instruction | `mediate-decisions`; open questions also block approval (`core/scripts/workflow.py`; `test_native_workflow`) |
+| IMPL-01 | superseded | The harness owns tool budget, context and output size. `verify.log` keeps long output on disk |
+| IMPL-02 | superseded | The harness owns tool budget, context and output size. `verify.log` keeps long output on disk |
+| IMPL-03 | superseded | The harness owns tool budget, context and output size. `verify.log` keeps long output on disk |
+| IMPL-04 | native instruction | `core/skills/implement-slice/SKILL.md` |
+| IMPL-05 | native instruction | `core/skills/implement-slice/SKILL.md` |
+| IMPL-06 | native instruction | `core/skills/implement-slice/SKILL.md` |
+| IMPL-07 | native instruction | `core/skills/implement-slice/SKILL.md` |
+| IMPL-08 | native gate | `Scope paths` is checked at each write and gate (`core/scripts/workflow.py`; `test_native_workflow`) |
+| IMPL-09 | native instruction | `core/skills/implement-slice/SKILL.md` |
+| IMPL-10 | native instruction | `core/skills/implement-slice/SKILL.md` |
+| IMPL-11 | native instruction | `core/skills/checkpoint-run/SKILL.md` |
+| IMPL-12 | native gate | Specification lifecycle Draft to Completed replaces epic states; `test_specs` |
+| IMPL-13 | native instruction | `implement-slice`, section Result. The harness returns the role answer as text |
+| IMPL-14 | native instruction | `core/skills/implement-slice/SKILL.md` |
+| IMPL-15 | native gate | Subagents cannot run `git add`, `commit` or `push` (`core/scripts/guard.py`; `test_native_workflow`) |
+| DOD-01 | native instruction | `implement-slice`, Definition of done; `review-change` |
+| DOD-02 | native instruction | `implement-slice`, Definition of done; `review-change` |
+| DOD-03 | native instruction | `implement-slice`, Definition of done; `review-change` |
+| DOD-04 | native gate | Delivery needs a passing reference for each MUST criterion (`core/scripts/workflow.py`; `test_native_workflow`) |
+| DOD-05 | native instruction | `implement-slice`, Definition of done; `review-change` |
+| DOD-06 | native gate | `ai-dev flow verify` runs build, lint and test. A warning fails only if the project command fails on it |
+| DOD-07 | native gate | `ai-dev flow next` refuses a phase with missing evidence (`core/scripts/workflow.py`; `test_native_workflow`) |
+| MED-01 | native gate | Analyst and Architect both finish; a brief that carries the other assessment is refused (`core/scripts/guard.py`; `test_native_workflow`) |
+| MED-02 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
+| MED-03 | native instruction | `mediate-decisions`, Rounds; the round counter is limited by `limits.mediation` |
+| MED-04 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
+| MED-05 | native instruction | `mediate-decisions`, Rounds; the round counter is limited by `limits.mediation` |
+| MED-06 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
+| MED-07 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
+| MED-08 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
+| MED-09 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
+| MED-10 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
+| MED-11 | superseded | The harness passes briefs; the skill asks for paths and the smallest brief |
+| MED-12 | native gate | An open question stays in the specification and blocks the draft and approval gates |
+| MED-13 | native gate | A specification takes effect only after the typed approval (`core/scripts/workflow.py`; `test_native_workflow`) |
+| MED-14 | native gate | Approval is recorded only from a command that the user types; records are outside the project |
+| GRILL-01 | native instruction | `mediate-decisions`, Rounds and Cross-check |
+| GRILL-02 | native instruction | Required extension `grill-me`, installed with each project; `test_extension_skills` |
+| GRILL-03 | native instruction | `mediate-decisions`, Rounds and Cross-check |
+| GRILL-04 | native instruction | Required extension `grill-me`, installed with each project; `test_extension_skills` |
+| DOM-01 | optional extension | `domain-modeling`; select it in `extensions`; `test_extension_skills` |
+| DOM-02 | optional extension | `domain-modeling`; select it in `extensions`; `test_extension_skills` |
+| DOM-03 | optional extension | `domain-modeling`; the three ADR gates are also in `mediate-decisions` |
+| DOM-04 | optional extension | `domain-modeling`; select it in `extensions`; `test_extension_skills` |
+| DOM-05 | optional extension | `domain-modeling`; select it in `extensions`; `test_extension_skills` |
+| IFACE-01 | optional extension | `design-an-interface`; select it in `extensions`; `test_extension_skills` |
+| IFACE-02 | optional extension | `design-an-interface`; select it in `extensions`; `test_extension_skills` |
+| IFACE-03 | optional extension | `design-an-interface`; select it in `extensions`; `test_extension_skills` |
+| IFACE-04 | optional extension | `design-an-interface`; select it in `extensions`; `test_extension_skills` |
+| IFACE-05 | optional extension | `design-an-interface`; select it in `extensions`; `test_extension_skills` |
+| RES-01 | native instruction | `checkpoint-run` |
+| RES-02 | native instruction | `checkpoint-run`; `ai-dev flow block` records the blocker |
+| RES-03 | superseded | The harness owns sessions and context budgets |
+| RES-04 | native gate | `/v2-resume` restores phase, counters and roles from disk and checks branch and base (`core/scripts/workflow.py`; `test_native_workflow`) |
+| RES-05 | superseded | The harness owns sessions and context budgets |
+| RES-06 | native instruction | `checkpoint-run`; `ai-dev flow block` records the blocker |
+| RES-07 | native gate | `limits.mediation` in `ai-dev flow round mediation` |
+| REV-01 | native instruction | `core/skills/review-change/SKILL.md`; `ai-dev flow diff` includes untracked files |
+| REV-02 | superseded | One independent reviewer covers both axes; independence from the implementer stays |
+| REV-03 | native instruction | `core/skills/review-change/SKILL.md`; `ai-dev flow diff` includes untracked files |
+| REV-04 | native instruction | `core/skills/review-change/SKILL.md`; `ai-dev flow diff` includes untracked files |
+| REV-05 | native instruction | `review-change` |
+| REV-06 | native instruction | `core/skills/review-change/SKILL.md`; `ai-dev flow diff` includes untracked files |
+| REV-07 | native instruction | `core/skills/review-change/SKILL.md`; `ai-dev flow diff` includes untracked files |
+| REV-08 | native instruction | `review-change` |
+| REV-09 | native gate | The reviewer has no edit tool and cannot write (`core/scripts/guard.py`; `test_native_workflow`) |
+| REV-10 | native gate | `runtime.delivery_errors` with open findings; `ReviewAndLimitTest` |
+| REV-11 | native gate | `runtime.delivery_errors` with open findings; `ReviewAndLimitTest` |
+| REV-12 | native instruction | `review-change` |
+| REV-13 | native gate | Full review first, then delta; open findings stay open (`core/scripts/workflow.py`; `test_native_workflow`) |
+| REV-14 | native gate | A content snapshot binds review and verification; a change voids them |
+| REV-15 | native gate | `runtime.delivery_errors` with open findings; `ReviewAndLimitTest` |
+| REV-16 | native gate | `limits.review_fix` and `limits.polish`; `ReviewAndLimitTest` |
+| REV-17 | native instruction | `review-change` |
+| REV-18 | native instruction | `review-change` |
+| REV-19 | native gate | `runtime.delivery_errors` with open findings; `ReviewAndLimitTest` |
+| REV-20 | native gate | `limits.review_fix` and `limits.polish`; `ReviewAndLimitTest` |
+| REV-21 | native gate | The reviewer is a separate subagent whose result the hook records |
+| GIT-01 | superseded | Commits are per delivery, not per epic. The orchestrator alone commits (`core/scripts/guard.py`; `test_native_workflow`) |
+| GIT-02 | native gate | `flowpolicy.git_errors` allow list in `core/scripts/guard.py`; `test_native_workflow` |
+| GIT-03 | native gate | `flowpolicy.git_errors` allow list in `core/scripts/guard.py`; `test_native_workflow` |
+| GIT-04 | native instruction | `checkpoint-run` |
+| GIT-05 | native instruction | `checkpoint-run` |
+| CI-01 | native gate | `ai-dev flow ci` must read the committed revision before completion; `CiTest` |
+| CI-02 | native gate | `ai-dev flow rerun` and `fix ci` with persisted limits; `CiTest` |
+| CI-03 | native gate | `ai-dev flow rerun` and `fix ci` with persisted limits; `CiTest` |
+| CI-04 | native gate | No run for the commit gives `report`, never success; `CiTest` |
+| PR-01 | native gate | `gh pr create` needs `--draft` and a passed delivery gate (`core/scripts/guard.py`; `test_native_workflow`) |
+| PR-02 | native gate | `ai-dev flow deliver` writes `.ai-dev-state/pr-body.md` from recorded facts |
+| PR-03 | native gate | Comments are read only inside the typed `/v2-pr-feedback` run |
+| PR-04 | native instruction | `/v2-pr-feedback` reads comments with `gh pr view` and read-only `gh api` |
+| PR-05 | native gate | Triage with `contradicts-standard` blocks until the typed exception; `OtherEntriesTest` |
+| PR-06 | native gate | Replies only in a `pr-feedback` run; no thread resolution is allowed (`core/scripts/guard.py`; `test_native_workflow`) |
+| PR-07 | native gate | Merge and branch deletion are refused (`core/scripts/guard.py`; `test_native_workflow`) |
+| TEST-01 | native gate | A failed run blocks edits until classified; B needs the typed exception `TEST-B` (`core/scripts/workflow.py`; `test_native_workflow`) |
+| TEST-02 | native instruction | `implement-slice`, Existing test failures |
+| TEST-03 | native gate | A failed run blocks edits until classified; B needs the typed exception `TEST-B` (`core/scripts/workflow.py`; `test_native_workflow`) |
+| TEST-04 | native instruction | `implement-slice`, Existing test failures |
+| ROLE-01 | native instruction | `core/skills/specify-change/SKILL.md` |
+| ROLE-02 | native instruction | `core/skills/specify-change/SKILL.md` |
+| ROLE-03 | superseded | The analyst is read-only; limiting what it reads is not enforced |
+| ROLE-04 | native instruction | `plan-slices` and `mediate-decisions` require a test strategy |
+| ROLE-05 | native instruction | `defensive-assessment`; Security is a conditional role |
+| ROLE-06 | native instruction | `mediate-decisions`: cost and risk questions belong to the user |
+| ROLE-07 | native gate | Write paths per role (`core/scripts/guard.py`; `test_native_workflow`) |
+| ROLE-08 | native gate | `/v2-bugfix` records a diagnosis and needs the typed approval before the fix |
+| ROLE-09 | native gate | `/v2-bugfix` records a diagnosis and needs the typed approval before the fix |
+| ROLE-10 | native gate | `/v2-task` entry; `TaskDeliveryTest` |
+| ROLE-11 | native gate | The tester has no edit tool; `verify-acceptance` |
+| ROLE-12 | native instruction | `prepare-test-infra` and `verify-acceptance`; `flow verify` also needs `testing.data` |
+| ROLE-13 | native instruction | `verify-acceptance`: the user restarts services; agents cannot start them in a run |
+| ROLE-14 | native gate | `ai-dev flow verify` refuses without `testing.data` synthetic or disposable |
+| ROLE-15 | v1 only | Native runs protect `.claude/` from every role. Settings changes stay in v1 `/infra` or by hand |
+| ROLE-16 | native gate | Write paths per role (`core/scripts/guard.py`; `test_native_workflow`) |
+| STE-01 | native instruction | `core/skills/controlled-writing/SKILL.md` |
+| STE-02 | optional extension | `controlled-writing-flags`; `test_extension_skills.SteFlagsTest` |
+| STE-03 | optional extension | `controlled-writing-flags`; `test_extension_skills.SteFlagsTest` |
+| STE-04 | optional extension | `controlled-writing-flags`; `test_extension_skills.SteFlagsTest` |
+| STE-05 | native instruction | `core/skills/controlled-writing/SKILL.md` |
+| LOOP-01 | optional extension | `loop-me`; `/v2-spec` covers specification sessions natively |
+| MIG-01 | native gate | `ai-dev migrate` with dry run and backup; `test_cli` |
+| MIG-02 | native gate | `ai-dev migrate` with dry run and backup; `test_cli` |
+| MIG-03 | native gate | `ai-dev migrate` with dry run and backup; `test_cli` |
+| API-01 | optional extension | `local-api-client`; `test_extension_api` |
+| API-02 | optional extension | `local-api-client`; `test_extension_api` |
+| API-03 | optional extension | `local-api-client`; `test_extension_api` |
+| API-04 | optional extension | `local-api-client`; `test_extension_api` |
+| API-05 | optional extension | `local-api-client`; `test_extension_api` |
+| API-06 | optional extension | `local-api-client`; `test_extension_api` |
+| API-07 | optional extension | `local-api-client`; `test_extension_api` |
+| API-08 | optional extension | `local-api-client`; `test_extension_api` |
+| API-09 | optional extension | `local-api-client`; `test_extension_api` |
+| API-10 | optional extension | `local-api-client`; `test_extension_api` |
+| API-11 | optional extension | `local-api-client`; `test_extension_api` |
+| API-12 | optional extension | `local-api-client`; `test_extension_api` |
+| API-13 | optional extension | `local-api-client`; `test_extension_api` |
+| EF-01 | v1 only | v1 `dotnet:ef-migrations`. A native role cannot run `dotnet ef` during a run |
+| HUM-01 | optional extension | `humanizer`; `test_extension_humanizer` |
+| HUM-02 | optional extension | `humanizer`; `test_extension_humanizer` |
+| HUM-03 | optional extension | `humanizer`; `test_extension_humanizer` |
+| HUM-04 | optional extension | `humanizer`; `test_extension_humanizer` |
+| HUM-05 | optional extension | `humanizer`; `test_extension_humanizer` |
+| HUM-06 | optional extension | `humanizer`; `test_extension_humanizer` |
+| HUM-07 | optional extension | `humanizer`; `test_extension_humanizer` |
+| HUM-08 | optional extension | `humanizer`; `test_extension_humanizer` |
+| USE-01 | native gate | `ai-dev flow usage` (`adapters/claude_usage.py`); unknown stays unknown |
+| USE-02 | v1 only | No native command. `core/scripts/usage.py` keeps the comparison for maintainers |
+| LIC-01 | native gate | Extension `LICENSE` files travel with the rendered files; `test_extension_skills` |

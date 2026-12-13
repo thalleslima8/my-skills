@@ -12,3 +12,9 @@ The legacy marketplace remains independently consumable.
 - **scripts/**: deterministic runtime checks and state operations.
 - **policies/**: role capabilities and delivery decisions.
 - **schemas/**: versioned JSON contracts for persisted and exchanged data.
+- **templates/**: full and reduced specification templates.
+- **extensions/**: optional skills that a project selects; `grill-me` is always installed.
+
+`workflows/entries.json` defines the seven public entry points of the native path. The other workflow
+files and `scripts/engine.py`, `reference_host.py`, `broker*.py` and `runner.py` are the earlier
+host-driven runtime. It stays in the tree with its tests; the native path does not call it.

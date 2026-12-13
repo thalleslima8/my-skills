@@ -894,4 +894,6 @@ def status(root):
                        "needs": missing(root, state), "mandatory_roles": entry["mandatory"],
                        "conditional_roles": entry["conditional"],
                        "open_findings": [f["id"] for f in open_findings(state, blocking_only=False)]})
+        if not result["needs"]:
+            result["gate"] = "open: do what `next` still asks, then run `ai-dev flow next`"
     return result

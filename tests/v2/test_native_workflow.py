@@ -469,6 +469,7 @@ class OtherEntriesTest(Project):
         self.flow("triage", "specs/001-greeting/triage.json")
         self.assertIn("STD-1", self.flow_refused("next"))
         self.typed("v2-approve", "exception STD-1 the reviewer asked for it")
+        self.assertIn("flow next", self.flow("status")["gate"])
         self.assertEqual(self.flow("next")["phase"], "implement")
         self.assertIsNone(self.tool("Bash", command="gh api repos/{owner}/{repo}/pulls/1/comments"))
         self.assertIsNotNone(self.tool("Bash", command="gh api -X POST repos/{owner}/{repo}/pulls/1/merge"))
