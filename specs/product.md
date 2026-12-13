@@ -51,6 +51,26 @@ The Orchestrator selects conditional specialists based on actual need and risk. 
 
 Specification: understand the need, refine requirements, mediate conflicts, define acceptance and obtain human approval of the spec. Implementation: plan, implement scoped slices, test, independently review against the approved spec and deliver a PR. A reduced spec is sufficient for simple tasks; its exact minimum content and approval mechanics are to be refined. A material spec change requires human approval. Reversible implementation decisions remain delegated. Optional improvements do not become release blockers merely because a reviewer suggests them.
 
+### PD-005 — EARS requirements and Gherkin acceptance (approved 2026-12-13)
+
+Use EARS for functional requirements and applicable non-functional requirements: ubiquitous, event-driven, state-driven, unwanted behavior, optional feature and combinations where needed. Use Gherkin Given/When/Then scenarios for acceptance, including positive, negative and boundary cases where relevant. Gherkin is a writing convention, not a mandatory BDD library or executable test framework. Stable REQ and AC identifiers link requirements, scenarios, implementation, tests and evidence. Scenarios must not silently introduce new product requirements.
+
+Full specification directory: specs/<id>-<name>/ containing spec.md (metadata, context, objectives, in/out scope, functional and non-functional requirements, business rules, acceptance, dependencies, constraints, open questions and approval), decisions.md, plan.md, tasks.md and evidence.md. A reduced spec may consolidate these in one spec.md with objective, scope, requirements, acceptance, concise plan, checklist, evidence and decisions when needed. Use a reusable specification skill rather than duplicating EARS/Gherkin guidance in agent prompts. Validate identifiers and traceability deterministically where practical; agents assess semantics, atomicity, ambiguity, conflicts and testability. No EARS compiler is required. Apply the same conventions to the my-skills v2 specifications during reconciliation.
+
+### PD-006 — Specification lifecycle (approved 2026-12-13)
+
+Draft -> Refining -> Approved -> Implementing -> Validating -> Completed. Blocked/interrupted execution is recorded separately from specification status. New material requirements after approval require change control; they are not automatically added to the baseline.
+
+### PD-007 — Human approvals and technical autonomy (approved 2026-12-13)
+
+G1 Specification: human approval of scope, requirements and acceptance. For a simple task, an explicit initial request can serve as reduced-spec approval only when objective and acceptance are unambiguous and no material decision is inferred. Record the basis of approval.
+G2 Exception: human approval for material scope changes, material risks, or eligible exceptions to mandatory rules; never self-approve or bypass non-waivable safeguards.
+G3 Merge: final delivery acceptance and explicit merge authorization. No automatic merge. Technical planning, implementation, testing and review corrections within approved scope are delegated and need no individual approval.
+
+### PD-008 — Rule hierarchy and progressive disclosure (approved 2026-12-13)
+
+Apply framework policies (process, quality, authority), project rules (AGENTS.md, standards, ADRs, architecture, conventions and glossary), approved feature specification, then technical plan and implementation. Lower layers cannot silently override higher-layer mandatory rules. Surface conflicts and obtain authorized resolution where needed. Load only relevant instructions and reusable skills for the active role and stage; preserve necessary safety constraints and acceptance context.
+
 ## User journeys
 
 - J1: As a maintainer of an existing Claude Code project, I can adopt v2 without losing project code, tests, epics, decisions, ADRs, glossary, instructions, MCP configuration or customizations; I can preview and undo framework-owned changes. Existing v1 sessions remain resumable through v1, not converted by inference.
