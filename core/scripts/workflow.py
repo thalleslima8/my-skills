@@ -250,7 +250,7 @@ def start(root, entry, argument, *, session_id):
     base = head(root)
     if entry == "review" and argument:
         word = argument.split()[0]
-        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._/-]*", word):
+        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._/~^-]*", word):
             raise Refused("the review base is one commit or branch name")
         base = git(root, "merge-base", word, "HEAD").strip()
     elif not argument and entry != "review":
@@ -815,6 +815,8 @@ def missing(root, state):
             need.append("launch v2-reviewer; its JSON result must describe the current content")
         elif entry != "review":
             need += [f"open finding {f['id']} ({f['level']}/{f['severity']}): `ai-dev flow fix review`"
+                     + (", or v2-architect accepts a justified deviation" if f["level"] == "should"
+                        and f["severity"] != "critical" else "")
                      for f in open_findings(state) if f["level"] != "must" or f["severity"] == "critical"]
             if not need:
                 need += delivery_problems(root, state)
@@ -887,6 +889,12 @@ def status(root):
               "roles_run": sorted({r["role"] for r in state["roles"]})}
     if "blocker" in state:
         result["blocker"] = state["blocker"]
+    verification = state.get("verification")
+    if verification:
+        result["verification"] = {"passed": verification["passed"], "revision": verification["revision"],
+                                  "current": verification["snapshot"] == snapshot(root, state),
+                                  "results": [{"command": r["command"], "exit_code": r["exit_code"]}
+                                              for r in verification["results"]]}
     if state["status"] == "active":
         row = phase_of(state)
         entry = definitions()[state["entry"]]

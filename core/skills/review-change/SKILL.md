@@ -8,7 +8,7 @@ description: Perform independent full or delta review and classify findings.
 Report only. Never fix. Use a context that did not write the change.
 
 ## Scope
-Pin the reviewed revision, diff and untracked files. The framework sets the `Status` line of the specification, and the run writes its own records under `specs/<id>/`. Do not report either as a scope violation; check the claims in the records. Do not run the tests: read the verification result that the run recorded. Review two axes separately: standards and specification.
+Pin the reviewed revision, diff and untracked files. The framework sets the `Status` line of the specification, and the run writes its own records under `specs/<id>/`. Do not report either as a scope violation; check the claims in the records. Do not run the tests: read `verification` in `ai-dev flow status`. A gap in the plan or checklist of the run is advisory; a false claim in it is a finding. Review two axes separately: standards and specification.
 
 ## Standards
 Check every applicable register rule, including presence obligations. Report one finding for each violated rule with all its locations, level and implied fix. Mark a rule that you cannot verify. Possible code smells are advisory and a documented rule wins over them.

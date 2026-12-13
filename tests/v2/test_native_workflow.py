@@ -478,6 +478,16 @@ class OtherEntriesTest(Project):
         self.assertIn("orchestrator", self.tool("Bash", role="v2-developer", command=reply))
         self.assertIn("deliver", self.tool("Bash", command="gh pr edit 1 --body x"))
 
+    def test_review_base_accepts_ancestor_syntax_and_status_shows_verification(self):
+        self.commit("second")
+        self.typed("v2-review", "HEAD~1")
+        self.assertEqual(self.state()["entry"], "review")
+        self.typed("v2-stop", "abort")
+        self.to_review()
+        shown = self.flow("status")["verification"]
+        self.assertTrue(shown["passed"] and shown["current"])
+        self.assertEqual(shown["results"], [{"command": "test", "exit_code": 0}])
+
     def test_one_run_at_a_time_and_stop_frees_normal_use(self):
         self.typed("v2-task", REQUEST)
         self.assertEqual(self.typed("v2-task", REQUEST)["decision"], "block")
