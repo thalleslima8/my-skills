@@ -71,6 +71,22 @@ G3 Merge: final delivery acceptance and explicit merge authorization. No automat
 
 Apply framework policies (process, quality, authority), project rules (AGENTS.md, standards, ADRs, architecture, conventions and glossary), approved feature specification, then technical plan and implementation. Lower layers cannot silently override higher-layer mandatory rules. Surface conflicts and obtain authorized resolution where needed. Load only relevant instructions and reusable skills for the active role and stage; preserve necessary safety constraints and acceptance context.
 
+### PD-009 — Quality rule levels (approved 2026-12-13)
+
+MUST blocks delivery when unmet; SHOULD permits a documented justified deviation; MAY is optional and delegated. Review findings identify the violated requirement or rule, severity and evidence. Optional suggestions do not block delivery. Eligible MUST exceptions require G2; non-waivable safeguards cannot be bypassed.
+
+### PD-010 — Bounded correction cycles (approved 2026-12-13)
+
+Configurable defaults: two Analyst/Architect mediation rounds, two code-review correction rounds, two CI failure correction rounds, one optional polish round and one CI rerun per infrastructure failure. A remaining mandatory blocker at exhaustion requires a recorded blocker, preserved checkpoint and human intervention. Limits never waive mandatory requirements. Preserve counters across resume; optional improvements may be deferred. Existing incompatible historical retry rules must be reconciled against this decision.
+
+### PD-011 — Harness-native safety (approved 2026-12-13)
+
+Use native harness permissions and security mechanisms, project/task edit scopes, separated test environments and data, and credential protection. Require explicit authorization for destructive operations, new costs and production deployment. Docker, a custom broker and a custom sandbox are not mandatory dependencies. Infra prepares isolated environments when needed. Distinguish behavioral instructions and deterministic process checks from actually enforced security boundaries. Do not claim unsupported guarantees or proceed with operations for which required safeguards are unavailable. Reconcile old runtime-specific acceptance criteria with these approved outcomes, without silently waiving safety.
+
+### PD-012 — Context and usage (approved 2026-12-13)
+
+Use progressive disclosure, role-specific context, initial full review and subsequent delta review, durable checkpoints, conditional specialist selection, configurable project-level model selection and usage reporting when supplied by the harness. Unknown usage is not zero; do not fabricate telemetry. No provider-specific model or new paid service is required.
+
 ## User journeys
 
 - J1: As a maintainer of an existing Claude Code project, I can adopt v2 without losing project code, tests, epics, decisions, ADRs, glossary, instructions, MCP configuration or customizations; I can preview and undo framework-owned changes. Existing v1 sessions remain resumable through v1, not converted by inference.
