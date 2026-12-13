@@ -33,10 +33,12 @@ and what stays unverified. A skipped or not-run check is not a pass.
 | Check | Revision | Command | Observed | Result |
 |---|---|---|---|---|
 | Baseline | 610fac2 | `python -m unittest discover -s tests/v2` | 314 run, 7 skipped | pass |
-| v2 suite | 9079634 | `python -m unittest discover -s tests/v2` | 365 run, 7 skipped (symlinks, no privilege) | pass |
+| v2 suite | 6105cb7 | `python -m unittest discover -s tests/v2` | 365 run, 7 skipped (symlinks, no privilege) | pass |
 | Legacy suite | 9079634 | `python -m unittest discover -s plugins/workflow/skills/api/tests` | 147 run, 9 skipped | pass |
 | Legacy lock | 9079634 | `python scripts/legacy_guard.py check` | 39 files match | pass |
 | Parity data | 9079634 | `python scripts/parity.py check` | 180 rows: 139 partial, 31 equivalent-unverified, 10 missing (historical matrix) | pass |
+| CI after the second delta fixes | 4691020 | run 49167744272 | all five jobs | pass |
+| CI, final code | 6105cb7 and later | pull request checks | recorded in the PR description | see PR |
 | Starter tests | ai-starter-kit 8a1aff2 | template tests | 12 run | pass |
 | Clean wheel | f037978 | build, install, `tests/packaging/smoke.py` | installed entry point runs | pass |
 | CI | f037978 | run 49162927344 | deterministic and packaged entry point on both systems, runner isolation | pass |
@@ -87,7 +89,13 @@ Deterministic tests with a `file://` mirror cover pins, tampering, two versions 
 | Full | 70fdd87..5e625d1 | 10 findings (2 critical, 4 high, 4 medium); blocking |
 | Delta 1 | 5e625d1..5dccf89 | F-3 to F-10 closed. F-1 and F-2 still open through a backslash-newline (new critical N-1); N-2 to N-6 |
 | Delta 2 | 5dccf89..12662c4 | N-1 to N-6 closed, so F-1 and F-2 too. A differential test of 30,000 commands found no option difference between the guard and the shell. New D-1 (medium), D-2 (low) |
-| Delta 3 | 12662c4..9079634 | DELTA3 |
+| Delta 3 | 12662c4..9079634 | D-1 and D-2 closed. One new medium defect: an unchanged revision stayed in `Refining` |
+| Fix of that defect | 6105cb7 | Covered by a deterministic test. **Not independently reviewed** |
+
+**Deviation from the PD-010 bound.** The execution protocol limits review corrections to two rounds. This
+review needed four (F, N, D and the last defect) because the maintainer-facing blocker was not raised after
+the second round. No counter was reset. The maintainer decides at G3 whether to accept the extra rounds and
+whether to ask for another review of 6105cb7.
 
 ## Acceptance scenarios
 
