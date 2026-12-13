@@ -14,12 +14,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from support import ROOT, Cli
 
 VERSION = "2.0.0-dev"
-REQUEST = ("Add a greeting in src/**. Requirements: When hello is called, the greet module shall return hi. "
+REQUEST = ("Add a greeting in src/greet.py. Requirements: When hello is called, the greet module shall return hi. "
            "Acceptance: Given the greet module, when hello is called, then it returns hi.")
 CRITERION = "Given the greet module, when hello is called, then it returns hi."
 
 
-def reduced_spec(spec_id, *, criterion=CRITERION, scope="src/**", question="none"):
+def reduced_spec(spec_id, *, criterion=CRITERION, scope="src/greet.py", question="none"):
     return f"""# Greeting
 
 Spec: {spec_id}
@@ -562,6 +562,45 @@ class OtherEntriesTest(Project):
         self.write("src/greet.py", "def hello():\n    return 'hi'\n")
         self.assertTrue(self.flow("verify")["passed"])
         self.assertTrue(self.state()["failure"]["unclassified"])
+
+    def test_newline_folder_scope_and_free_text(self):
+        self.to_review()
+        for command in ("git log -1 \\\n--output=x", 'git status "\\\n--output=x"', "git status\r"):
+            self.assertIsNotNone(self.tool("Bash", command=command), repr(command))
+        for command in ("gh pr view 1 --json title --jq .key", "git log --grep=.env", "git log --grep .env"):
+            self.assertIsNone(self.tool("Bash", command=command), command)
+        self.assertIsNotNone(self.tool("Bash", command="git show -m HEAD:.env"))
+
+    def test_a_folder_or_partial_path_is_not_stated_by_the_request(self):
+        self.typed("v2-task", REQUEST)
+        for scope in ("src/", "src/**", "greet.py"):
+            if not (self.root / "specs/001-greeting").exists():
+                self.new_spec(scope=scope)
+            else:
+                self.write("specs/001-greeting/spec.md", reduced_spec("001-greeting", scope=scope))
+            self.assertIn("/v2-approve", self.flow_refused("next"), scope)
+
+    def test_another_role_does_not_move_the_review_baseline(self):
+        self.to_review()
+        self.stop("reviewer", review([finding()], status="fail"))
+        self.flow("fix", "review")
+        self.implement("def hello():\n    return 'hi'  # fixed\n")
+        self.flow("next")
+        self.assertTrue(self.flow("verify")["passed"])
+        self.flow("next")
+        self.stop("security", review())
+        self.assertIn("src/greet.py", json.dumps(self.flow("diff")["changed_since_review"]))
+        new = finding("F-2", level="should", severity="low")
+        self.stop("reviewer", review([finding(status="closed"), new]))
+        self.assertFalse(self.state()["review"]["findings"][1]["late"])
+
+    def test_the_spec_workflow_revises_an_approved_specification(self):
+        self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
+        self.write("specs/001-greeting/spec.md", reduced_spec("001-greeting"))
+        self.typed("v2-approve", "001-greeting " + self.digest())
+        self.typed("v2-spec", "revise the greeting specification")
+        self.flow("attach", "001-greeting")
+        self.assertEqual(self.state()["spec_id"], "001-greeting")
 
     def test_one_run_at_a_time_and_stop_frees_normal_use(self):
         self.typed("v2-task", REQUEST)

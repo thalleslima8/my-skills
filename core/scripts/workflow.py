@@ -248,7 +248,14 @@ def initial_request_covers(request, result):
     rows = [*result["requirements"].values(), *result["acceptance"].values()]
     return (all(" ".join(row["text"].split()).lower() in flat for row in rows)
             and all(" ".join(row["text"].split()).lower() in wanted for row in result["acceptance"].values())
-            and all(path.lower() in flat for path in result["scope_paths"]))
+            and all(_states_file(flat, path.lower()) for path in result["scope_paths"]))
+
+
+def _states_file(request, path):
+    """A literal file, written as a whole word. A folder or a pattern needs the typed approval."""
+    if "*" in path or "." not in path.rsplit("/", 1)[-1]:
+        return False
+    return bool(re.search(r"(?<![\w./-])" + re.escape(path) + r"(?![\w/-]|\.\w)", request))
 
 
 # Start, stop and resume: called from the hook of a typed command ------------
@@ -314,7 +321,7 @@ def attach(root, spec_id):
     if state.get("spec_id"):
         raise Refused("the run already has a specification: " + state["spec_id"])
     status = specs.field(specs.read_spec(root, spec_id), "Status")
-    if status not in {"Draft", "Refining"} or is_approved(root, spec_id):
+    if state["entry"] != "spec" and (status not in {"Draft", "Refining"} or is_approved(root, spec_id)):
         raise Refused("only a new draft is attached to a run; an approved specification starts with "
                       "/v2-feature, and a change needs a new specification")
     save(root, {**state, "spec_id": spec_id}, digest)
@@ -410,7 +417,8 @@ def record_role(root, role, message, *, agent_id, transcript=None, main_transcri
 def merge_review(root, state, review, role, content):
     """Full review first, then delta: open findings stay open until a review closes them."""
     previous = state.get("review")
-    delta = flowpolicy.snapshot_delta(previous["snapshot"], content) if previous else None
+    base = previous.get("reviewed") if previous else None
+    delta = flowpolicy.snapshot_delta(base, content) if base is not None else None
     touched = set().union(*delta.values()) if delta else set()
     known = {f["id"]: f for f in previous["findings"]} if previous else {}
     for row in review["findings"]:
@@ -419,12 +427,14 @@ def merge_review(root, state, review, role, content):
         if missing or row["severity"] not in SEVERITIES or row["level"] not in LEVELS:
             raise Refused(f"finding {row.get('id')} needs id, severity, level, rule, location, evidence "
                           "and correction")
-        status = row.get("status", "open") if role == "reviewer" else "open"
+        status = row.get("status", "open")
         if status not in {"open", "closed"}:
             raise Refused("a finding status is open or closed")
         old = known.get(row["id"])
+        if role != "reviewer" and status == "closed":
+            status = old["status"] if old else "open"
         # A new finding outside the delta of a later review is late: critical and MUST still block.
-        late = old["late"] if old else bool(previous) and row["location"].split(":")[0] not in touched
+        late = old["late"] if old else base is not None and row["location"].split(":")[0] not in touched
         known[row["id"]] = {**(old or {}), **{k: str(row[k]) for k in
                                              ("id", "severity", "level", "rule", "location", "evidence",
                                               "correction")}, "status": status, "late": late}
@@ -433,7 +443,7 @@ def merge_review(root, state, review, role, content):
         if row.get("status") not in {"pass", "fail", "missing"}:
             raise Refused("a criterion status is pass, fail or missing")
         criteria[str(row["id"])] = {"status": row["status"], "reference": str(row.get("reference", ""))}
-    return {"kind": "delta" if previous else "full", "snapshot": content, "findings": list(known.values()),
+    return {"kind": "delta" if base is not None else "full", "snapshot": content, "findings": list(known.values()),
             "criteria": criteria, "by": sorted(set((previous or {}).get("by", [])) | {role}),
             "reviewed": content if role == "reviewer" else (previous or {}).get("reviewed"),
             "baseline": previous["baseline"] if previous else content}
@@ -848,6 +858,8 @@ def missing(root, state):
                 if need and open_findings(state):
                     need.append("correct with `ai-dev flow fix review`, or ask the user to type "
                                 "/v2-approve exception <rule> <reason>")
+                elif need:
+                    need.append("if the review has no result for a criterion, launch v2-reviewer again")
     elif phase == "deliver":
         if "delivery" not in state or state["delivery"]["snapshot"] != snapshot(root, state):
             need.append("run `ai-dev flow deliver` on the current content")

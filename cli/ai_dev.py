@@ -529,7 +529,8 @@ def flow_command(args):
         review = state.get("review")
         return {"base_revision": state["base_revision"], "changed": names,
                 "changed_since_review": workflow.flowpolicy.snapshot_delta(
-                    review["snapshot"], workflow.snapshot(root, state)) if review else None,
+                    review["reviewed"], workflow.snapshot(root, state))
+                if review and review.get("reviewed") is not None else None,
                 "open_findings": workflow.open_findings(state, blocking_only=False)}
     if action == "verify":
         return workflow.verify(root)

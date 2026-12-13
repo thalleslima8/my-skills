@@ -122,6 +122,8 @@ def has_shell_syntax(command):
 
     Text in single quotes is literal. In double quotes only `$` and the backtick act.
     """
+    if "\n" in command or "\r" in command:
+        return True
     quote, escaped, previous = "", False, " "
     for char in command:
         before, previous = previous, char
@@ -152,6 +154,23 @@ def names_secret(value):
     return False
 
 
+def file_arguments(argv):
+    """The arguments that can name a file: the values of known free-text options are left out."""
+    if argv[0] == "gh":
+        text = {"--jq", "-q", "--title", "-t", "--body", "-b"}
+    else:
+        text = {"--grep"} | ({"-m", "--message"} if argv[1:2] == ["commit"] else set())
+    result, skip = [], False
+    for word in argv[1:]:
+        if skip:
+            skip = False
+        elif word in text:
+            skip = True
+        elif word.split("=", 1)[0] not in text:
+            result.append(word)
+    return result
+
+
 def shell_reason(root, state, role, command):
     if has_shell_syntax(command):
         return ("run one plain command from the project root: no `cd`, pipes, chaining, redirections, "
@@ -163,7 +182,7 @@ def shell_reason(root, state, role, command):
         return ai_dev_reason(state, role, argv[1:])
     if argv[0] not in {"git", "gh"}:
         return "only ai-dev, git and gh run during a run; tests run through `ai-dev flow verify`"
-    secret = [a for a in argv[1:] if names_secret(a)]
+    secret = [a for a in file_arguments(argv) if names_secret(a)]
     if secret:
         return "a command does not name a credential file: " + " ".join(secret)
     default = workflow.default_branch(root)
