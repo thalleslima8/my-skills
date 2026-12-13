@@ -1,6 +1,6 @@
 # Product requirements
 
-Status: consolidated draft for final G1 approval. PD-001–016 are individually approved; this synthesis is not yet a work order. MUST/SHOULD/MAY follow PD-009.
+Status: Approved (G1), 2026-12-13, at 60e19f6b374ba4f07ce0806c2ff36c8dbe04044b. PD-001–016 approved; not an implementation work order. MUST/SHOULD/MAY follow PD-009.
 
 ## Goal
 
@@ -113,7 +113,7 @@ Preserve useful behavior required by the approved v2 spec, consolidate duplicate
 
 ## EARS requirements
 
-All requirements below are MUST unless marked otherwise. P-xx is the original draft traceability group, not a separate requirement. The consolidated wording is subject to final G1 approval.
+All requirements below are MUST unless marked otherwise. P-xx is the original draft traceability group, not a separate requirement. The consolidated wording was approved at G1.
 
 | ID | Origin | Requirement |
 |---|---|---|

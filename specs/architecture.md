@@ -1,6 +1,6 @@
 # Hybrid architecture
 
-Status: consolidated draft for G1. PD-001–016 govern this design.
+Status: Approved (G1), 2026-12-13. PD-001–016 govern this design.
 
 ## Boundaries
 

@@ -1,6 +1,6 @@
 # Delivery and decision protocol
 
-Status: consolidated draft for final G1; no implementation authorization.
+Status: Approved (G1), 2026-12-13; no implementation authorization.
 
 ## One reconciliation
 
@@ -18,4 +18,4 @@ All mandatory scenarios pass with required evidence or eligible explicitly appro
 
 ## Current status
 
-The 16 product decisions are approved, but this consolidated wording and scenario mapping await final G1. No code audit, test execution, implementation change, release or merge has been performed by this specification update. Known historical gaps must be reclassified rather than assumed fixed or automatically retained.
+The 16 product decisions and consolidated wording and scenario mapping are approved at G1. See gap-analysis.md for the preliminary source audit. No code audit, test execution, implementation change, release or merge has been performed by this specification update. Known historical gaps must be reclassified rather than assumed fixed or automatically retained.

@@ -1,6 +1,6 @@
 # Acceptance scenarios (Gherkin)
 
-Status: consolidated draft for G1. D = deterministic evidence; N = native Claude Code evidence. Scenarios may be split into individual tests; the listed checks are the acceptance outcomes. Evidence records exact revisions, environment, procedure, expected/observed result, pass/fail/blocked/not run and artifact. No BDD dependency is mandatory.
+Status: Approved (G1), 2026-12-13. D = deterministic evidence; N = native Claude Code evidence. Scenarios may be split into individual tests; the listed checks are the acceptance outcomes. Evidence records exact revisions, environment, procedure, expected/observed result, pass/fail/blocked/not run and artifact. No BDD dependency is mandatory.
 
 ## AC-01
 
