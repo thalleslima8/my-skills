@@ -1,13 +1,13 @@
-# my-skills v2 — product specification baseline
+# my-skills v2 — specification baseline
 
-Status: DRAFT for maintainer review. This is a reconstruction of the original December 4–5, 2026 product intent and subsequent documented constraints, not an authorization to release or change approved scope.
-Baseline: my-skills 610fac24e6fa77250dc0bf3602f72b20f31dbed2; companion ai-starter-kit b0c78fb; legacy baselines b6f85c1 and 50f7ce8.
-Sources: original product discussion; [architecture](../docs/v2/architecture.md), [decisions](../docs/v2/decisions.md), [backlog](../docs/v2/backlog.md), [PR #1](https://github.com/thalleslima8/my-skills/pull/1).
+Status: Refining; PD-001–016 approved on 2026-12-13. Consolidated draft awaits final G1 approval. No implementation work order.
+Historical code baseline: 610fac2; companion starter baseline b0c78fb; v1 baselines b6f85c1 and 50f7ce8.
 
-Read in order:
-- [product.md](product.md): what the product must do and what it is not.
-- [architecture.md](architecture.md): design constraints and responsibilities.
-- [acceptance.md](acceptance.md): finite acceptance scenarios and evidence.
-- [delivery.md](delivery.md): reconciliation, decision authority and stop conditions.
+| Document | Purpose |
+|---|---|
+| [product.md](product.md) | Approved decisions, user journeys and EARS requirements |
+| [architecture.md](architecture.md) | Hybrid design and repository boundaries |
+| [acceptance.md](acceptance.md) | Gherkin acceptance scenarios and evidence |
+| [delivery.md](delivery.md) | Reconciliation, authority and definition of done |
 
-On maintainer acceptance, these requirements become the product baseline. Existing approved security and compatibility constraints remain binding; conflicts must be explicitly reconciled, not silently overridden. Existing docs/v2 remain design, decision and evidence records. Do not treat this draft as a new implementation work order. No merge, release, paid service or protected legacy change is authorized by these files.
+After G1 these documents govern v2 product scope; historical docs/v2, epics and parity inventory supply evidence and provenance, not independent requirements. Do not silently waive security controls or approved legacy protections. No implementation, paid service, release or merge is authorized by this update.

@@ -1,29 +1,21 @@
 # Delivery and decision protocol
 
-Status: draft for maintainer acceptance. Do not start a new implementation cycle solely because this folder exists.
+Status: consolidated draft for final G1; no implementation authorization.
 
-## Reconcile once
+## One reconciliation
 
-1. Compare the current implementation at 610fac2 and existing docs/v2 backlog E01–E18 against P-01–P-13 and AC-01–AC-12. Keep epic IDs, prior approvals and evidence; do not recreate the code or backlog from scratch.
-2. Produce one traceability table: requirement/scenario, existing epic(s), relevant parity IDs, evidence, status (pass/fail/not run/blocked), concrete gap, next action. For each gap identify whether code, deterministic test, native validation or owner action is missing.
-3. Identify genuine scope conflicts in one consolidated review. Propose a default and impact for each. Do not assume this draft waives any existing obligation. Once accepted, freeze the product baseline and use change control.
-4. Finish deterministic gaps and operational launcher wiring; distribution and starter interface work may proceed independently. Perform native validation and final starter integration, then final acceptance. Existing review order can be adjusted for dependencies, not to remove acceptance criteria.
+After G1 approval, compare the existing branch against REQ-001–050 and AC-01–12. Produce one traceability table: requirement, scenario, existing epic/legacy IDs, evidence, status, gap and next action. Distinguish code, deterministic test, native test, owner action and out-of-scope work. Keep historical E01–E18 and DA records for provenance; they are not a competing product baseline. Preserve prior approvals where consistent. Reconcile all 180 legacy rows under PD-016: required behavior, equivalent replacement, internal detail superseded with rationale, or proposed user-facing removal/deferral requiring approval. Do not invent evidence.
 
-Known gaps at baseline (not an exhaustive audit): ten missing parity rows FLOW-07, DOD-06, DOD-07, REV-02, REV-08, REV-14, ROLE-01, ROLE-05, ROLE-15, USE-01; REV-20 polish bound; CI-02 and trusted CI result; start/CI wiring through operational ai-dev run; native isolation and workflow acceptance; real HTTPS distribution; final starter compatibility; DA-029 edit limit. Review R9 evidence and stale PR summary. Source: PR #1 report at 610fac2. Do not claim these are resolved.
+Prioritize useful existing code and native harness integration. Do not continue custom launcher/broker/platform work simply to close historical epics. Retain or adapt useful deterministic validation and state components. Explicitly assess existing security controls before removing or replacing them. Consolidate genuine material scope conflicts once; continue independent work.
 
-## Authority
+## Authority and review
 
-The implementer owns reversible technical choices within the approved baseline. Record rationale and test; proceed without requesting owner approval. Reviewer must cite requirement/acceptance ID, concrete failure, reproduction or evidence and severity for every blocker. Optional improvements go to future backlog. No new release gate from preference alone.
-
-Escalate only material scope changes, reduced compatibility or security, irreversible operations, new external access/cost, protected legacy changes requiring approval, or final release/merge. Consolidate foreseeable decisions once; continue independent work. Never impersonate a human approval. A genuine new safety blocker may still stop affected work. Existing retry limits (DA-011) apply; no unbounded reviewer/implementer loop.
+G1 approves specification; G2 approves material changes, risks or eligible mandatory exceptions; G3 accepts final delivery and explicitly authorizes merge. No automatic merge. Initial simple-task requests may approve reduced specs only under PD-007. Technical planning and reversible implementation choices are delegated. Findings cite requirement/rule, severity and concrete evidence; optional improvements go to future backlog. MUST blocks, SHOULD deviation is justified, MAY is optional. Apply configured retry limits (PD-010); preserve checkpoint and escalate a mandatory blocker at exhaustion. Do not reopen accepted work without invalidated evidence or a reproducible mandatory failure.
 
 ## Definition of done
 
-All mandatory scenarios and parity dispositions have required evidence on final compatible revisions; no unresolved mandatory or critical findings; final independent review and CI pass; owner receives reproducible acceptance procedure and explicitly accepts. Release and merge remain separately authorized. At that point stop implementation and review. Record optional work separately; do not create new epics as a condition of completion.
+All mandatory scenarios pass with required evidence or eligible explicitly approved exceptions; legacy reconciliation is complete with approved user-facing scope changes; final compatible SHAs, applicable Linux/Windows CI and independent review are recorded; owner receives reproducible acceptance instructions and explicitly accepts. Release and merge authorization remain separate. Stop development and review when done; no new release gate from reviewer preference.
 
-## Proposed owner disposition queue
+## Current status
 
-- Approve or amend this product baseline once (not an approval of code).
-- DA-029: proposed safe bounded edit alternative in architecture.md; no acceptance of current limit implied.
-- Real HTTPS test release source and any needed external permissions: use existing project infrastructure where authorized; do not publish a final release or incur new costs. If authorization is genuinely absent, report one precise blocker.
-- Final native/manual acceptance and release/merge authorization remain separate end-of-project actions, not repeated implementation questions.
+The 16 product decisions are approved, but this consolidated wording and scenario mapping await final G1. No code audit, test execution, implementation change, release or merge has been performed by this specification update. Known historical gaps must be reclassified rather than assumed fixed or automatically retained.
