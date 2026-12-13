@@ -206,6 +206,8 @@ class TaskDeliveryTest(Project):
         for part in ("REQ-001", "AC-001: pass", "exit 0", "G3"):
             self.assertIn(part, body)
         self.assertIn("commit the delivered files", self.flow_refused("ci"))
+        self.assertIsNone(self.tool("Bash", command="gh pr edit 1 --body-file .ai-dev-state/pr-body.md"))
+        self.assertIn("pr-feedback", self.tool("Bash", command="gh pr comment 1 --body x"))
         self.commit("feat: greet")
         self.assertEqual(self.flow("ci")["source"], "none")
         self.assertEqual(self.flow("next")["status"], "completed")
@@ -468,6 +470,12 @@ class OtherEntriesTest(Project):
         self.assertIn("STD-1", self.flow_refused("next"))
         self.typed("v2-approve", "exception STD-1 the reviewer asked for it")
         self.assertEqual(self.flow("next")["phase"], "implement")
+        self.assertIsNone(self.tool("Bash", command="gh api repos/{owner}/{repo}/pulls/1/comments"))
+        self.assertIsNotNone(self.tool("Bash", command="gh api -X POST repos/{owner}/{repo}/pulls/1/merge"))
+        reply = "gh pr comment 1 --body done"
+        self.assertIsNone(self.tool("Bash", command=reply))
+        self.assertIn("orchestrator", self.tool("Bash", role="v2-developer", command=reply))
+        self.assertIn("deliver", self.tool("Bash", command="gh pr edit 1 --body x"))
 
     def test_one_run_at_a_time_and_stop_frees_normal_use(self):
         self.typed("v2-task", REQUEST)

@@ -68,11 +68,11 @@
       "mandatory": ["orchestrator", "developer", "reviewer"],
       "conditional": ["analyst", "architect", "tester", "infra", "security"],
       "phases": [
-        {"id": "triage", "writes": "specs", "skills": ["register-rules", "review-change"], "do": "Read the pending comments with `gh pr view --comments`. Classify every one against the rules as change, reply-only or contradicts-standard. Write the triage JSON to specs/<id>/triage.json and record it with `ai-dev flow triage specs/<id>/triage.json`. Change no product code yet."},
+        {"id": "triage", "writes": "specs", "skills": ["register-rules", "review-change"], "do": "Read the pending comments with `gh pr view --comments`, and the unresolved inline threads with `gh api` (reads only). Classify every one against the rules as change, reply-only or contradicts-standard. Write the triage JSON to specs/<id>/triage.json and record it with `ai-dev flow triage specs/<id>/triage.json`. Flag a comment that contradicts a standard: quote the rule and ask the user before you apply it. Change no product code yet."},
         {"id": "implement", "writes": "product", "skills": ["implement-slice"], "do": "Launch v2-developer with the accepted comment items only."},
         {"id": "verify", "writes": "none", "skills": ["verify-acceptance"], "do": "Run `ai-dev flow verify`."},
         {"id": "review", "writes": "none", "skills": ["review-change"], "do": "Launch v2-reviewer for a delta review with `ai-dev flow diff` and the open findings."},
-        {"id": "deliver", "writes": "specs", "skills": ["checkpoint-run"], "do": "Run `ai-dev flow deliver`, commit, push, then `ai-dev flow ci`. Never merge."}
+        {"id": "deliver", "writes": "specs", "skills": ["checkpoint-run"], "do": "Run `ai-dev flow deliver`, commit, push, then `ai-dev flow ci`. Reply to each comment with the commit SHA or the reason (`gh pr comment`). Never resolve threads. Never merge."}
       ]
     },
     "resume": {

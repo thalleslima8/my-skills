@@ -27,7 +27,8 @@ PRODUCT_ROLES = {"v2-developer", "v2-infra"}
 READ_GIT = {"status", "diff", "log", "show", "rev-parse", "ls-files", "merge-base", "branch"}
 DELIVERY_GIT = READ_GIT | {"add", "commit", "push", "fetch"}
 READ_GH = {("pr", "view"), ("pr", "checks"), ("pr", "diff"), ("run", "list"), ("run", "view"), ("run", "watch"),
-           ("auth", "status"), ("repo", "view")}
+           ("auth", "status"), ("repo", "view"),
+           ("api",)}
 MAIN_FLOW = {"status", "next", "diff", "select", "attach", "round", "fix", "block", "diagnose", "triage",
              "verify", "classify", "deliver", "ci", "rerun", "branch", "usage"}
 SUB_FLOW = {"status", "diff", "verify", "classify"}
@@ -161,12 +162,15 @@ def shell_reason(root, state, role, command):
         if sub in {"push", "commit"} and default is not None and state["branch"] == default:
             return "never deliver on the default branch; use `ai-dev flow branch` before implementation"
     else:
-        words = tuple(argv[1:3])
-        if words == ("pr", "create"):
+        words = ("api",) if argv[1:2] == ["api"] else tuple(argv[1:3])
+        if words in {("pr", "create"), ("pr", "edit")}:
             if not delivering or "delivery" not in state:
-                return "a pull request is created after `ai-dev flow deliver` passes"
-            if "--draft" not in argv:
+                return "a pull request is written after `ai-dev flow deliver` passes"
+            if words[1] == "create" and "--draft" not in argv:
                 return "the pull request stays a draft until human acceptance"
+        elif words == ("pr", "comment"):
+            if role is not None or state["entry"] != "pr-feedback" or "blocker" in state:
+                return "only the orchestrator of a pr-feedback run replies to comments"
         elif words not in READ_GH:
             return "gh " + " ".join(words) + " is not allowed here"
     errors = flowpolicy.git_errors(argv, default_branch=default, run_branch=branch)

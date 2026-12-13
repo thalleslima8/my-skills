@@ -117,8 +117,9 @@ def _entries(core):
     result[".claude/skills/v2-approve/SKILL.md"] = _entry_skill(
         "approve", "Record the user's approval of a specification or of one rule exception.",
         "<spec-id> <digest> | exception <rule> <reason>",
-        "The project hook recorded the approval that the user typed. Run `ai-dev flow status` and continue "
-        "the run if one is active.")
+        "The project hook recorded the approval that the user typed; a refused approval blocks this prompt. "
+        "Run `ai-dev flow status`. Continue the run if one is active. If none is active, the approval is "
+        "still recorded: tell the user to type the workflow command.")
     result[".claude/skills/v2-stop/SKILL.md"] = _entry_skill(
         "stop", "Suspend or abort the active run.", "[abort]",
         "The project hook stopped the run. Report the state in one short message. Do nothing else.")
