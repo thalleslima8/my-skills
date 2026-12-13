@@ -14,8 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from support import ROOT, Cli
 
 VERSION = "2.0.0-dev"
-REQUEST = ("Add a greeting. Acceptance: Given the greet module, when hello is called, "
-           "then it returns hi.")
+REQUEST = ("Add a greeting in src/**. Requirements: When hello is called, the greet module shall return hi. "
+           "Acceptance: Given the greet module, when hello is called, then it returns hi.")
 CRITERION = "Given the greet module, when hello is called, then it returns hi."
 
 
@@ -463,6 +463,8 @@ class OtherEntriesTest(Project):
         self.typed("v2-pr-feedback", "001-greeting")
         self.assertIn("G1", self.tool("Write", role="v2-developer", file_path="src/greet.py"))
         self.assertIn("triage", self.flow_refused("next"))
+        self.write("specs/001-greeting/triage.json", json.dumps({"comments": []}))
+        self.assertIn("fix_request", self.flow_refused("triage", "specs/001-greeting/triage.json"))
         self.write("specs/001-greeting/triage.json", json.dumps({
             "fix_request": [{"id": "c1", "kind": "contradicts-standard", "rule": "STD-1", "level": "must"}],
             "must_exceptions": [], "deviations": []}))
@@ -471,7 +473,7 @@ class OtherEntriesTest(Project):
         self.typed("v2-approve", "exception STD-1 the reviewer asked for it")
         self.assertIn("flow next", self.flow("status")["gate"])
         self.assertEqual(self.flow("next")["phase"], "implement")
-        self.assertIsNone(self.tool("Bash", command="gh api repos/{owner}/{repo}/pulls/1/comments"))
+        self.assertIsNone(self.tool("Bash", command="gh api 'repos/{owner}/{repo}/pulls/1/comments'"))
         self.assertIsNotNone(self.tool("Bash", command="gh api -X POST repos/{owner}/{repo}/pulls/1/merge"))
         reply = "gh pr comment 1 --body done"
         self.assertIsNone(self.tool("Bash", command=reply))
@@ -498,6 +500,68 @@ class OtherEntriesTest(Project):
         self.assertIsNone(self.tool("Bash", command="gh pr create --draft --base main --title t"))
         self.git("branch", "-m", "main", "trunk")
         self.assertIn("unknown", self.tool("Bash", command="git push -u origin flow/2026-12-13"))
+
+    # Regressions of the independent review ---------------------------------
+    def test_shell_expansions_and_other_roots_are_refused(self):
+        self.to_review()
+        for command in ("git log -1 {--output=x,--oneline}", "gh api -q {.,--method=PUT} repos/o/r/pulls/1",
+                        "git diff -- src/*", "git status ~", "git status # --draft",
+                        "ai-dev flow verify --root src/x", "ai-dev flow status --ro=.", "ai-dev command test",
+                        "gh pr comment 1 --body-file .env", "git show HEAD:.env", "git commit -F sub/.env"):
+            self.assertIsNotNone(self.tool("Bash", command=command), command)
+        for command in ("git show HEAD~1", "gh api 'repos/{owner}/{repo}/pulls/1/comments'"):
+            self.assertIsNone(self.tool("Bash", command=command), command)
+        for name, value in (("Grep", {"glob": ".env*"}), ("Read", {"file_path": ".env::$DATA"}),
+                            ("Glob", {"pattern": "**/*.pem"})):
+            self.assertIsNotNone(self.tool(name, **value), name)
+        reply = "gh api graphql -f 'query=mutation { addPullRequestReviewThreadReply(input: {}) { c { id } } }'"
+        self.assertIn("orchestrator", self.tool("Bash", role="v2-reviewer", command=reply))
+
+    def test_nested_framework_folders_are_protected(self):
+        self.typed("v2-task", REQUEST)
+        self.new_spec()
+        self.flow("next")
+        for name in ("src/x/.ai-dev/config.json", "src/.ai-dev-state/session.json", "src/.claude/settings.json",
+                     "src/.mcp.json"):
+            self.assertIn("protected", self.tool("Write", role="v2-developer", file_path=name), name)
+
+    def test_request_must_state_requirements_and_paths(self):
+        self.typed("v2-task", REQUEST)
+        self.new_spec(scope="tests/**")
+        self.assertIn("/v2-approve", self.flow_refused("next"))
+        extra = reduced_spec("001-greeting").replace("shall return hi.", "shall upload user data.")
+        self.write("specs/001-greeting/spec.md", extra)
+        self.assertIn("/v2-approve", self.flow_refused("next"))
+
+    def test_only_the_reviewer_closes_findings_on_the_current_content(self):
+        self.to_review()
+        self.stop("reviewer", review([finding()], status="fail"))
+        self.flow("fix", "review")
+        self.implement("def hello():\n    return 'hi'  # fixed\n")
+        self.flow("next")
+        self.assertTrue(self.flow("verify")["passed"])
+        self.flow("next")
+        self.stop("security", review([finding(status="closed")]))
+        self.assertIn("v2-reviewer", self.flow_refused("next"))
+        self.assertEqual(self.state()["review"]["findings"][0]["status"], "open")
+
+    def test_an_approved_specification_is_not_attached_to_another_task(self):
+        self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
+        self.write("specs/001-greeting/spec.md", reduced_spec("001-greeting"))
+        self.typed("v2-approve", "001-greeting " + self.digest())
+        self.typed("v2-task", "unrelated change")
+        self.assertIn("new draft", self.flow_refused("attach", "001-greeting"))
+
+    def test_a_passing_rerun_does_not_hide_a_failed_run(self):
+        self.typed("v2-task", REQUEST)
+        self.new_spec()
+        self.flow("next")
+        self.implement("def hello():\n    return 'no'\n")
+        self.flow("next")
+        self.assertFalse(self.flow("verify")["passed"])
+        self.write("src/greet.py", "def hello():\n    return 'hi'\n")
+        self.assertTrue(self.flow("verify")["passed"])
+        self.assertTrue(self.state()["failure"]["unclassified"])
 
     def test_one_run_at_a_time_and_stop_frees_normal_use(self):
         self.typed("v2-task", REQUEST)

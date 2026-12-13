@@ -30,6 +30,10 @@ SECRET_NAME = re.compile(r"(?i)(token|secret|passw|credential|api_?key|private_?
 COMMAND_SECONDS = 900
 
 
+TRIAGE_SHAPE = ('{"fix_request": [{"id": "c1", "kind": "change|reply-only|contradicts-standard", '
+                '"rule": "only for a contradiction", "level": "must|should"}]}')
+
+
 class Refused(ValueError):
     """A gate refused the operation. The message says what is missing."""
 
@@ -234,14 +238,17 @@ def is_approved(root, spec_id):
 
 
 def initial_request_covers(request, result):
-    """PD-007: the request is the approval only if it states every criterion itself."""
+    """PD-007: the request is the approval only if it states the scope paths, requirements and criteria."""
     if result["kind"] != "reduced" or result["errors"] or result["open_questions"]:
         return False
     flat = " ".join(request.split()).lower()
     if "acceptance:" not in flat:
         return False
     wanted = flat.split("acceptance:", 1)[1]
-    return all(" ".join(row["text"].split()).lower() in wanted for row in result["acceptance"].values())
+    rows = [*result["requirements"].values(), *result["acceptance"].values()]
+    return (all(" ".join(row["text"].split()).lower() in flat for row in rows)
+            and all(" ".join(row["text"].split()).lower() in wanted for row in result["acceptance"].values())
+            and all(path.lower() in flat for path in result["scope_paths"]))
 
 
 # Start, stop and resume: called from the hook of a typed command ------------
@@ -306,7 +313,10 @@ def attach(root, spec_id):
     state, digest = require(root)
     if state.get("spec_id"):
         raise Refused("the run already has a specification: " + state["spec_id"])
-    specs.read_spec(root, spec_id)
+    status = specs.field(specs.read_spec(root, spec_id), "Status")
+    if status not in {"Draft", "Refining"} or is_approved(root, spec_id):
+        raise Refused("only a new draft is attached to a run; an approved specification starts with "
+                      "/v2-feature, and a change needs a new specification")
     save(root, {**state, "spec_id": spec_id}, digest)
 
 
@@ -409,7 +419,7 @@ def merge_review(root, state, review, role, content):
         if missing or row["severity"] not in SEVERITIES or row["level"] not in LEVELS:
             raise Refused(f"finding {row.get('id')} needs id, severity, level, rule, location, evidence "
                           "and correction")
-        status = row.get("status", "open")
+        status = row.get("status", "open") if role == "reviewer" else "open"
         if status not in {"open", "closed"}:
             raise Refused("a finding status is open or closed")
         old = known.get(row["id"])
@@ -419,12 +429,13 @@ def merge_review(root, state, review, role, content):
                                              ("id", "severity", "level", "rule", "location", "evidence",
                                               "correction")}, "status": status, "late": late}
     criteria = dict(previous["criteria"]) if previous and previous["snapshot"] == content else {}
-    for row in review.get("criteria", []):
+    for row in review.get("criteria", []) if role == "reviewer" else []:
         if row.get("status") not in {"pass", "fail", "missing"}:
             raise Refused("a criterion status is pass, fail or missing")
         criteria[str(row["id"])] = {"status": row["status"], "reference": str(row.get("reference", ""))}
     return {"kind": "delta" if previous else "full", "snapshot": content, "findings": list(known.values()),
             "criteria": criteria, "by": sorted(set((previous or {}).get("by", [])) | {role}),
+            "reviewed": content if role == "reviewer" else (previous or {}).get("reviewed"),
             "baseline": previous["baseline"] if previous else content}
 
 
@@ -519,7 +530,12 @@ def triage(root, relative):
     if state["entry"] != "pr-feedback":
         raise Refused("triage belongs to the pr-feedback workflow")
     value = json.loads(migration_safe_path(root, relative).read_text(encoding="utf-8"))
-    schema_check("comment-triage", value)
+    if isinstance(value, dict):  # the native run uses only `fix_request`
+        value = {"must_exceptions": [], "deviations": [], **value}
+    try:
+        schema_check("comment-triage", value)
+    except ValueError as error:
+        raise Refused(f"{error}. The file is {TRIAGE_SHAPE}") from None
     if not value["fix_request"]:
         raise Refused("there is no pending comment to resolve")
     save(root, {**state, "triage": value["fix_request"]}, digest)
@@ -568,7 +584,7 @@ def verify(root):
     if not passed:
         save_state["failure"] = {"unclassified": True}
     elif "failure" in save_state:
-        save_state["failure"] = {**save_state["failure"], "unclassified": False, "resolved": True}
+        save_state["failure"] = {**save_state["failure"], "resolved": True}
     save(root, save_state, digest)
     atomic_write(migration_safe_path(root, ".ai-dev-state") / "verify.log", "\n".join(log).encode())
     return {"passed": passed, "results": results}
@@ -595,7 +611,7 @@ def delivery_evidence(root, state, spec):
     review = state.get("review", {})
     verification = state.get("verification", {})
     current = verification.get("passed") is True and verification.get("snapshot") == content
-    reviewed = review.get("snapshot") == content
+    reviewed = review.get("reviewed") == content
     mandatory = [name for name, row in spec["acceptance"].items() if row["level"] == "MUST"]
     criteria = []
     for name in mandatory:
@@ -636,6 +652,8 @@ def delivery_problems(root, state):
     problems = []
     if not is_approved(root, state["spec_id"]):
         problems.append("G1/G2: the approval does not match the current specification")
+    if state.get("failure", {}).get("unclassified"):
+        problems.append("classify the failed test run: ai-dev flow classify <new|A|B|C> <note>")
     outside = out_of_scope(root, state)
     if outside:
         problems.append("changes outside the approved scope: " + ", ".join(outside))
@@ -818,7 +836,7 @@ def missing(root, state):
             need.append("launch v2-tester")
     elif phase == "review":
         review = state.get("review", {})
-        if "reviewer" not in review.get("by", []) or review.get("snapshot") != snapshot(root, state):
+        if "reviewer" not in review.get("by", []) or review.get("reviewed") != snapshot(root, state):
             need.append("launch v2-reviewer; its JSON result must describe the current content")
         elif entry != "review":
             need += [f"open finding {f['id']} ({f['level']}/{f['severity']}): `ai-dev flow fix review`"

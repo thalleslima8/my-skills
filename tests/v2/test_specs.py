@@ -65,7 +65,7 @@ class ParseTest(unittest.TestCase):
         for change, message in (
                 (("REQ-002 [MUST]", "REQ-001 [MUST]"), "duplicate requirement"),
                 (("(REQ-002)", "(REQ-009)"), "unknown requirement"),
-                (("(REQ-002)", "(REQ-001)"), "REQ-002 [MUST] has no acceptance"),
+                (("(REQ-002)", "(REQ-001)"), "REQ-002 [MUST] has no mandatory acceptance"),
                 (("the system shall send", "the system sends"), "not in an EARS form"),
                 (("empty, then the system", "empty, the system"), "needs 'then'"),
                 (("then a receipt is sent", "a receipt is sent"), "no Then step"),
@@ -76,6 +76,10 @@ class ParseTest(unittest.TestCase):
                 (("Kind: reduced", "Kind: full"), "missing section")):
             with self.subTest(message=message):
                 self.assertIn(message, self.errors(GOOD.replace(*change)))
+
+    def test_a_must_requirement_needs_a_must_criterion(self):
+        self.assertIn("REQ-001 [MUST] has no mandatory acceptance",
+                      self.errors(GOOD.replace("- AC-001 [MUST]", "- AC-001 [MAY]")))
 
     def test_open_questions(self):
         for line, count in (("- none", 0), ("- none. Taken from the request.", 0), ("- Nenhuma.", 0),

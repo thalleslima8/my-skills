@@ -42,14 +42,19 @@ ai-dev spec digest 001-greeting
 ai-dev flow status
 ```
 
+Only you approve a specification, with the `/v2-approve` line. One exception: a `/v2-task` request that states
+every scope path, requirement and acceptance criterion of the reduced specification word for word is the
+approval.
+
 The run state is in `.ai-dev-state/`, which Git ignores. Approvals are in `<home>/approvals/`, outside
 the project.
 
 What the hooks enforce, and what they do not:
 
 - Enforced during an active run, for the main session and subagents: the write paths per role and phase,
-  a short allow list of `ai-dev`, `git` and `gh` commands, no read of credential files, and the gates of
-  `ai-dev flow next`.
+  a short allow list of `ai-dev`, `git` and `gh` commands, a refusal of tool calls that name a credential
+  file, and the gates of `ai-dev flow next`. A search over a folder can still return the content of such a
+  file, and Git history can hold it: keep credentials out of the project.
 - Behavioural only: skill and role instructions, and the order of work inside a phase.
 - Not a security boundary: the hooks do not isolate the operating system. A person or a process outside
   the harness can change files. `bypassPermissions` mode is not supported and was not validated.

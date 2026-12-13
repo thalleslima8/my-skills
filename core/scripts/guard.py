@@ -22,7 +22,7 @@ WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 AGENT_TOOLS = {"Agent", "Task"}
 SECRET_FILE = re.compile(r"(?i)(^|/)(\.env(\.(?!example$|sample$|template$)[^/]*)?|id_(rsa|ed25519|ecdsa)|"
                          r"[^/]*\.(pem|key|pfx|p12)|credentials(\.json)?|secrets?\.(json|ya?ml)|\.netrc|\.npmrc)$")
-PROTECTED = re.compile(r"(?i)^(\.git|\.ai-dev|\.ai-dev-state|\.claude|\.vscode|\.devcontainer)(/|$)|^\.mcp\.json$")
+PROTECTED = re.compile(r"(?i)(^|/)((\.git|\.ai-dev|\.ai-dev-state|\.claude|\.vscode|\.devcontainer)(/|$)|\.mcp\.json$)")
 PRODUCT_ROLES = {"v2-developer", "v2-infra"}
 READ_GIT = {"status", "diff", "log", "show", "rev-parse", "ls-files", "merge-base", "branch"}
 DELIVERY_GIT = READ_GIT | {"add", "commit", "push", "fetch"}
@@ -59,9 +59,10 @@ def pre_tool(root, event):
     tool, data = event.get("tool_name", ""), event.get("tool_input") or {}
     role = event.get("agent_type")
     if tool in READ_TOOLS:
-        for key in ("file_path", "path", "notebook_path"):
-            name = str(data.get(key) or "").replace("\\", "/")
-            if name and SECRET_FILE.search(name):
+        keys = ["file_path", "path", "notebook_path", "glob"] + (["pattern"] if tool == "Glob" else [])
+        for key in keys:
+            name = str(data.get(key) or "")
+            if name and names_secret(name):
                 return deny("credential files are not read during a run: " + name)
         return None
     if tool in FREE_TOOLS:
@@ -121,8 +122,9 @@ def has_shell_syntax(command):
 
     Text in single quotes is literal. In double quotes only `$` and the backtick act.
     """
-    quote, escaped = "", False
+    quote, escaped, previous = "", False, " "
     for char in command:
+        before, previous = previous, char
         if escaped:
             escaped = False
         elif char == "\\" and quote != "'":
@@ -134,15 +136,26 @@ def has_shell_syntax(command):
                 return True
         elif char in "\"'":
             quote = char
-        elif char in ";&|<>()`$\n\r":
+        elif char in ";&|<>()`$\n\r{}*?[":
+            return True
+        elif (char == "~" and before in " \t=:") or (char == "#" and before in " \t"):
+            return True
+    return False
+
+
+def names_secret(value):
+    """True when a path, a `revision:path`, an `--option=path` or a file pattern names a credential file."""
+    text = str(value).replace("\\", "/")
+    for part in (text, text.split("=", 1)[-1], text.split("::", 1)[0], text.rsplit(":", 1)[-1]):
+        if SECRET_FILE.search(part.rstrip(". ")) or SECRET_FILE.search(part.replace("*", "").replace("?", "")):
             return True
     return False
 
 
 def shell_reason(root, state, role, command):
     if has_shell_syntax(command):
-        return ("run one plain command from the project root: no `cd`, pipes, chaining, redirections or "
-                "substitutions")
+        return ("run one plain command from the project root: no `cd`, pipes, chaining, redirections, "
+                "substitutions or unquoted wildcards and braces (quote them)")
     argv = shlex.split(command)
     if not argv:
         return "empty command"
@@ -150,6 +163,9 @@ def shell_reason(root, state, role, command):
         return ai_dev_reason(state, role, argv[1:])
     if argv[0] not in {"git", "gh"}:
         return "only ai-dev, git and gh run during a run; tests run through `ai-dev flow verify`"
+    secret = [a for a in argv[1:] if names_secret(a)]
+    if secret:
+        return "a command does not name a credential file: " + " ".join(secret)
     default = workflow.default_branch(root)
     branch = state["branch"] if state["branch"] and state["branch"] != default else None
     delivering = role is None and workflow.phase_of(state)["id"] == "deliver" and "blocker" not in state
@@ -173,6 +189,9 @@ def shell_reason(root, state, role, command):
         elif words == ("pr", "comment"):
             if role is not None or state["entry"] != "pr-feedback" or "blocker" in state:
                 return "only the orchestrator of a pr-feedback run replies to comments"
+        elif words == ("api",) and any(re.search(r"\bmutation\b", a) for a in argv):
+            if role is not None or state["entry"] != "pr-feedback" or "blocker" in state:
+                return "only the orchestrator of a pr-feedback run replies to comments"
         elif words not in READ_GH:
             return "gh " + " ".join(words) + " is not allowed here"
     errors = flowpolicy.git_errors(argv, default_branch=default, run_branch=branch)
@@ -181,6 +200,9 @@ def shell_reason(root, state, role, command):
 
 def ai_dev_reason(state, role, args):
     head = args[0] if args else ""
+    options = [a for a in args if a.startswith("-") and a not in {"--full", "--reduced"}]
+    if options:
+        return "`ai-dev` takes no other option during a run: " + " ".join(options)
     if head == "flow":
         action = args[1] if len(args) > 1 else ""
         allowed = MAIN_FLOW if role is None else SUB_FLOW
@@ -194,7 +216,7 @@ def ai_dev_reason(state, role, args):
         if action in {"check", "digest"} or (action == "new" and role is None):
             return None
         return f"`ai-dev spec {action}` is not available here"
-    if head in {"check", "command", "doctor"}:
+    if head in {"check", "doctor"}:
         return None
     return f"`ai-dev {head}` is not available during a run"
 

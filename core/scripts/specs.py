@@ -131,11 +131,12 @@ def parse(text):
         for ref in row["requirements"]:
             if ref not in requirements:
                 errors.append(f"{name} names an unknown requirement: {ref}")
-            covered.add(ref)
+            if row["level"] == "MUST":
+                covered.add(ref)
         for pattern, word in GHERKIN:
             if not re.search(pattern, row["text"], re.I):
                 errors.append(f"{name} has no {word} step")
-    errors += [f"{name} [MUST] has no acceptance criterion"
+    errors += [f"{name} [MUST] has no mandatory acceptance criterion"
                for name, row in requirements.items() if row["level"] == "MUST" and name not in covered]
     if not requirements:
         errors.append("there is no requirement")
