@@ -36,6 +36,7 @@ VERB = re.compile(r"\b(shall|deve|devem)\b", re.I)
 EARS_IF = re.compile(r"^(if|se)\b", re.I)
 EARS_THEN = re.compile(r"\b(then|então)\b", re.I)
 EARS_START = re.compile(r"^(the|when|while|if|where|o|a|os|as|quando|enquanto|se|onde)\b", re.I)
+NO_QUESTION = re.compile(r"(?i)^(none|nenhuma)\b\s*([.:;(]|$)")
 GHERKIN = ((r"\b(given|dado|dada)\b", "Given"), (r"\b(when|quando)\b", "When"), (r"\b(then|então)\b", "Then"))
 
 
@@ -149,7 +150,7 @@ def parse(text):
             errors.append("a scope path is a relative path or pattern below a named top folder or file: " + path)
     if not paths:
         errors.append("there is no scope path")
-    questions = [q for q in bullets(parts.get("open questions", "")) if q.lower().rstrip(".") != "none"]
+    questions = [q for q in bullets(parts.get("open questions", "")) if not NO_QUESTION.match(q)]
     return {"kind": kind, "status": status, "requirements": requirements, "acceptance": acceptance,
             "scope_paths": paths, "open_questions": questions, "errors": errors}
 
