@@ -324,6 +324,8 @@ def attach(root, spec_id):
     if state["entry"] != "spec" and (status not in {"Draft", "Refining"} or is_approved(root, spec_id)):
         raise Refused("only a new draft is attached to a run; an approved specification starts with "
                       "/v2-feature, and a change needs a new specification")
+    if status in {"Approved", "Completed"}:
+        specs.set_status(root, spec_id, "Refining")
     save(root, {**state, "spec_id": spec_id}, digest)
 
 
@@ -417,9 +419,11 @@ def record_role(root, role, message, *, agent_id, transcript=None, main_transcri
 def merge_review(root, state, review, role, content):
     """Full review first, then delta: open findings stay open until a review closes them."""
     previous = state.get("review")
-    base = previous.get("reviewed") if previous else None
+    seen = dict((previous or {}).get("seen", {}))
+    base = seen.get(role)
     delta = flowpolicy.snapshot_delta(base, content) if base is not None else None
     touched = set().union(*delta.values()) if delta else set()
+    seen[role] = content
     known = {f["id"]: f for f in previous["findings"]} if previous else {}
     for row in review["findings"]:
         missing = [k for k in ("id", "severity", "level", "rule", "location", "evidence", "correction")
@@ -443,7 +447,7 @@ def merge_review(root, state, review, role, content):
         if row.get("status") not in {"pass", "fail", "missing"}:
             raise Refused("a criterion status is pass, fail or missing")
         criteria[str(row["id"])] = {"status": row["status"], "reference": str(row.get("reference", ""))}
-    return {"kind": "delta" if base is not None else "full", "snapshot": content, "findings": list(known.values()),
+    return {"seen": seen, "kind": "delta" if base is not None else "full", "snapshot": content, "findings": list(known.values()),
             "criteria": criteria, "by": sorted(set((previous or {}).get("by", [])) | {role}),
             "reviewed": content if role == "reviewer" else (previous or {}).get("reviewed"),
             "baseline": previous["baseline"] if previous else content}
@@ -791,6 +795,8 @@ def missing(root, state):
     if "blocker" in state:
         return ["blocked: " + state["blocker"]]
     phase, entry, need = state["phase"], state["entry"], []
+    if phase in {"verify", "review", "deliver"} and state.get("failure", {}).get("unclassified"):
+        need.append("classify the failed test run: ai-dev flow classify <new|A|B|C> <note>")
     if phase == "assess":
         need += [f"launch v2-{r} and let it finish" for r in ("analyst", "architect")
                  if r not in state.get("assessments", {})]

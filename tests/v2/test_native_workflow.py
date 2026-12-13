@@ -562,6 +562,7 @@ class OtherEntriesTest(Project):
         self.write("src/greet.py", "def hello():\n    return 'hi'\n")
         self.assertTrue(self.flow("verify")["passed"])
         self.assertTrue(self.state()["failure"]["unclassified"])
+        self.assertIn("classify", self.flow_refused("next"))
 
     def test_newline_folder_scope_and_free_text(self):
         self.to_review()
@@ -594,6 +595,13 @@ class OtherEntriesTest(Project):
         self.stop("reviewer", review([finding(status="closed"), new]))
         self.assertFalse(self.state()["review"]["findings"][1]["late"])
 
+    def test_a_first_pass_of_another_role_is_not_late(self):
+        self.to_review()
+        self.stop("reviewer", review())
+        self.stop("security", review([finding("S-1", level="should", severity="low")]))
+        self.assertFalse(self.state()["review"]["findings"][0]["late"])
+        self.assertIn("S-1", self.flow_refused("next"))
+
     def test_the_spec_workflow_revises_an_approved_specification(self):
         self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
         self.write("specs/001-greeting/spec.md", reduced_spec("001-greeting"))
@@ -601,6 +609,7 @@ class OtherEntriesTest(Project):
         self.typed("v2-spec", "revise the greeting specification")
         self.flow("attach", "001-greeting")
         self.assertEqual(self.state()["spec_id"], "001-greeting")
+        self.assertEqual(self.status_line(), "Refining")
 
     def test_one_run_at_a_time_and_stop_frees_normal_use(self):
         self.typed("v2-task", REQUEST)
