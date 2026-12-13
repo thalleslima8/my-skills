@@ -88,7 +88,14 @@ def current_branch(root):
 
 def default_branch(root):
     name = (git(root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", check=False) or "").strip()
-    return name[len("origin/"):] if name.startswith("origin/") else None
+    if name.startswith("origin/"):
+        return name[len("origin/"):]
+    # A clone made with `git remote add` has no origin/HEAD. The usual names stay protected.
+    for candidate in ("main", "master"):
+        for ref in ("refs/remotes/origin/", "refs/heads/"):
+            if git(root, "rev-parse", "--verify", "--quiet", ref + candidate, check=False):
+                return candidate
+    return None
 
 
 def file_digest(root, name):

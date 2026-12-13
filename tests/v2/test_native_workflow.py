@@ -488,6 +488,17 @@ class OtherEntriesTest(Project):
         self.assertTrue(shown["passed"] and shown["current"])
         self.assertEqual(shown["results"], [{"command": "test", "exit_code": 0}])
 
+    def test_default_branch_stays_protected_without_origin_head(self):
+        self.to_review()
+        self.stop("reviewer", review())
+        self.flow("next")
+        self.flow("deliver")
+        self.assertIsNone(self.tool("Bash", command="git push -u origin flow/2026-12-13"))
+        self.assertIsNotNone(self.tool("Bash", command="git push origin main"))
+        self.assertIsNone(self.tool("Bash", command="gh pr create --draft --base main --title t"))
+        self.git("branch", "-m", "main", "trunk")
+        self.assertIn("unknown", self.tool("Bash", command="git push -u origin flow/2026-12-13"))
+
     def test_one_run_at_a_time_and_stop_frees_normal_use(self):
         self.typed("v2-task", REQUEST)
         self.assertEqual(self.typed("v2-task", REQUEST)["decision"], "block")

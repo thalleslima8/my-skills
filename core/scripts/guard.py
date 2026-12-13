@@ -159,7 +159,9 @@ def shell_reason(root, state, role, command):
             return f"git {sub} is not allowed here"
         if sub == "branch" and argv[2:] != ["--show-current"]:
             return "only `git branch --show-current`"
-        if sub in {"push", "commit"} and default is not None and state["branch"] == default:
+        if sub in {"push", "commit"} and default is None:
+            return "the default branch is unknown; ask the user to run `git remote set-head origin -a`"
+        if sub in {"push", "commit"} and state["branch"] == default:
             return "never deliver on the default branch; use `ai-dev flow branch` before implementation"
     else:
         words = ("api",) if argv[1:2] == ["api"] else tuple(argv[1:3])
