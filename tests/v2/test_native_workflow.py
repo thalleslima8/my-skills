@@ -1,0 +1,506 @@
+"""The workflow entry path as the harness drives it: hook events, then `ai-dev flow`.
+
+Deterministic evidence only. No model runs here; role results are scripted hook events.
+"""
+from pathlib import Path
+from unittest import mock
+import io
+import json
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from support import ROOT, Cli
+
+VERSION = "2.0.0-dev"
+REQUEST = ("Add a greeting. Acceptance: Given the greet module, when hello is called, "
+           "then it returns hi.")
+CRITERION = "Given the greet module, when hello is called, then it returns hi."
+
+
+def reduced_spec(spec_id, *, criterion=CRITERION, scope="src/**", question="none"):
+    return f"""# Greeting
+
+Spec: {spec_id}
+Kind: reduced
+Status: Draft
+
+## Objectives
+
+Greet the caller.
+
+## Scope
+
+One function.
+
+## Scope paths
+
+- {scope}
+
+## Requirements
+
+- REQ-001 [MUST]: When hello is called, the greet module shall return hi.
+
+## Acceptance
+
+- AC-001 [MUST] (REQ-001): {criterion}
+
+## Plan
+
+One slice.
+
+## Checklist
+
+## Open questions
+
+- {question}
+
+## Evidence
+"""
+
+
+def review(findings=(), status="pass"):
+    value = {"review": {"findings": list(findings),
+                        "criteria": [{"id": "AC-001", "status": status, "reference": "src/greet.py:1"}]}}
+    return "Reviewed.\n\n```json\n" + json.dumps(value) + "\n```"
+
+
+def finding(name="F-1", level="must", severity="high", status="open", location="src/greet.py:1"):
+    return {"id": name, "severity": severity, "level": level, "rule": "REQ-001", "location": location,
+            "evidence": "observed", "correction": "fix it", "status": status}
+
+
+class Project(unittest.TestCase):
+    CHECK = "import sys; sys.path.insert(0, 'src'); import greet; assert greet.hello() == 'hi'"
+
+    def setUp(self):
+        self.env = Cli().setup_home(self)
+        self.env.publish(VERSION)
+        self.env.trust(VERSION)
+        self.root = self.env.base / "project"
+        self.root.mkdir()
+        self.git("init", "-q", "-b", "main")
+        (self.root / "README.md").write_text("demo\n")
+        (self.root / ".gitignore").write_text("__pycache__/\n")
+        self.ok("init", "--version", VERSION, "--source", self.env.source, "--root", str(self.root))
+        config = self.root / ".ai-dev/config.json"
+        self.installed_config = config.read_bytes()
+        value = json.loads(config.read_text())
+        value["commands"]["test"] = {"argv": [sys.executable, "-B", "-c", self.CHECK]}
+        value["testing"] = {"data": "synthetic"}
+        config.write_text(json.dumps(value, indent=2))
+        self.commit("start")
+        self.git("switch", "-q", "-c", "flow/2026-12-13")
+
+    # helpers -------------------------------------------------------------
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c",
+                               "user.email=t@example.invalid", "-c", "core.autocrlf=false", *args],
+                              check=True, capture_output=True, text=True).stdout
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", message)
+
+    def ok(self, *args):
+        code, out, err = self.env.run_cli(*args)
+        self.assertEqual(code, 0, out + err)
+        return json.loads(out) if out.strip() else None
+
+    def refused(self, *args):
+        code, out, err = self.env.run_cli(*args)
+        self.assertEqual(code, 2, out)
+        return err
+
+    def flow(self, *args):
+        return self.ok("flow", *args, "--root", str(self.root))
+
+    def flow_refused(self, *args):
+        return self.refused("flow", *args, "--root", str(self.root))
+
+    def hook(self, event, **data):
+        payload = json.dumps({"cwd": str(self.root), "session_id": "s1", **data}).encode()
+        stdin = io.TextIOWrapper(io.BytesIO(payload), encoding="utf-8")
+        with mock.patch.object(sys, "stdin", stdin), mock.patch.dict("os.environ",
+                                                                     {"CLAUDE_PROJECT_DIR": str(self.root)}):
+            return self.ok("hook", event)
+
+    def typed(self, command, args=""):
+        return self.hook("command", command_name=command, command_args=args)
+
+    def tool(self, name, role=None, mode="default", **tool_input):
+        data = {"tool_name": name, "tool_input": tool_input, "permission_mode": mode}
+        if role:
+            data["agent_type"] = role
+        answer = self.hook("pre-tool", **data)
+        return None if answer is None else answer["hookSpecificOutput"]["permissionDecisionReason"]
+
+    def stop(self, role, message="done"):
+        return self.hook("subagent-stop", agent_type="v2-" + role, agent_id=role + "-1",
+                         last_assistant_message=message)
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+    def state(self):
+        return json.loads((self.root / ".ai-dev-state/session.json").read_text())
+
+    def status_line(self):
+        return (self.root / "specs/001-greeting/spec.md").read_text().split("Status: ")[1].split("\n")[0]
+
+    def new_spec(self, **kwargs):
+        made = self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
+        self.assertEqual(made["spec"], "001-greeting")
+        self.write("specs/001-greeting/spec.md", reduced_spec("001-greeting", **kwargs))
+
+    def digest(self):
+        return self.ok("spec", "digest", "001-greeting", "--root", str(self.root))["digest"]
+
+    def implement(self, body="def hello():\n    return 'hi'\n"):
+        self.write("src/greet.py", body)
+        self.stop("developer")
+
+    def to_review(self):
+        self.typed("v2-task", REQUEST)
+        self.new_spec()
+        self.flow("next")
+        self.implement()
+        self.flow("next")
+        self.assertTrue(self.flow("verify")["passed"])
+        self.flow("next")
+
+
+class TaskDeliveryTest(Project):
+    def test_task_with_initial_request_runs_to_completion(self):
+        answer = self.typed("v2-task", REQUEST)
+        self.assertIn("started", answer["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("G1", self.tool("Write", file_path="src/greet.py"))
+        self.assertIn("specification", self.flow_refused("next"))
+        self.new_spec()
+        self.assertEqual(self.flow("next")["phase"], "implement")
+        self.assertEqual(self.status_line(), "Implementing")
+        self.assertIsNone(self.tool("Write", role="v2-developer", file_path="src/greet.py"))
+        self.assertIn("orchestrator", self.tool("Write", file_path="src/greet.py"))
+        self.assertIn("v2-reviewer", self.tool("Edit", role="v2-reviewer", file_path="src/greet.py"))
+        self.assertIn("scope", self.tool("Write", role="v2-developer", file_path="other.py"))
+        for protected in (".claude/settings.json", ".ai-dev/config.json", ".env", ".ai-dev-state/session.json"):
+            self.assertIn("protected", self.tool("Write", role="v2-developer", file_path=protected))
+        self.assertIn("inside the project", self.tool("Write", role="v2-developer", file_path="../x.py"))
+        self.assertIn("credential", self.tool("Read", file_path=".env"))
+        self.assertIsNone(self.tool("Read", file_path="README.md"))
+        self.assertIn("developer", self.flow_refused("next"))
+        self.implement()
+        self.assertEqual(self.flow("next")["phase"], "verify")
+        self.assertIn("verify", self.flow_refused("next"))
+        self.assertTrue(self.flow("verify")["passed"])
+        self.flow("next")
+        self.assertIn("v2-reviewer", self.flow_refused("next"))
+        self.stop("reviewer", review())
+        self.assertEqual(self.flow("next")["phase"], "deliver")
+        self.assertIn("flow deliver", self.tool("Bash", command="gh pr create --draft --title t"))
+        self.assertTrue(self.flow("deliver")["ready"])
+        body = (self.root / ".ai-dev-state/pr-body.md").read_text()
+        for part in ("REQ-001", "AC-001: pass", "exit 0", "G3"):
+            self.assertIn(part, body)
+        self.assertIn("commit the delivered files", self.flow_refused("ci"))
+        self.commit("feat: greet")
+        self.assertEqual(self.flow("ci")["source"], "none")
+        self.assertEqual(self.flow("next")["status"], "completed")
+        self.assertEqual(self.status_line(), "Completed")
+        self.assertIsNone(self.tool("Write", file_path="other.py"))  # no active run: no restriction
+
+    def test_shell_is_one_allowed_command_and_unknown_tools_are_denied(self):
+        self.typed("v2-task", REQUEST)
+        for command in ("python -c 1", "git status; rm -rf .", "git log | cat", "echo x > src/a.py",
+                        "git push --force", "git merge main", "gh pr merge 1", "git config user.name x",
+                        "ai-dev hook command", "ai-dev flow abort", "ai-dev rollback", "git commit -m x",
+                        "cd src && git status", 'git log --grep="$(rm x)"', "git log --grep=`id`",
+                        "git status (x)", "git log '--grep=a' > out"):
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.tool("Bash", command=command))
+        for command in ("git status", "git diff --stat", "ai-dev flow status", "gh pr view 1",
+                        'git log --grep="Co-Authored-By: A <a@example.invalid>"', "git log --grep='a|b;c'"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.tool("Bash", command=command))
+        self.assertIn("orchestrator", self.tool("Agent", role="v2-developer", subagent_type="v2-reviewer"))
+        for name in ("PowerShell", "CronCreate", "ScheduleWakeup", "SendMessage", "mcp__x__send"):
+            self.assertIn("deny by default", self.tool(name, command="x"))
+        self.assertIn("bypass", self.tool("Bash", mode="bypassPermissions", command="git status"))
+
+    def test_roles_follow_the_participation_matrix(self):
+        self.typed("v2-task", REQUEST)
+        self.assertIn("not a role", self.tool("Agent", subagent_type="general-purpose"))
+        self.assertIn("not a role", self.tool("Agent", subagent_type="v2-analyst"))
+        self.assertIn("record the need", self.tool("Agent", subagent_type="v2-security"))
+        self.flow("select", "security", "handles", "user", "input")
+        self.assertIsNone(self.tool("Agent", subagent_type="v2-security"))
+        self.assertIsNone(self.tool("Agent", subagent_type="v2-developer"))
+
+
+class ApprovalTest(Project):
+    def test_initial_request_without_acceptance_needs_the_typed_approval(self):
+        self.typed("v2-task", "Add a greeting")
+        self.new_spec()
+        self.assertIn("/v2-approve 001-greeting " + self.digest(), self.flow_refused("next"))
+        self.write("specs/001-greeting/spec.md",
+                   reduced_spec("001-greeting") + "\nApproved by the maintainer.\n")
+        self.assertIn("/v2-approve", self.flow_refused("next"))  # text in a file is not an approval
+        answer = self.typed("v2-approve", "001-greeting 000000000000")
+        self.assertEqual(answer["decision"], "block")
+        self.typed("v2-approve", "001-greeting " + self.digest())
+        self.assertEqual(self.flow("next")["phase"], "implement")
+
+    def test_open_question_and_invalid_spec_cannot_be_approved(self):
+        self.typed("v2-task", "Add a greeting")
+        self.new_spec(question="Which language?")
+        self.assertIn("open questions", self.typed("v2-approve", "001-greeting " + self.digest())["reason"])
+        self.write("specs/001-greeting/spec.md", reduced_spec("001-greeting", criterion="it works"))
+        self.assertIn("errors", self.typed("v2-approve", "001-greeting " + self.digest())["reason"])
+
+    def test_material_change_voids_the_approval_and_plan_notes_do_not(self):
+        self.typed("v2-task", "Add a greeting")
+        self.new_spec()
+        self.typed("v2-approve", "001-greeting " + self.digest())
+        self.flow("next")
+        path = self.root / "specs/001-greeting/spec.md"
+        path.write_text(path.read_text().replace("One slice.", "Two slices."), newline="\n")
+        self.assertIsNone(self.tool("Write", role="v2-developer", file_path="src/greet.py"))
+        path.write_text(path.read_text().replace("shall return hi", "shall return hello"), newline="\n")
+        self.assertIn("G1/G2", self.tool("Write", role="v2-developer", file_path="src/greet.py"))
+
+    def test_feature_is_refused_at_entry_without_approval(self):
+        self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
+        self.write("specs/001-greeting/spec.md", reduced_spec("001-greeting"))
+        answer = self.typed("v2-feature", "001-greeting")
+        self.assertEqual(answer["decision"], "block")
+        self.assertIn("G1", answer["reason"])
+        self.assertFalse((self.root / ".ai-dev-state/session.json").exists())
+        self.typed("v2-approve", "001-greeting " + self.digest())
+        self.commit("docs: spec")
+        self.typed("v2-feature", "001-greeting")
+        self.assertEqual(self.state()["phase"], "plan")
+
+
+class ReviewAndLimitTest(Project):
+    def test_blocking_finding_uses_two_rounds_then_records_a_blocker(self):
+        self.to_review()
+        self.stop("reviewer", review([finding()], status="fail"))
+        self.assertIn("flow fix review", self.flow_refused("next"))
+        for count in (1, 2):
+            self.assertEqual(self.flow("fix", "review")["counters"]["review_fix"], count)
+            self.implement(f"def hello():\n    return 'hi'  # {count}\n")
+            self.flow("next")
+            self.flow("verify")
+            self.flow("next")
+            self.stop("reviewer", review([]))  # an omitted open finding stays open
+            self.assertEqual(self.state()["review"]["kind"], "delta")
+            self.assertEqual(self.state()["review"]["findings"][0]["status"], "open")
+        self.assertIn("limit of 2", self.flow_refused("fix", "review"))
+        self.assertIn("blocker", self.state())
+        self.typed("v2-stop")
+        self.typed("v2-resume")
+        self.assertEqual(self.state()["counters"]["review_fix"], 2)
+        self.assertIn("blocked", self.flow_refused("next"))
+
+    def test_stale_review_and_late_finding_and_deviation(self):
+        self.to_review()
+        self.stop("reviewer", review())
+        self.write("src/greet.py", "def hello():\n    return 'hi'\n\n# changed\n")
+        self.assertIn("current content", self.flow_refused("next"))
+        self.flow("verify")
+        self.stop("reviewer", review([finding("F-2", level="should", location="README.md:1")]))
+        self.assertTrue(self.state()["review"]["findings"][0]["late"])
+        self.assertEqual(self.flow("next")["phase"], "deliver")  # late non-critical SHOULD
+
+    def test_must_exception_needs_the_typed_command_on_the_same_content(self):
+        self.to_review()
+        self.stop("reviewer", review([finding()]))
+        self.assertIn("open MUST finding", self.flow_refused("next"))
+        self.typed("v2-approve", "exception REQ-001 accepted for the prototype")
+        self.assertEqual(self.flow("next")["phase"], "deliver")
+
+    def test_critical_finding_cannot_be_excepted(self):
+        self.to_review()
+        self.stop("reviewer", review([finding(severity="critical")]))
+        self.typed("v2-approve", "exception REQ-001 accepted")
+        self.assertIn("flow fix review", self.flow_refused("next"))
+
+    def test_optional_finding_does_not_block_and_polish_runs_once(self):
+        self.to_review()
+        self.stop("reviewer", review([finding(level="may", severity="low")]))
+        self.flow("fix", "polish")
+        self.implement("def hello():\n    return 'hi'\n\n# tidy\n")
+        self.flow("next")
+        self.flow("verify")
+        self.flow("next")
+        self.stop("reviewer", review([finding(level="may", severity="low")]))
+        self.assertIn("polish limit", self.flow_refused("fix", "polish"))
+        self.assertNotIn("blocker", self.state())
+        self.assertEqual(self.flow("next")["phase"], "deliver")
+
+    def test_failed_tests_need_a_classification_before_the_next_edit(self):
+        self.typed("v2-task", REQUEST)
+        self.new_spec()
+        self.flow("next")
+        self.implement("def hello():\n    return 'no'\n")
+        self.assertFalse(self.flow("verify")["passed"])
+        self.assertIn("classify", self.tool("Write", role="v2-developer", file_path="src/greet.py"))
+        self.assertIn("/v2-approve", self.flow_refused("classify", "B", "the rule changed here"))
+        self.flow("classify", "A", "the function returns the wrong value")
+        self.assertIsNone(self.tool("Write", role="v2-developer", file_path="src/greet.py"))
+
+    def test_verify_needs_the_declared_safeguard_and_hides_credentials(self):
+        self.typed("v2-task", REQUEST)
+        self.new_spec()
+        self.flow("next")
+        self.implement("import os\ndef hello():\n    print(os.environ.get('DEMO_API_TOKEN'))\n    return 'hi'\n")
+        with mock.patch.dict("os.environ", {"DEMO_API_TOKEN": "value-that-must-not-reach-tests"}):
+            self.assertTrue(self.flow("verify")["passed"])
+        self.assertNotIn("value-that-must-not-reach-tests",
+                         (self.root / ".ai-dev-state/verify.log").read_text())
+        config = self.root / ".ai-dev/config.json"
+        value = json.loads(config.read_text())
+        del value["testing"]
+        config.write_text(json.dumps(value))
+        self.assertIn("safeguard", self.flow_refused("verify"))
+
+    def test_shell_written_file_outside_scope_blocks_the_gate(self):
+        self.typed("v2-task", REQUEST)
+        self.new_spec()
+        self.flow("next")
+        self.implement()
+        self.write("outside.txt", "made by a test command\n")
+        self.assertIn("outside.txt", self.flow_refused("next"))
+
+
+class CiTest(Project):
+    def ready(self):
+        self.write(".github/workflows/ci.yml", "on: [push]\njobs: {}\n")
+        self.commit("ci: add workflow")
+        self.to_review()
+        self.stop("reviewer", review())
+        self.flow("next")
+        self.flow("deliver")
+        self.commit("feat: greet")
+
+    def read_ci(self, runs, summary=""):
+        sys.path.insert(0, str(ROOT / "core/scripts"))
+        import workflow
+
+        def fake(root, *args):
+            if args[:2] == ("run", "list"):
+                head = self.git("rev-parse", "HEAD").strip()
+                return json.dumps([{"databaseId": 7, "status": "completed", "conclusion": c,
+                                    "headSha": sha or head, "name": "ci"} for c, sha in runs])
+            return summary
+        return workflow.ci(self.root, read=fake), workflow
+
+    def test_ci_must_match_the_revision_and_reruns_once(self):
+        self.ready()
+        result, _ = self.read_ci([("success", "0" * 40)])
+        self.assertEqual(result["action"], "report")
+        self.assertIn("flow ci", self.flow_refused("next"))
+        result, module = self.read_ci([("failure", None)], "runner lost the network")
+        self.assertEqual(result["action"], "rerun-failed")
+        module.rerun(self.root, execute=lambda *a: "")
+        result, module = self.read_ci([("failure", None)], "runner lost the network")
+        self.assertEqual(result["action"], "fix-round")
+        self.assertEqual(self.flow("fix", "ci")["phase"], "implement")
+        self.assertEqual(self.state()["counters"]["ci_fix"], 1)
+
+    def test_ci_success_completes_the_run(self):
+        self.ready()
+        result, _ = self.read_ci([("success", None)])
+        self.assertEqual(result["action"], "continue")
+        self.assertEqual(self.flow("next")["status"], "completed")
+
+
+class OtherEntriesTest(Project):
+    def test_review_entry_is_read_only(self):
+        self.write("src/greet.py", "def hello():\n    return 'hi'\n")
+        self.commit("feat: greet")
+        self.typed("v2-review", "main")
+        self.assertIn("does not change files", self.tool("Write", role="v2-developer", file_path="src/greet.py"))
+        self.assertIn("src/greet.py", self.flow("diff")["changed"])
+        self.assertIn("v2-reviewer", self.flow_refused("next"))
+        self.stop("reviewer", review([finding()]))
+        self.assertEqual(self.flow("next")["status"], "completed")
+
+    def test_spec_entry_keeps_assessments_apart_and_never_writes_product(self):
+        self.typed("v2-spec", "Greet the caller")
+        self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
+        secret = "The analyst expects a polite greeting that names the caller in the reply text."
+        self.stop("analyst", secret)
+        self.assertIn("independent", self.tool("Agent", subagent_type="v2-architect", prompt="See:\n" + secret))
+        self.assertIsNone(self.tool("Agent", subagent_type="v2-architect", prompt="Greet the caller"))
+        self.assertIn("G1", self.tool("Write", role="v2-developer", file_path="src/greet.py"))
+        self.assertIsNone(self.tool("Write", file_path="specs/001-greeting/spec.md"))
+        self.assertIn("v2-architect", self.flow_refused("next"))
+        self.stop("architect", "One function.")
+        self.assertEqual(self.flow("next")["phase"], "mediate")
+        self.assertEqual(self.flow("round", "mediation")["counters"]["mediation"], 1)
+        self.flow("round", "mediation")
+        self.assertIn("limit of 2", self.flow_refused("round", "mediation"))
+        self.assertIn("blocked", self.flow_refused("next"))
+
+    def test_bugfix_needs_a_diagnosis_first(self):
+        self.typed("v2-bugfix", "hello returns the wrong word")
+        self.assertIn("diagnose", self.flow_refused("next"))
+        self.assertIn("G1", self.tool("Write", role="v2-developer", file_path="src/greet.py"))
+        self.flow("diagnose", "yes", "hello() returns no instead of hi")
+        self.assertEqual(self.flow("next")["phase"], "specify")
+
+    def test_pr_feedback_triages_before_any_edit(self):
+        self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
+        self.write("specs/001-greeting/spec.md", reduced_spec("001-greeting"))
+        self.typed("v2-approve", "001-greeting " + self.digest())
+        self.commit("docs: spec")
+        self.typed("v2-pr-feedback", "001-greeting")
+        self.assertIn("G1", self.tool("Write", role="v2-developer", file_path="src/greet.py"))
+        self.assertIn("triage", self.flow_refused("next"))
+        self.write("specs/001-greeting/triage.json", json.dumps({
+            "fix_request": [{"id": "c1", "kind": "contradicts-standard", "rule": "STD-1", "level": "must"}],
+            "must_exceptions": [], "deviations": []}))
+        self.flow("triage", "specs/001-greeting/triage.json")
+        self.assertIn("STD-1", self.flow_refused("next"))
+        self.typed("v2-approve", "exception STD-1 the reviewer asked for it")
+        self.assertEqual(self.flow("next")["phase"], "implement")
+
+    def test_one_run_at_a_time_and_stop_frees_normal_use(self):
+        self.typed("v2-task", REQUEST)
+        self.assertEqual(self.typed("v2-task", REQUEST)["decision"], "block")
+        self.typed("v2-stop")
+        self.assertIsNone(self.tool("Write", file_path="other.py"))
+        self.assertIsNone(self.hook("subagent-stop", agent_type="v2-reviewer", last_assistant_message="x"))
+        self.typed("v2-resume")
+        self.assertIsNotNone(self.tool("Write", file_path="other.py"))
+
+
+class SettingsTest(Project):
+    def test_user_settings_survive_install_drift_check_and_rollback(self):
+        settings = self.root / ".claude/settings.json"
+        value = json.loads(settings.read_text())
+        self.assertEqual(sorted(value["hooks"]), ["PreToolUse", "SubagentStop", "UserPromptExpansion"])
+        value["permissions"] = {"deny": ["Read(./secret.txt)"]}
+        value["hooks"]["PreToolUse"].append({"matcher": "Bash", "hooks": [{"type": "command", "command": "mine"}]})
+        settings.write_text(json.dumps(value))
+        self.ok("check", "--root", str(self.root))
+        config = self.root / ".ai-dev/config.json"
+        self.assertIn("changed file", self.refused("rollback", "--root", str(self.root)))
+        config.write_bytes(self.installed_config)
+        self.ok("rollback", "--root", str(self.root))
+        kept = json.loads(settings.read_text())
+        self.assertEqual(kept["permissions"], value["permissions"])
+        self.assertEqual(kept["hooks"], {"PreToolUse": [value["hooks"]["PreToolUse"][-1]]})
+
+    def test_removed_hook_is_drift(self):
+        settings = self.root / ".claude/settings.json"
+        settings.write_text("{}")
+        self.assertIn("hooks", self.refused("check", "--root", str(self.root)))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -37,7 +37,7 @@ class CliTest(unittest.TestCase):
 
     def test_init_check_and_doctor(self):
         self.cmd("init")
-        self.assertEqual(self.cmd("check")["managed_files"], 20)
+        self.assertEqual(self.cmd("check")["managed_files"], 33)
         self.assertTrue(self.cmd("doctor")["installed"])
         self.assertEqual(sorted(p.name for p in (self.project / ".ai-dev").iterdir()),
                          ["config.json", "lock.json", "rollback.json"])
@@ -60,7 +60,7 @@ class CliTest(unittest.TestCase):
     def test_adapter_add_rollback_and_check(self):
         self.cmd("init")
         self.cmd("adapter", "add", "github-copilot")
-        self.assertEqual(self.cmd("check")["managed_files"], 28)
+        self.assertEqual(self.cmd("check")["managed_files"], 41)
         self.cmd("rollback")
         self.assertEqual(self.cmd("check")["adapters"], ["claude-code"])
 
@@ -82,7 +82,7 @@ class CliTest(unittest.TestCase):
         self.assertTrue(self.cmd("upgrade", "--dry-run")["changes"])
         self.assertEqual(self.snapshot(), before)
         self.cmd("upgrade")
-        self.assertEqual(self.cmd("check")["managed_files"], 28)
+        self.assertEqual(self.cmd("check")["managed_files"], 41)
         self.cmd("rollback")
         after = self.snapshot()
         self.assertEqual({k: v for k, v in after.items()},
@@ -163,12 +163,12 @@ class CliTest(unittest.TestCase):
     def test_autocrlf_checkout_passes_check_upgrade_and_rollback(self):
         self.cmd("init")
         self.fresh_crlf_checkout()
-        self.assertEqual(self.cmd("check")["managed_files"], 20)
+        self.assertEqual(self.cmd("check")["managed_files"], 33)
         self.assertEqual(self.cmd("upgrade")["changes"], [])
         self.cmd("adapter", "add", "github-copilot")
-        self.assertEqual(self.cmd("check")["managed_files"], 28)
+        self.assertEqual(self.cmd("check")["managed_files"], 41)
         self.cmd("rollback")
-        self.assertEqual(self.cmd("check")["managed_files"], 20)
+        self.assertEqual(self.cmd("check")["managed_files"], 33)
 
     def test_rollback_after_autocrlf_checkout(self):
         self.cmd("init")

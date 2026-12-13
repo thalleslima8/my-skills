@@ -173,7 +173,7 @@ def replace_file_below(root, relative, data, mode=0o600):
         os.close(fd)
 
 
-STATE_TYPES = {"checkpoint", "run"}
+STATE_TYPES = {"checkpoint", "run", "session"}
 
 
 def _state_paths(root, name):

@@ -309,6 +309,98 @@
         "type": "string",
         "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._+#-]{0,59}$"
       }
+    },
+    "models": {
+      "title": "Model per role for harnesses that support it. Absent roles inherit the session model.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "orchestrator": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+        },
+        "analyst": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+        },
+        "architect": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+        },
+        "developer": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+        },
+        "tester": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+        },
+        "infra": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+        },
+        "security": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+        },
+        "reviewer": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+        }
+      }
+    },
+    "limits": {
+      "title": "Correction limits (PD-010). Counters never reset.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mediation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "review_fix": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "ci_fix": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "polish": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "ci_rerun": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        }
+      }
+    },
+    "testing": {
+      "title": "Declare that test commands cannot reach production data or services.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            null,
+            "synthetic",
+            "disposable"
+          ]
+        }
+      }
     }
   }
 }

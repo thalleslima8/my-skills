@@ -1,0 +1,897 @@
+"""State and deterministic gates of the native workflows.
+
+The harness runs the agents. This module records what happened, decides whether a
+phase may end, and keeps counters across sessions. Facts come from Git, GitHub,
+project commands and harness hook events, never from a model statement.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+import flowpolicy
+import specs
+from runtime import (CORE, atomic_write, delivery_errors, migration_safe_path, schema_check,
+                     state_read, state_write)
+
+LIMITS = {"mediation": 2, "review_fix": 2, "ci_fix": 2, "polish": 1, "ci_rerun": 1}
+BLOCK = re.compile(r"```json\s*\n(.*?)\n```", re.S)
+SEVERITIES = ("critical", "high", "medium", "low")
+LEVELS = ("must", "should", "may", "advisory")
+CLASSES = ("new", "A", "B", "C")
+# Variables that commonly hold credentials are not given to project commands.
+SECRET_NAME = re.compile(r"(?i)(token|secret|passw|credential|api_?key|private_?key|_key$|^aws_|^azure_|^gh_|^github_)")
+COMMAND_SECONDS = 900
+
+
+class Refused(ValueError):
+    """A gate refused the operation. The message says what is missing."""
+
+
+def definitions():
+    return json.loads((CORE / "workflows" / "entries.json").read_text(encoding="utf-8"))["entries"]
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def home():
+    return Path(os.environ.get("AI_DEV_HOME") or Path.home() / ".ai-dev")
+
+
+def project_config(root):
+    path = migration_safe_path(root, ".ai-dev/config.json")
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def limits(root):
+    found = dict(LIMITS)
+    config = project_config(root)
+    found["review_fix"] = config.get("quality", {}).get("max_fix_rounds", found["review_fix"])
+    found.update(config.get("limits", {}))
+    return found
+
+
+# Git facts -----------------------------------------------------------------
+
+def git(root, *args, check=True):
+    run = subprocess.run(["git", "-C", str(root), "-c", "core.fsmonitor=false", "-c", "core.quotepath=false",
+                          *args], capture_output=True)
+    if run.returncode:
+        if check:
+            raise Refused("git " + args[0] + " failed: " + run.stderr.decode("utf-8", "replace").strip())
+        return None
+    return run.stdout.decode("utf-8", "replace")
+
+
+def head(root):
+    value = git(root, "rev-parse", "HEAD", check=False)
+    if value is None:
+        raise Refused("a run needs a Git revision: commit the project first")
+    return value.strip()
+
+
+def current_branch(root):
+    return (git(root, "branch", "--show-current", check=False) or "").strip()
+
+
+def default_branch(root):
+    name = (git(root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", check=False) or "").strip()
+    return name[len("origin/"):] if name.startswith("origin/") else None
+
+
+def file_digest(root, name):
+    path = Path(root) / name
+    if path.is_symlink():
+        return "link:" + os.readlink(path)
+    if not path.is_file():
+        return "deleted"
+    data = path.read_bytes()
+    return sha(data if b"\0" in data else data.replace(b"\r\n", b"\n"))
+
+
+def changed_files(root, base):
+    """Digest of every path that differs from `base`, outside specs and run state."""
+    listed = git(root, "diff", "--name-only", "--no-renames", "-z", base, "--") + \
+        git(root, "ls-files", "--others", "--exclude-standard", "-z")
+    return {name: file_digest(root, name) for name in sorted(set(listed.split("\0")) - {""})
+            if not name.startswith(("specs/", ".ai-dev-state/"))}
+
+
+def snapshot(root, state):
+    """Changes that this run made: paths that differ from the state at its start."""
+    start = state["start_files"]
+    current = changed_files(root, state["base_revision"])
+    result = {name: value for name, value in current.items() if start.get(name) != value}
+    for name, value in start.items():
+        if name not in current and file_digest(root, name) != value:
+            result[name] = file_digest(root, name)  # a change that was present at the start is gone
+    return result
+
+
+def scope_match(patterns, name):
+    for pattern in patterns:
+        if pattern.endswith("/"):
+            pattern += "**"
+        regex = "".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part)
+                        for part in re.split(r"(\*\*|\*)", pattern))
+        if re.fullmatch(regex, name):
+            return True
+    return False
+
+
+def out_of_scope(root, state):
+    spec = load_spec(root, state)
+    return sorted(n for n in snapshot(root, state) if not scope_match(spec["scope_paths"], n))
+
+
+# State ---------------------------------------------------------------------
+
+def load(root):
+    state, digest = state_read(root, "session")
+    return state, digest
+
+
+def save(root, state, digest):
+    folder = migration_safe_path(root, ".ai-dev-state")
+    folder.mkdir(exist_ok=True)
+    ignore = folder / ".gitignore"
+    if not ignore.exists():
+        atomic_write(ignore, b"*\n", mode=0o644)
+    return state_write(root, state, digest, "session")
+
+
+def require(root):
+    state, digest = load(root)
+    if not state or state["status"] != "active":
+        raise Refused("there is no active run; the user starts one with a /v2-* command")
+    return state, digest
+
+
+def phase_of(state):
+    for row in definitions()[state["entry"]]["phases"]:
+        if row["id"] == state["phase"]:
+            return row
+    raise Refused("unknown phase in the checkpoint: " + state["phase"])
+
+
+def load_spec(root, state):
+    if not state.get("spec_id"):
+        raise Refused("the run has no specification; create one with `ai-dev spec new`")
+    return specs.parse(specs.read_spec(root, state["spec_id"]))
+
+
+# Approvals: written only from a command that the user typed -----------------
+
+def _approval_path(root):
+    return home() / "approvals" / (sha(str(Path(root).resolve()).encode())[:24] + ".json")
+
+
+def approvals(root):
+    path = _approval_path(root)
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+
+
+def _store_approval(root, record):
+    path = _approval_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = {**record, "at": now()}
+    record["id"] = sha(json.dumps(record, sort_keys=True).encode())
+    atomic_write(path, (json.dumps(approvals(root) + [record], indent=2, sort_keys=True) + "\n").encode())
+    return record
+
+
+def approve_spec(root, spec_id, digest_prefix, *, session_id, basis="command"):
+    result = specs.check(root, spec_id)
+    if result["errors"]:
+        raise Refused("the specification has errors: " + "; ".join(result["errors"]))
+    if result["open_questions"]:
+        raise Refused("the specification has open questions; resolve them before approval")
+    digest = specs.baseline_digest(specs.read_spec(root, spec_id))
+    if len(digest_prefix) < 12 or not digest.startswith(digest_prefix):
+        raise Refused(f"the digest does not match the current specification; it is {digest[:12]}")
+    record = _store_approval(root, {"type": "spec", "spec_id": spec_id, "digest": digest, "basis": basis,
+                                    "session_id": session_id})
+    if result["status"] == "Draft":
+        specs.set_status(root, spec_id, "Refining")
+    if specs.field(specs.read_spec(root, spec_id), "Status") == "Refining":
+        specs.set_status(root, spec_id, "Approved")
+    return record
+
+
+def approve_exception(root, rule, reason, *, session_id):
+    """G2: the user accepts one MUST rule violation for the current content of the run."""
+    state, _ = require(root)
+    if not reason.strip():
+        raise Refused("give the reason of the exception")
+    return _store_approval(root, {
+        "type": "exception", "rule": rule, "reason": reason.strip(), "run_id": state["run_id"],
+        "content": sha(json.dumps(snapshot(root, state), sort_keys=True).encode()), "session_id": session_id})
+
+
+def is_approved(root, spec_id):
+    digest = specs.baseline_digest(specs.read_spec(root, spec_id))
+    return any(a["type"] == "spec" and a["spec_id"] == spec_id and a["digest"] == digest
+               for a in approvals(root))
+
+
+def initial_request_covers(request, result):
+    """PD-007: the request is the approval only if it states every criterion itself."""
+    if result["kind"] != "reduced" or result["errors"] or result["open_questions"]:
+        return False
+    flat = " ".join(request.split()).lower()
+    if "acceptance:" not in flat:
+        return False
+    wanted = flat.split("acceptance:", 1)[1]
+    return all(" ".join(row["text"].split()).lower() in wanted for row in result["acceptance"].values())
+
+
+# Start, stop and resume: called from the hook of a typed command ------------
+
+def start(root, entry, argument, *, session_id):
+    if entry not in definitions() or entry == "resume":
+        raise Refused("unknown workflow")
+    existing, digest = load(root)
+    if existing and existing["status"] in {"active", "suspended"}:
+        raise Refused(f"run {existing['run_id']} ({existing['entry']}) is {existing['status']}; "
+                      "continue it with /v2-resume or end it with /v2-stop abort")
+    argument = (argument or "").strip()
+    base = head(root)
+    if entry == "review" and argument:
+        word = argument.split()[0]
+        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._/-]*", word):
+            raise Refused("the review base is one commit or branch name")
+        base = git(root, "merge-base", word, "HEAD").strip()
+    elif not argument and entry != "review":
+        raise Refused(f"/v2-{entry} needs {definitions()[entry]['argument']}")
+    state = {"version": 1, "run_id": entry + "-" + sha(f"{now()} {session_id} {argument}".encode())[:10],
+             "entry": entry, "status": "active", "phase": definitions()[entry]["phases"][0]["id"],
+             "request": argument, "branch": current_branch(root), "base_revision": base,
+             "start_files": {} if entry == "review" else changed_files(root, base),
+             "counters": {"mediation": 0, "review_fix": 0, "ci_fix": 0, "polish": 0, "ci_reruns": {}},
+             "roles": [], "selected": {}}
+    if entry in {"feature", "pr-feedback"}:
+        spec_id = argument.split()[0]
+        result = specs.check(root, spec_id)
+        if result["errors"] or result["open_questions"] or not is_approved(root, spec_id):
+            raise Refused(f"G1: specs/{spec_id} has no approval for its current content; run "
+                          "/v2-spec, then type /v2-approve " + spec_id + " "
+                          + specs.baseline_digest(specs.read_spec(root, spec_id))[:12])
+        state["spec_id"] = spec_id
+    save(root, state, digest)
+    return state
+
+
+def suspend(root, *, abort=False):
+    state, digest = load(root)
+    if not state or state["status"] not in {"active", "suspended"}:
+        raise Refused("there is no run to stop")
+    save(root, {**state, "status": "aborted" if abort else "suspended"}, digest)
+    return state
+
+
+def resume(root):
+    """Restore the original workflow from the checkpoint. No chat history is needed."""
+    state, digest = load(root)
+    if not state or state["status"] not in {"active", "suspended"}:
+        raise Refused("there is no run to resume")
+    if current_branch(root) != state["branch"]:
+        raise Refused(f"the run belongs to branch {state['branch']}; switch to it first")
+    if git(root, "merge-base", "--is-ancestor", state["base_revision"], "HEAD", check=False) is None:
+        raise Refused("the base revision of the run is not in the current history")
+    state = {**state, "status": "active"}
+    save(root, state, digest)
+    return state
+
+
+def attach(root, spec_id):
+    state, digest = require(root)
+    if state.get("spec_id"):
+        raise Refused("the run already has a specification: " + state["spec_id"])
+    specs.read_spec(root, spec_id)
+    save(root, {**state, "spec_id": spec_id}, digest)
+
+
+def branch(root):
+    """Move the run to its own flow/<date> branch when it sits on the default branch."""
+    state, digest = require(root)
+    default = default_branch(root)
+    if state["branch"] and state["branch"] != default:
+        return state["branch"]
+    base = flowpolicy.run_branch(datetime.now().date().isoformat(), default)
+    name = base
+    for number in range(2, 100):
+        if git(root, "rev-parse", "--verify", "--quiet", "refs/heads/" + name, check=False) is None:
+            break
+        name = f"{base}-{number}"
+    git(root, "switch", "-c", name)
+    save(root, {**state, "branch": name}, digest)
+    return name
+
+
+# Role records from harness events ------------------------------------------
+
+def participants(state):
+    entry = definitions()[state["entry"]]
+    return set(entry["mandatory"]) | set(entry["conditional"])
+
+
+def select(root, role, reason):
+    state, digest = require(root)
+    if role not in definitions()[state["entry"]]["conditional"]:
+        raise Refused(f"{role} is not a conditional role of this workflow")
+    if not reason.strip():
+        raise Refused("give the need or risk that selects this role")
+    save(root, {**state, "selected": {**state["selected"], role: reason.strip()}}, digest)
+
+
+def _lines(text):
+    return {" ".join(line.split()) for line in text.split("\n") if len(line.strip()) >= 60}
+
+
+def leaks_assessment(state, role, prompt):
+    """True when a brief for one first assessor carries text of the other one."""
+    other = {"analyst": "architect", "architect": "analyst"}.get(role)
+    seen = state.get("assessments", {}).get(other)
+    if not seen or state["entry"] != "spec" or state["phase"] != "assess":
+        return False
+    return bool(_lines(prompt) & set(seen["lines"]))
+
+
+def _blocks(message):
+    for body in BLOCK.findall(message or ""):
+        try:
+            value = json.loads(body)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            yield value
+
+
+def record_role(root, role, message, *, agent_id, transcript=None, main_transcript=None):
+    """SubagentStop: the role ran in its own context. Its structured result is taken from it."""
+    state, digest = load(root)
+    if not state or state["status"] != "active":
+        return None
+    content = snapshot(root, state)
+    state["roles"] = state["roles"] + [{"role": role, "phase": state["phase"], "agent_id": agent_id,
+                                        "at": now(), "content": sha(json.dumps(content, sort_keys=True).encode())}]
+    for name, phase, path in ((role, state["phase"], transcript), ("orchestrator", "run", main_transcript)):
+        entry = f"{name}|{phase}|{path}"
+        if path and not any(t.endswith("|" + path) for t in state.get("transcripts", [])):
+            state["transcripts"] = state.get("transcripts", []) + [entry]
+    if role in {"analyst", "architect"} and state["phase"] == "assess":
+        state.setdefault("assessments", {})[role] = {"agent_id": agent_id, "lines": sorted(_lines(message or ""))[:200],
+                                                    "digest": sha((message or "").encode())}
+    problem = None
+    for value in _blocks(message):
+        if role in {"reviewer", "security"} and "review" in value:
+            try:
+                state["review"] = merge_review(root, state, value["review"], role, content)
+            except (Refused, KeyError, TypeError, AttributeError) as error:
+                problem = f"the {role} result was not recorded: {error}"
+        if role == "architect" and "deviations" in value and state.get("review"):
+            reasons = {d.get("finding"): d.get("reason") for d in value["deviations"] if isinstance(d, dict)}
+            for finding in state["review"]["findings"]:
+                if finding.get("level") == "should" and str(reasons.get(finding["id"]) or "").strip():
+                    finding["deviation"] = {"accepted_by": "architect", "reason": reasons[finding["id"]].strip()}
+    save(root, state, digest)
+    return problem
+
+
+def merge_review(root, state, review, role, content):
+    """Full review first, then delta: open findings stay open until a review closes them."""
+    previous = state.get("review")
+    delta = flowpolicy.snapshot_delta(previous["snapshot"], content) if previous else None
+    touched = set().union(*delta.values()) if delta else set()
+    known = {f["id"]: f for f in previous["findings"]} if previous else {}
+    for row in review["findings"]:
+        missing = [k for k in ("id", "severity", "level", "rule", "location", "evidence", "correction")
+                   if not str(row.get(k, "")).strip()]
+        if missing or row["severity"] not in SEVERITIES or row["level"] not in LEVELS:
+            raise Refused(f"finding {row.get('id')} needs id, severity, level, rule, location, evidence "
+                          "and correction")
+        status = row.get("status", "open")
+        if status not in {"open", "closed"}:
+            raise Refused("a finding status is open or closed")
+        old = known.get(row["id"])
+        # A new finding outside the delta of a later review is late: critical and MUST still block.
+        late = old["late"] if old else bool(previous) and row["location"].split(":")[0] not in touched
+        known[row["id"]] = {**(old or {}), **{k: str(row[k]) for k in
+                                             ("id", "severity", "level", "rule", "location", "evidence",
+                                              "correction")}, "status": status, "late": late}
+    criteria = dict(previous["criteria"]) if previous and previous["snapshot"] == content else {}
+    for row in review.get("criteria", []):
+        if row.get("status") not in {"pass", "fail", "missing"}:
+            raise Refused("a criterion status is pass, fail or missing")
+        criteria[str(row["id"])] = {"status": row["status"], "reference": str(row.get("reference", ""))}
+    return {"kind": "delta" if previous else "full", "snapshot": content, "findings": list(known.values()),
+            "criteria": criteria, "by": sorted(set((previous or {}).get("by", [])) | {role}),
+            "baseline": previous["baseline"] if previous else content}
+
+
+def ran(state, role, *, phase=None):
+    return any(r["role"] == role and (phase is None or r["phase"] == phase) for r in state["roles"])
+
+
+# Bounded cycles --------------------------------------------------------------
+
+def _count(root, state, digest, name, what):
+    """Use one round, or record the blocker and keep the checkpoint. Counters never reset."""
+    limit = limits(root)[name]
+    used = state["counters"][name]
+    if used >= limit:
+        if name == "polish":
+            raise Refused("the optional polish limit is reached; defer the remaining suggestions")
+        state = {**state, "blocker": f"{what} limit of {limit} reached; human intervention is needed"}
+        save(root, state, digest)
+        raise Refused(state["blocker"])
+    return {**state, "counters": {**state["counters"], name: used + 1}}
+
+
+def mediation_round(root):
+    state, digest = require(root)
+    if state["phase"] not in {"mediate", "assess"}:
+        raise Refused("mediation rounds belong to the specification assessment")
+    state = _count(root, state, digest, "mediation", "mediation round")
+    save(root, state, digest)
+    return state["counters"]["mediation"]
+
+
+def open_findings(state, *, blocking_only=True):
+    rows = []
+    for finding in state.get("review", {}).get("findings", []):
+        if finding["status"] != "open":
+            continue
+        blocking = (finding["severity"] == "critical" or finding["level"] == "must"
+                    or (finding["level"] == "should" and not finding["late"] and "deviation" not in finding))
+        if blocking or not blocking_only:
+            rows.append(finding)
+    return rows
+
+
+def fix_round(root, kind):
+    """Go back to implementation for a review or CI correction, or for one optional polish."""
+    state, digest = require(root)
+    if "blocker" in state:
+        raise Refused("run is blocked: " + state["blocker"])
+    if "implement" not in [p["id"] for p in definitions()[state["entry"]]["phases"]]:
+        raise Refused("this workflow does not change product code")
+    if kind == "review":
+        failed = state.get("verification", {}).get("passed") is False
+        missing = [k for k, v in state.get("review", {}).get("criteria", {}).items() if v["status"] != "pass"]
+        if not (open_findings(state) or missing or failed):
+            raise Refused("there is no blocking finding or failed criterion to correct")
+        name = "review_fix"
+    elif kind == "ci":
+        if state.get("ci", {}).get("action") != "fix-round":
+            raise Refused("a CI correction needs a failed CI result that `ai-dev flow ci` read")
+        name = "ci_fix"
+    elif kind == "polish":
+        if open_findings(state):
+            raise Refused("correct the blocking findings first")
+        if not open_findings(state, blocking_only=False):
+            raise Refused("there is no optional finding to polish")
+        name = "polish"
+    else:
+        raise Refused("a fix round is review, ci or polish")
+    state = _count(root, state, digest, name, kind + " correction round")
+    state = {k: v for k, v in state.items() if k not in {"verification", "delivery", "ci"}}
+    save(root, {**state, "phase": "implement"}, digest)
+
+
+def block(root, reason):
+    state, digest = require(root)
+    save(root, {**state, "blocker": reason.strip() or "blocked"}, digest)
+
+
+# Evidence --------------------------------------------------------------------
+
+def diagnose(root, reproduced, evidence):
+    state, digest = require(root)
+    if state["entry"] != "bugfix":
+        raise Refused("a diagnosis belongs to the bugfix workflow")
+    if reproduced not in {"yes", "no"} or len(evidence.strip()) < 10:
+        raise Refused("give yes or no, then the reproduction evidence or why it is not possible")
+    save(root, {**state, "diagnosis": {"reproduced": reproduced, "evidence": evidence.strip()}}, digest)
+
+
+def triage(root, relative):
+    state, digest = require(root)
+    if state["entry"] != "pr-feedback":
+        raise Refused("triage belongs to the pr-feedback workflow")
+    value = json.loads(migration_safe_path(root, relative).read_text(encoding="utf-8"))
+    schema_check("comment-triage", value)
+    if not value["fix_request"]:
+        raise Refused("there is no pending comment to resolve")
+    save(root, {**state, "triage": value["fix_request"]}, digest)
+
+
+def command_environment():
+    return {k: v for k, v in os.environ.items() if not SECRET_NAME.search(k)}
+
+
+def verify(root):
+    """Run the project commands on the current content and keep the real result."""
+    state, digest = require(root)
+    if state["phase"] not in {"implement", "verify", "review"}:
+        raise Refused("verification runs after implementation starts")
+    config = project_config(root)
+    if (config.get("testing") or {}).get("data") not in {"synthetic", "disposable"}:
+        raise Refused('required safeguard missing: declare "testing": {"data": "synthetic"} or "disposable" in '
+                      ".ai-dev/config.json only when tests cannot reach production data or services")
+    commands = {n: c for n, c in (config.get("commands") or {}).items() if c and n in {"build", "lint", "test"}}
+    if "test" not in commands:
+        raise Refused("commands.test is not defined in .ai-dev/config.json")
+    results, log = [], []
+    for name in ("build", "lint", "test"):
+        if name not in commands:
+            continue
+        command = commands[name]
+        environment = command_environment()
+        program = shutil.which(command["argv"][0], path=environment.get("PATH"))
+        folder = migration_safe_path(root, command["cwd"]) if command.get("cwd") not in {None, "."} else Path(root)
+        if program is None:
+            code, output = 127, command["argv"][0] + " was not found"
+        else:
+            try:
+                done = subprocess.run([program, *command["argv"][1:]], cwd=folder, capture_output=True,
+                                      stdin=subprocess.DEVNULL, env=environment,
+                                      timeout=command.get("timeout_seconds", COMMAND_SECONDS))
+                code, output = done.returncode, (done.stdout + done.stderr).decode("utf-8", "replace")
+            except subprocess.TimeoutExpired:
+                code, output = 124, "the command did not end in time"
+        output = flowpolicy.redact_secrets(output)[0]
+        results.append({"command": name, "argv": command["argv"], "exit_code": code, "tail": output[-4000:]})
+        log.append(f"== {name} exit {code}\n{output}")
+    passed = all(r["exit_code"] == 0 for r in results)
+    save_state = {**state, "verification": {"passed": passed, "at": now(), "revision": head(root),
+                                            "snapshot": snapshot(root, state), "results": results}}
+    if not passed:
+        save_state["failure"] = {"unclassified": True}
+    elif "failure" in save_state:
+        save_state["failure"] = {**save_state["failure"], "unclassified": False, "resolved": True}
+    save(root, save_state, digest)
+    atomic_write(migration_safe_path(root, ".ai-dev-state") / "verify.log", "\n".join(log).encode())
+    return {"passed": passed, "results": results}
+
+
+def classify(root, kind, note):
+    """TEST-01: classify a failing run before any further edit."""
+    state, digest = require(root)
+    if not state.get("failure", {}).get("unclassified"):
+        raise Refused("there is no unclassified test failure")
+    if kind not in CLASSES or len(note.strip()) < 10:
+        raise Refused("classify as new, A (regression), B (rule change) or C (flaky or infrastructure) with a note")
+    if kind == "B" and not any(a["type"] == "exception" and a["rule"] == "TEST-B" and a["run_id"] == state["run_id"]
+                               for a in approvals(root)):
+        raise Refused("a changed rule needs the user: /v2-approve exception TEST-B <previous and new rule>")
+    save(root, {**state, "failure": {"unclassified": False, "classification": kind, "note": note.strip()}}, digest)
+
+
+# Delivery ----------------------------------------------------------------------
+
+def delivery_evidence(root, state, spec):
+    content = snapshot(root, state)
+    revision = head(root)
+    review = state.get("review", {})
+    verification = state.get("verification", {})
+    current = verification.get("passed") is True and verification.get("snapshot") == content
+    reviewed = review.get("snapshot") == content
+    mandatory = [name for name, row in spec["acceptance"].items() if row["level"] == "MUST"]
+    criteria = []
+    for name in mandatory:
+        row = review.get("criteria", {}).get(name) if reviewed else None
+        status = row["status"] if row else "missing"
+        if status == "pass" and not (current and row["reference"]):
+            status = "missing"
+        criteria.append({"id": name, "status": status,
+                         "references": [row["reference"], "ai-dev flow verify"] if status == "pass" else []})
+    digest = sha(json.dumps(content, sort_keys=True).encode())
+    granted = [a for a in approvals(root) if a["type"] == "exception" and a["run_id"] == state["run_id"]
+               and a["content"] == digest]
+    violated = {f["rule"] for f in open_findings(state) if f["level"] == "must" and f["severity"] != "critical"}
+    records = [{"rule": a["rule"], "decision": "DA-000", "maintainer": "user", "repository": str(root),
+                "revision": revision, "reason": a["reason"], "signature": a["id"]}
+               for a in granted if a["rule"] in violated]
+    findings = []
+    for row in review.get("findings", []):
+        kept = {k: row[k] for k in ("id", "severity", "status", "late", "level", "rule") if k in row}
+        if "deviation" in row:
+            kept["deviation"] = row["deviation"]
+        findings.append(kept)
+    evidence = {"version": 1, "revision": revision, "criteria": criteria, "findings": findings,
+                "isolated_tests_verified": current, "full_review_verified": reviewed and "reviewer" in review.get("by", []),
+                "open_critical_decisions": [], "must_exceptions": sorted({r["rule"] for r in records}),
+                "approvals": records}
+    failure = state.get("failure", {})
+    if failure.get("classification") in {"A", "C"} or (failure.get("classification") == "B"):
+        evidence["test_failures"] = [{"test": "project test command", "classification": failure["classification"],
+                                      "resolved": bool(failure.get("resolved") or current)}]
+        if failure["classification"] == "B":
+            evidence["test_failures"][0]["decision"] = "DA-000"
+    return {"version": 1, "mandatory": mandatory}, evidence, {a["id"] for a in granted}
+
+
+def delivery_problems(root, state):
+    spec = load_spec(root, state)
+    problems = []
+    if not is_approved(root, state["spec_id"]):
+        problems.append("G1/G2: the approval does not match the current specification")
+    outside = out_of_scope(root, state)
+    if outside:
+        problems.append("changes outside the approved scope: " + ", ".join(outside))
+    if not snapshot(root, state):
+        problems.append("there is no product change")
+    if current_branch(root) != state["branch"]:
+        problems.append("the working copy is not on the run branch " + state["branch"])
+    if state["branch"] == default_branch(root):
+        problems.append("delivery needs a run branch: `ai-dev flow branch`")
+    requirements, evidence, granted = delivery_evidence(root, state, spec)
+    problems += delivery_errors(requirements, evidence, trusted_revision=evidence["revision"],
+                                repository=str(root), approval_checker=lambda a: a["signature"] in granted)
+    for role in definitions()[state["entry"]]["mandatory"]:
+        if role != "orchestrator" and not ran(state, role):
+            problems.append(f"mandatory role did not run: v2-{role}")
+    return problems
+
+
+def deliver(root):
+    """Check the delivery gate and write the pull request body from the recorded facts."""
+    state, digest = require(root)
+    if state["phase"] != "deliver":
+        raise Refused("delivery is not the current phase")
+    problems = delivery_problems(root, state)
+    if problems:
+        raise Refused("delivery blocked: " + "; ".join(problems))
+    spec = load_spec(root, state)
+    content = snapshot(root, state)
+    lines = [f"## Scope\n\nSpecification `specs/{state['spec_id']}/spec.md`, baseline "
+             f"`{specs.baseline_digest(specs.read_spec(root, state['spec_id']))[:12]}`.", "", "## Requirements", ""]
+    lines += [f"- {name} [{row['level']}]: {row['text']}" for name, row in spec["requirements"].items()]
+    lines += ["", "## Tests", ""]
+    lines += [f"- `{' '.join(r['argv'])}` exit {r['exit_code']}" for r in state["verification"]["results"]]
+    lines += ["", "## Acceptance evidence", ""]
+    lines += [f"- {name}: {row['status']} ({row['reference']})" for name, row in state["review"]["criteria"].items()]
+    lines += ["", "## Open and deferred findings", ""]
+    lines += [f"- {f['id']} [{f['level']}/{f['severity']}] {f['rule']}: {f['location']}"
+              + (f" (deviation: {f['deviation']['reason']})" if "deviation" in f else "")
+              for f in open_findings(state, blocking_only=False)] or ["- none"]
+    lines += ["", "Merge needs explicit human authorization (G3).", ""]
+    body = flowpolicy.redact_secrets("\n".join(lines))[0]
+    atomic_write(migration_safe_path(root, ".ai-dev-state") / "pr-body.md", body.encode())
+    save(root, {**state, "delivery": {"snapshot": content, "at": now(), "body": ".ai-dev-state/pr-body.md"}}, digest)
+    return {"ready": True, "body": ".ai-dev-state/pr-body.md", "files": sorted(content)}
+
+
+def workflow_texts(root):
+    folder = Path(root) / ".github" / "workflows"
+    if not folder.is_dir():
+        return []
+    return [p.read_text(encoding="utf-8", errors="replace") for p in sorted(folder.iterdir())
+            if p.suffix in {".yml", ".yaml"} and p.is_file() and not p.is_symlink()]
+
+
+def gh(root, *args):
+    program = shutil.which("gh")
+    if program is None:
+        raise Refused("the GitHub CLI is not available, so CI cannot be read; no success is assumed")
+    done = subprocess.run([program, *args], cwd=root, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", stdin=subprocess.DEVNULL, timeout=120)
+    if done.returncode:
+        raise Refused("gh failed: " + done.stderr.strip()[:500])
+    return done.stdout
+
+
+def ci(root, read=gh):
+    """Read the CI result of the committed revision from GitHub and decide the next step."""
+    state, digest = require(root)
+    if state["phase"] != "deliver" or "delivery" not in state:
+        raise Refused("run `ai-dev flow deliver` first")
+    if snapshot(root, state) != state["delivery"]["snapshot"]:
+        raise Refused("the content changed after the delivery gate; verify, review and deliver again")
+    uncommitted = changed_files(root, "HEAD")
+    pending = sorted(set(state["delivery"]["snapshot"]) & set(uncommitted))
+    if pending:
+        raise Refused("commit the delivered files first: " + ", ".join(pending))
+    revision = head(root)
+    mode = flowpolicy.ci_mode(workflow_texts(root), current_branch(root), default_branch(root))["mode"]
+    if mode == "none":
+        result = {"revision": revision, "action": "continue", "reason": "no CI configured; local tests are the "
+                  "only validation", "source": "none"}
+    else:
+        runs = json.loads(read(root, "run", "list", "--commit", revision, "--limit", "100", "--json",
+                               "databaseId,status,conclusion,headSha,name"))
+        runs = [r for r in runs if r.get("headSha") == revision]
+        failed = [r for r in runs if r["status"] == "completed"
+                  and r["conclusion"] not in {"success", "skipped", "neutral"}]
+        if not runs:
+            result = {"action": "report", "reason": "no run for this commit; do not assume success"}
+        elif any(r["status"] != "completed" for r in runs):
+            result = {"action": "wait", "reason": "CI is still running"}
+        elif not failed:
+            result = {"action": "continue", "reason": "passed"}
+        else:
+            summary = read(root, "run", "view", str(failed[0]["databaseId"]), "--log-failed")[-4000:]
+            used = state["counters"]["ci_reruns"].get(str(failed[0]["databaseId"]), 0)
+            result = flowpolicy.ci_decision(
+                {"conclusion": failed[0]["conclusion"], "failure_summary": summary},
+                reruns_used=0 if used < limits(root)["ci_rerun"] else 1)
+            result["run_id"] = failed[0]["databaseId"]
+        result = {**result, "revision": revision, "source": "github"}
+    save(root, {**state, "ci": result}, digest)
+    return result
+
+
+def rerun(root, execute=gh):
+    """One infrastructure re-run for each failed CI run."""
+    state, digest = require(root)
+    result = state.get("ci", {})
+    if result.get("action") != "rerun-failed":
+        raise Refused("a re-run needs an infrastructure failure that `ai-dev flow ci` read")
+    key = str(result["run_id"])
+    used = state["counters"]["ci_reruns"]
+    if used.get(key, 0) >= limits(root)["ci_rerun"]:
+        raise Refused("the re-run limit of this CI run is reached")
+    save(root, {**state, "counters": {**state["counters"], "ci_reruns": {**used, key: used.get(key, 0) + 1}},
+                "ci": {**result, "action": "wait"}}, digest)
+    execute(root, "run", "rerun", key, "--failed")
+
+
+# Phase gates -----------------------------------------------------------------
+
+def missing(root, state):
+    """What the current phase still needs before it can end."""
+    if "blocker" in state:
+        return ["blocked: " + state["blocker"]]
+    phase, entry, need = state["phase"], state["entry"], []
+    if phase == "assess":
+        need += [f"launch v2-{r} and let it finish" for r in ("analyst", "architect")
+                 if r not in state.get("assessments", {})]
+        if not state.get("spec_id"):
+            need.append("create the specification folder with `ai-dev spec new`")
+    elif phase == "mediate":
+        if not state.get("spec_id"):
+            need.append("the run needs a specification")
+    elif phase in {"draft", "specify"}:
+        if not state.get("spec_id"):
+            return ["create the specification folder with `ai-dev spec new`"]
+        result = specs.check(root, state["spec_id"])
+        need += result["errors"]
+        if result["open_questions"]:
+            need.append("open questions remain")
+        if phase == "specify" and not need and not is_approved(root, state["spec_id"]):
+            if not (entry == "task" and initial_request_covers(state["request"], result)):
+                need.append(_approve_line(root, state))
+    elif phase == "approval":
+        if not is_approved(root, state["spec_id"]):
+            need.append(_approve_line(root, state))
+    elif phase == "diagnose":
+        if "diagnosis" not in state:
+            need.append("record the diagnosis with `ai-dev flow diagnose`")
+    elif phase == "plan":
+        if not is_approved(root, state["spec_id"]):
+            need.append("G1/G2: " + _approve_line(root, state))
+        if not ran(state, "architect") and "architect" in definitions()[entry]["mandatory"]:
+            need.append("launch v2-architect to plan the slices")
+    elif phase == "triage":
+        if "triage" not in state:
+            need.append("record the comment triage with `ai-dev flow triage`")
+        else:
+            granted = {a["rule"] for a in approvals(root)
+                       if a["type"] == "exception" and a["run_id"] == state["run_id"]}
+            need += [f"comment {i['id']} breaks MUST rule {i.get('rule')}: /v2-approve exception {i.get('rule')} <reason>"
+                     for i in state["triage"] if i["kind"] == "contradicts-standard" and i.get("level") == "must"
+                     and i.get("rule") not in granted]
+    elif phase == "implement":
+        if not ran(state, "developer"):
+            need.append("launch v2-developer for the slice")
+        if not snapshot(root, state):
+            need.append("there is no product change")
+        outside = out_of_scope(root, state)
+        if outside:
+            need.append("changes outside the approved scope (revert them or change the spec and get G2): "
+                        + ", ".join(outside))
+    elif phase == "verify":
+        verification = state.get("verification", {})
+        if not (verification.get("passed") and verification.get("snapshot") == snapshot(root, state)):
+            need.append("`ai-dev flow verify` must pass on the current content")
+        if "tester" in definitions()[entry]["mandatory"] and not ran(state, "tester"):
+            need.append("launch v2-tester")
+    elif phase == "review":
+        review = state.get("review", {})
+        if "reviewer" not in review.get("by", []) or review.get("snapshot") != snapshot(root, state):
+            need.append("launch v2-reviewer; its JSON result must describe the current content")
+        elif entry != "review":
+            need += [f"open finding {f['id']} ({f['level']}/{f['severity']}): `ai-dev flow fix review`"
+                     for f in open_findings(state) if f["level"] != "must" or f["severity"] == "critical"]
+            if not need:
+                need += delivery_problems(root, state)
+                if need and open_findings(state):
+                    need.append("correct with `ai-dev flow fix review`, or ask the user to type "
+                                "/v2-approve exception <rule> <reason>")
+    elif phase == "deliver":
+        if "delivery" not in state or state["delivery"]["snapshot"] != snapshot(root, state):
+            need.append("run `ai-dev flow deliver` on the current content")
+        elif state.get("ci", {}).get("action") != "continue" or state["ci"].get("revision") != head(root):
+            need.append("`ai-dev flow ci` must report success for the committed revision")
+    return need
+
+
+def _approve_line(root, state):
+    digest = specs.baseline_digest(specs.read_spec(root, state["spec_id"]))[:12]
+    return f"the user must type: /v2-approve {state['spec_id']} {digest}"
+
+
+def advance(root):
+    """End the current phase when its gate passes, and record the lifecycle state."""
+    state, digest = require(root)
+    need = missing(root, state)
+    if need:
+        raise Refused("; ".join(need))
+    phases = [p["id"] for p in definitions()[state["entry"]]["phases"]]
+    index = phases.index(state["phase"])
+    spec_id = state.get("spec_id")
+    if state["phase"] == "specify" and not is_approved(root, spec_id):
+        approve_spec(root, spec_id, specs.baseline_digest(specs.read_spec(root, spec_id)),
+                     session_id=state["run_id"], basis="initial-request")
+    if index + 1 == len(phases):
+        state = {**state, "status": "completed"}
+        if spec_id and state["entry"] in {"feature", "task", "bugfix", "pr-feedback"}:
+            _move(root, spec_id, "Completed")
+    else:
+        state = {**state, "phase": phases[index + 1]}
+        if spec_id and state["phase"] in {"mediate", "draft"}:
+            _move(root, spec_id, "Refining")
+        if spec_id and state["phase"] == "implement":
+            _move(root, spec_id, "Implementing")
+        if spec_id and state["phase"] == "verify":
+            _move(root, spec_id, "Validating")
+    save(root, state, digest)
+    return state
+
+
+def _move(root, spec_id, target):
+    """Walk the lifecycle to `target` through allowed transitions only."""
+    path = {"Refining": ("Draft",), "Implementing": ("Approved", "Validating", "Completed"),
+            "Validating": ("Implementing",), "Completed": ("Validating",)}
+    status = specs.field(specs.read_spec(root, spec_id), "Status")
+    if status == target:
+        return
+    if target == "Implementing" and status == "Completed":
+        specs.set_status(root, spec_id, "Refining")
+        specs.set_status(root, spec_id, "Approved")
+        status = "Approved"
+    if status in path[target]:
+        specs.set_status(root, spec_id, target)
+
+
+def status(root):
+    state, _ = load(root)
+    if not state:
+        return {"run": None}
+    result = {"run": state["run_id"], "entry": state["entry"], "status": state["status"], "phase": state["phase"],
+              "spec": state.get("spec_id"), "request": state["request"], "counters": state["counters"],
+              "limits": limits(root), "selected_roles": state["selected"],
+              "roles_run": sorted({r["role"] for r in state["roles"]})}
+    if "blocker" in state:
+        result["blocker"] = state["blocker"]
+    if state["status"] == "active":
+        row = phase_of(state)
+        entry = definitions()[state["entry"]]
+        result.update({"next": row["do"], "skills": ["v2-" + s for s in row["skills"]],
+                       "needs": missing(root, state), "mandatory_roles": entry["mandatory"],
+                       "conditional_roles": entry["conditional"],
+                       "open_findings": [f["id"] for f in open_findings(state, blocking_only=False)]})
+    return result

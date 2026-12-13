@@ -6,6 +6,7 @@ from datetime import date
 import base64
 import hashlib
 import importlib.util
+import inspect
 import json
 import os
 from pathlib import Path
@@ -33,12 +34,15 @@ MANIFEST = META + "/manifest.json"  # format 1, read only: replaced by config an
 CONFIG = META + "/config.json"
 LOCKFILE = META + "/lock.json"
 UNDO = META + "/rollback.json"
+SETTINGS = ".claude/settings.json"
+HOOK_PREFIX = "ai-dev hook "
+SESSION = ".ai-dev-state/session.json"
 JOURNAL = META + "/transaction.json"
 BUSY = META + "/busy"
 SAFE_ASSET = re.compile(
     r"(?:AGENTS\.md|\.claude/agents/v2-[a-z0-9-]+\.md|"
     r"\.github/agents/v2-[a-z0-9-]+\.agent\.md|"
-    r"\.claude/skills/v2-[a-z0-9-]+/SKILL\.md)"
+    r"\.claude/skills/v2-[a-z0-9-]+/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*)"
 )
 GUIDE = b"""# Project agent instructions
 
@@ -150,7 +154,53 @@ def framework(config, *, network):
                                                   cache / "adapters/render.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return {"pin": pin, "core": cache / "core", "render": module.render, "version": version}
+    return {"pin": pin, "core": cache / "core", "version": version,
+            "render": module.render, "hooks": getattr(module, "hooks", lambda providers, core: {})}
+
+
+def render_release(fw, config, providers):
+    """Render with the project options. Releases before these options take providers only."""
+    if "config" in inspect.signature(fw["render"]).parameters:
+        return fw["render"](providers, config=config)
+    return fw["render"](providers)
+
+
+def owned_hooks(settings):
+    """The hook entries that this CLI manages: every command starts with `ai-dev hook`."""
+    found = {}
+    for event, entries in (settings.get("hooks") or {}).items():
+        mine = [e for e in entries
+                if e.get("hooks") and all(h.get("command", "").startswith(HOOK_PREFIX) for h in e["hooks"])]
+        if mine:
+            found[event] = mine
+    return found
+
+
+def parse_settings(data):
+    if data is None:
+        return {}
+    value = json.loads(data.decode("utf-8-sig"))
+    if not isinstance(value, dict) or not isinstance(value.get("hooks", {}), dict) or not all(
+            isinstance(v, list) and all(isinstance(e, dict) for e in v) for v in value.get("hooks", {}).values()):
+        raise ValueError(SETTINGS + " has an unexpected shape; it is not changed")
+    return value
+
+
+def merge_settings(data, wanted):
+    """Replace only the managed hook entries. Every other setting stays. None means no file."""
+    settings = parse_settings(data)
+    if owned_hooks(settings) == wanted:
+        return data
+    mine = owned_hooks(settings)
+    hooks = {event: [e for e in entries if e not in mine.get(event, [])]
+             for event, entries in (settings.get("hooks") or {}).items()}
+    for event, entries in wanted.items():
+        hooks[event] = hooks.get(event, []) + entries
+    hooks = {event: entries for event, entries in hooks.items() if entries}
+    settings = {k: v for k, v in settings.items() if k != "hooks"}
+    if hooks:
+        settings["hooks"] = hooks
+    return (json.dumps(settings, indent=2) + "\n").encode() if settings else None
 
 
 def build_lock(config, fw, rendered):
@@ -195,13 +245,17 @@ def plan(root, command, request):
         config["adapters"] = sorted(set(config["adapters"]) | set(request["adapters"]))
     fw = framework(config, network=request.get("network", False))
     project.validate_config(config, fw["core"])
-    rendered = fw["render"](config["adapters"])
+    rendered = render_release(fw, config, config["adapters"])
     old_paths = set(old["files"]) if old else set()
     for path in rendered:
         if path not in old_paths and read(root, path) is not None:
             raise ValueError("refusing to overwrite unmanaged file: " + path)
     changes = {p: b for p, b in rendered.items() if canonical(read(root, p)) != canonical(b)}
     changes.update({p: None for p in old_paths - rendered.keys()})
+    settings = read(root, SETTINGS)
+    merged = merge_settings(settings, fw["hooks"](config["adapters"], fw["core"]))
+    if canonical(merged) != canonical(settings):
+        changes[SETTINGS] = merged
     if command in {"init", "migrate"} and read(root, "AGENTS.md") is None:
         # Create a scaffolding guide but give ownership to the project immediately.
         changes["AGENTS.md"] = GUIDE
@@ -264,11 +318,18 @@ def rollback_plan(root):
     ) or set(undo["before"]) != set(undo["after"]):
         raise ValueError("invalid rollback record")
     for p, after in undo["after"].items():
-        if p not in {MANIFEST, CONFIG, LOCKFILE} and (p == "AGENTS.md" or not SAFE_ASSET.fullmatch(p)):
+        if p not in {MANIFEST, CONFIG, LOCKFILE, SETTINGS} and (p == "AGENTS.md" or not SAFE_ASSET.fullmatch(p)):
             raise ValueError("invalid rollback path")
-        if canonical(read(root, p)) != canonical(decode(after)):
+        if p != SETTINGS and canonical(read(root, p)) != canonical(decode(after)):
             raise ValueError("refusing to roll back a changed file: " + p)
-    return {p: decode(b) for p, b in undo["before"].items()} | {UNDO: None}
+    result = {p: decode(b) for p, b in undo["before"].items()} | {UNDO: None}
+    if SETTINGS in result:  # the user owns the rest of this file: later edits of it stay
+        current, after = read(root, SETTINGS), decode(undo["after"][SETTINGS])
+        if canonical(current) != canonical(after):
+            if owned_hooks(parse_settings(current)) != owned_hooks(parse_settings(after)):
+                raise ValueError("refusing to roll back changed framework hooks in " + SETTINGS)
+            result[SETTINGS] = merge_settings(current, owned_hooks(parse_settings(result[SETTINGS])))
+    return result
 
 
 def terminal_confirmation():
@@ -291,7 +352,8 @@ def terminal_confirmation():
 
 def pinned_modules(scripts, names):
     """Import host modules from the verified cache, apart from the CLI's own copies."""
-    related = {"runtime", "engine", "reference_host", "simulator", "approvals", "runner", "usage"}
+    related = {"runtime", "engine", "reference_host", "simulator", "approvals", "runner", "usage",
+               "flowpolicy", "epics", "specs", "workflow", "guard"}
     saved = {n: sys.modules.pop(n) for n in list(sys.modules) if n in related}
     sys.path.insert(0, str(scripts))
     try:
@@ -354,6 +416,156 @@ def ci_workflows(root):
         except UnicodeDecodeError:
             raise ValueError(f"CI workflow {path.name} is not UTF-8 text") from None
     return texts
+
+
+def project_root(value):
+    """The project of a hook or workflow command: the named folder, else the nearest pinned one."""
+    if value is not None:
+        return value.absolute()
+    start = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()).absolute()
+    for folder in (start, *start.parents):
+        if (folder / LOCKFILE).is_file():
+            return folder
+    return start
+
+
+def pinned_release(root):
+    """The verified release that the project pins. Offline."""
+    state = load_state(root)
+    if state is None or state["kind"] != "lock":
+        raise ValueError("not initialized: run init first")
+    lock = state["lock"]
+    pin = distribution.cached_pin(lock["source"], lock["version"])
+    if not pin or pin["content_sha256"] != lock["content_sha256"]:
+        raise ValueError("lockfile does not match the trusted pin of its version")
+    cache = distribution.verify_cached(lock["content_sha256"])
+    if not (cache / "core/scripts/guard.py").is_file():
+        raise ValueError("the pinned release has no native workflows; upgrade the project")
+    return cache
+
+
+def run_hook(args):
+    """Entry of the harness hooks. It reads one JSON event and prints at most one decision."""
+    event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    root = project_root(args.root or Path(os.environ.get("CLAUDE_PROJECT_DIR") or event["cwd"]))
+    if args.event != "command" and not (root / SESSION).exists():
+        return None  # no run: the framework does not restrict ordinary use
+    cache = pinned_release(root)
+    guard, workflow = pinned_modules(cache / "core/scripts", ("guard", "workflow"))
+    if args.event == "pre-tool":
+        return guard.pre_tool(root, event)
+    if args.event == "subagent-stop":
+        role = str(event.get("agent_type") or "")
+        if role.startswith("v2-"):
+            problem = workflow.record_role(root, role[3:], event.get("last_assistant_message"),
+                                           agent_id=event.get("agent_id"),
+                                           transcript=event.get("agent_transcript_path"),
+                                           main_transcript=event.get("transcript_path"))
+            if problem:
+                return {"systemMessage": "my-skills v2: " + problem}
+        return None
+    try:
+        context = guard.command(root, event)
+    except (OSError, ValueError, KeyError) as error:
+        return {"decision": "block", "reason": "my-skills v2: " + str(error)}
+    if context is None:
+        return None
+    return {"hookSpecificOutput": {"hookEventName": "UserPromptExpansion", "additionalContext": context}}
+
+
+def usage_report(cache, workflow, root):
+    state, _ = workflow.load(root)
+    if not state:
+        raise ValueError("there is no run")
+    spec = importlib.util.spec_from_file_location("ai_dev_claude_usage", cache / "adapters/claude_usage.py")
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    usage, = pinned_modules(cache / "core/scripts", ("usage",))
+    rows = []
+    for entry in state.get("transcripts", []):
+        role, stage, path = entry.split("|", 2)
+        rows += reader.rows(path, role, stage)
+    return {"run": state["run_id"], "available": bool(rows), "groups": usage.aggregate(rows),
+            "note": None if rows else "usage is unknown: no transcript metrics are available"}
+
+
+def flow_command(args):
+    root = project_root(args.root)
+    cache = pinned_release(root)
+    workflow, specs = pinned_modules(cache / "core/scripts", ("workflow", "specs"))
+    action, rest = args.action, args.values
+    text = " ".join(rest)
+
+    def one():
+        if len(rest) != 1:
+            raise ValueError(f"flow {action} takes one value")
+        return rest[0]
+
+    if args.command == "spec":
+        if action == "new":
+            spec_id = specs.create(root, one(), "full" if args.full else "reduced", cache / "core/templates")
+            state, _ = workflow.load(root)
+            if state and state["status"] == "active" and not state.get("spec_id"):
+                workflow.attach(root, spec_id)
+            return {"spec": spec_id, "folder": "specs/" + spec_id}
+        if action == "check":
+            result = specs.check(root, one())
+            if result["errors"]:
+                raise ValueError("; ".join(result["errors"]))
+            return {"spec": rest[0], "status": result["status"], "open_questions": result["open_questions"],
+                    "digest": specs.baseline_digest(specs.read_spec(root, rest[0]))[:12],
+                    "approved": workflow.is_approved(root, rest[0])}
+        if action == "digest":
+            return {"digest": specs.baseline_digest(specs.read_spec(root, one()))[:12]}
+        raise ValueError("spec takes new, check or digest")
+    if action == "status":
+        return workflow.status(root)
+    if action == "next":
+        workflow.advance(root)
+        return workflow.status(root)
+    if action == "diff":
+        state, _ = workflow.require(root)
+        names = sorted(workflow.snapshot(root, state))
+        review = state.get("review")
+        return {"base_revision": state["base_revision"], "changed": names,
+                "changed_since_review": workflow.flowpolicy.snapshot_delta(
+                    review["snapshot"], workflow.snapshot(root, state)) if review else None,
+                "open_findings": workflow.open_findings(state, blocking_only=False)}
+    if action == "verify":
+        return workflow.verify(root)
+    if action == "usage":
+        return usage_report(cache, workflow, root)
+    if action == "deliver":
+        return workflow.deliver(root)
+    if action == "ci":
+        return workflow.ci(root)
+    if action == "branch":
+        return {"branch": workflow.branch(root)}
+    if action == "abort":
+        if not sys.stdin.isatty():
+            raise ValueError("abort is a human action: run it in a terminal, or type /v2-stop abort")
+        workflow.suspend(root, abort=True)
+    elif action == "rerun":
+        workflow.rerun(root)
+    elif action == "round" and one() == "mediation":
+        workflow.mediation_round(root)
+    elif action == "fix":
+        workflow.fix_round(root, one())
+    elif action == "select" and len(rest) >= 2:
+        workflow.select(root, rest[0], " ".join(rest[1:]))
+    elif action == "attach":
+        workflow.attach(root, one())
+    elif action == "block" and text:
+        workflow.block(root, text)
+    elif action == "diagnose" and len(rest) >= 2:
+        workflow.diagnose(root, rest[0], " ".join(rest[1:]))
+    elif action == "triage":
+        workflow.triage(root, one())
+    elif action == "classify" and len(rest) >= 2:
+        workflow.classify(root, rest[0], " ".join(rest[1:]))
+    else:
+        raise ValueError(f"unknown or incomplete flow action: {action}")
+    return workflow.status(root)
 
 
 def run_workflow(root, args):
@@ -424,6 +636,18 @@ def parser():
     sp.add_argument("--root", type=Path, default=Path.cwd())
     sp.add_argument("--simulate", type=Path, help="scripted stage results; no model is used")
     sp.add_argument("--dry-run", action="store_true", help="print the native launch plan only")
+    sp = sub.add_parser("hook", help="harness hook entry (reads one JSON event)")
+    sp.add_argument("event", choices=["pre-tool", "command", "subagent-stop"])
+    sp.add_argument("--root", type=Path)
+    for name, help_text in (("flow", "gates and state of the active native run"),
+                            ("spec", "specification folders")):
+        sp = sub.add_parser(name, help=help_text)
+        sp.add_argument("action")
+        sp.add_argument("values", nargs="*")
+        sp.add_argument("--root", type=Path)
+        if name == "spec":
+            sp.add_argument("--full", action="store_true")
+            sp.add_argument("--reduced", action="store_true")
     sp = sub.add_parser("fetch", help="download one version into the user cache")
     sp.add_argument("version")
     sp.add_argument("--source", required=True)
@@ -434,6 +658,8 @@ def execute(args):
     command = args.command
     if command == "fetch":
         return distribution.fetch(args.source, args.version, terminal_confirmation())
+    if command in {"flow", "spec"}:
+        return flow_command(args)
     root = args.root.absolute()
     if command == "run":
         return run_workflow(root, args)
@@ -444,10 +670,13 @@ def execute(args):
                                        "github-copilot": bool(shutil.which("copilot"))},
                 "git_on_path": bool(shutil.which("git")),
                 "docker_on_path": bool(shutil.which("docker")),
+                "bash_on_path": bool(shutil.which("bash")),
+                "ai_dev_on_path": bool(shutil.which("ai-dev")),
                 "capabilities": launcher.capabilities(),
                 "cached_versions": len([p for p in cache.iterdir() if not p.name.startswith(".")])
                 if cache.is_dir() else 0,
-                "unattended_execution": "not configured by these read-only adapters",
+                "native_workflows": "Claude Code: project hooks gate the /v2-* commands; they need bash "
+                                    "and ai-dev on PATH. GitHub Copilot: not validated",
                 "interrupted_transaction": read(root, JOURNAL) is not None,
                 "installed": load_state(root) is not None}
     if read(root, JOURNAL) is not None or migration_safe_path(root, BUSY).exists():
@@ -469,10 +698,12 @@ def execute(args):
         if not pin or (pin["commit"], pin["content_sha256"]) != (lock["commit"], lock["content_sha256"]):
             raise ValueError("lockfile does not match the trusted pin of its version")
         fw = framework(config, network=False)
-        expected = {p: managed_digest(b) for p, b in fw["render"](lock["adapters"]).items()}
+        expected = {p: managed_digest(b) for p, b in render_release(fw, config, lock["adapters"]).items()}
         drift = check_managed(root, state["files"])
         if drift or state["files"] != expected:
             raise ValueError("adapter drift or release mismatch: " + ", ".join(drift))
+        if owned_hooks(parse_settings(read(root, SETTINGS))) != fw["hooks"](lock["adapters"], fw["core"]):
+            raise ValueError("framework hooks in " + SETTINGS + " differ from the pinned release; run upgrade")
         return {"status": "ok", "version": lock["version"], "commit": lock["commit"],
                 "adapters": lock["adapters"], "managed_files": len(expected)}
     if command == "command":
@@ -505,6 +736,11 @@ def execute(args):
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
+        if args.command == "hook":
+            decision = run_hook(args)
+            if decision is not None:
+                print(json.dumps(decision))
+            return 0
         print(json.dumps(execute(args), sort_keys=True, indent=2))
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"ai-dev: {error}", file=sys.stderr)

@@ -36,8 +36,9 @@ def _schema(core, name):
 def validate_config(doc, core):
     """Validate against the schema of the pinned framework, then the rules a schema cannot state."""
     validate(doc, _schema(core, "project-config"))
-    if doc["extensions"]:
-        raise ValueError("extensions are not supported by this CLI version")
+    for name in doc["extensions"]:
+        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name) or not (Path(core) / "extensions" / name / "SKILL.md").is_file():
+            raise ValueError("unknown extension: " + name)
     for name, command in doc["commands"].items():
         if command is None:
             continue

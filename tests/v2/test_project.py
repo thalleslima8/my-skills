@@ -212,7 +212,8 @@ class ProjectLifecycleTest(unittest.TestCase):
         self.assertIn("legacy manifest", self.run_fail(root, "check"))
         dry = self.run_ok(root, "upgrade", "--to", OLD, "--source", self.env.source, "--dry-run")
         self.assertEqual({c["path"] for c in dry["changes"]},
-                         {".ai-dev/manifest.json", ".ai-dev/config.json", ".ai-dev/lock.json"})
+                         {".ai-dev/manifest.json", ".ai-dev/config.json", ".ai-dev/lock.json",
+                          ".claude/settings.json"})  # a release with native workflows adds its hooks
         self.assertEqual({p: p.read_bytes() for p in root.rglob("*") if p.is_file()}, before)
         self.run_ok(root, "upgrade", "--to", OLD, "--source", self.env.source)
         self.assertFalse((root / ".ai-dev/manifest.json").exists())

@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "entries": {
+    "spec": {
+      "description": "Refine a request into an approved specification. Does not change product code.",
+      "argument": "the request to specify",
+      "mandatory": ["orchestrator", "analyst", "architect"],
+      "conditional": ["security"],
+      "phases": [
+        {"id": "assess", "writes": "specs", "skills": ["mediate-decisions", "register-rules"], "do": "Create the folder with `ai-dev spec new <name> --full` (or --reduced). Launch v2-analyst and v2-architect with the same neutral brief: the request, the rule paths and the questions. Do not give either one the other's answer."},
+        {"id": "mediate", "writes": "specs", "skills": ["mediate-decisions", "grill-me"], "do": "Compare the two assessments question by question. For each conflict run one bounded round with `ai-dev flow round mediation`. Put questions that only the user can decide to the user. Record each decision as DA-### in decisions.md."},
+        {"id": "draft", "writes": "specs", "skills": ["ears-gherkin", "controlled-writing"], "do": "Write the specification: EARS requirements, Gherkin acceptance, scope paths, open questions. Run `ai-dev spec check <id>` until it has no error."},
+        {"id": "approval", "writes": "specs", "skills": [], "do": "Show the scope, requirements and acceptance to the user. Ask the user to type the /v2-approve line that `ai-dev flow status` prints. Never type it yourself. Stop and wait."}
+      ]
+    },
+    "feature": {
+      "description": "Plan, implement, verify, review and deliver an approved feature specification.",
+      "argument": "the ID of an approved specification",
+      "mandatory": ["orchestrator", "architect", "developer", "tester", "reviewer"],
+      "conditional": ["analyst", "infra", "security"],
+      "phases": [
+        {"id": "plan", "writes": "specs", "skills": ["register-rules", "plan-slices"], "do": "Launch v2-architect to plan bounded slices against the approved spec. Write plan.md and tasks.md. Do not change the approved sections of spec.md."},
+        {"id": "implement", "writes": "product", "skills": ["implement-slice"], "do": "Launch v2-developer for one slice at a time, with the slice, its acceptance criteria and its rules only."},
+        {"id": "verify", "writes": "none", "skills": ["verify-acceptance"], "do": "Launch v2-tester. Run `ai-dev flow verify`."},
+        {"id": "review", "writes": "none", "skills": ["review-change"], "do": "Launch v2-reviewer with the spec ID and `ai-dev flow diff`. Do not tell the reviewer what the developer concluded."},
+        {"id": "deliver", "writes": "specs", "skills": ["checkpoint-run"], "do": "Run `ai-dev flow deliver`, commit, push the run branch, open a draft pull request with the prepared body, run `ai-dev flow ci`, then `ai-dev flow next`. Commit the final specification status. Never merge."}
+      ]
+    },
+    "task": {
+      "description": "Deliver a limited change with a reduced specification.",
+      "argument": "the task, optionally with an 'Acceptance:' section",
+      "mandatory": ["orchestrator", "developer", "reviewer"],
+      "conditional": ["architect", "tester", "infra", "security"],
+      "phases": [
+        {"id": "specify", "writes": "specs", "skills": ["ears-gherkin"], "do": "Create a reduced spec with `ai-dev spec new <name> --reduced` and fill it. If the request has no unambiguous acceptance, ask the user to type the /v2-approve line."},
+        {"id": "implement", "writes": "product", "skills": ["implement-slice"], "do": "Launch v2-developer with the reduced spec."},
+        {"id": "verify", "writes": "none", "skills": ["verify-acceptance"], "do": "Run `ai-dev flow verify`."},
+        {"id": "review", "writes": "none", "skills": ["review-change"], "do": "Launch v2-reviewer with the spec ID and `ai-dev flow diff`."},
+        {"id": "deliver", "writes": "specs", "skills": ["checkpoint-run"], "do": "Run `ai-dev flow deliver`, commit, then `ai-dev flow ci`. Never merge."}
+      ]
+    },
+    "bugfix": {
+      "description": "Investigate, reproduce, correct and verify a defect.",
+      "argument": "the defect report",
+      "mandatory": ["orchestrator", "developer", "tester", "reviewer"],
+      "conditional": ["analyst", "architect", "infra", "security"],
+      "phases": [
+        {"id": "diagnose", "writes": "specs", "skills": ["verify-acceptance"], "do": "Investigate with read-only tools. Reproduce the defect where possible. Record it with `ai-dev flow diagnose <yes|no> <evidence or reason>`."},
+        {"id": "specify", "writes": "specs", "skills": ["ears-gherkin"], "do": "Create a reduced spec for the correct behaviour. Include a criterion that fails before the fix. Ask the user to type the /v2-approve line."},
+        {"id": "implement", "writes": "product", "skills": ["implement-slice"], "do": "Launch v2-developer with the diagnosis and the reduced spec. Add a regression test."},
+        {"id": "verify", "writes": "none", "skills": ["verify-acceptance"], "do": "Launch v2-tester. Run `ai-dev flow verify`."},
+        {"id": "review", "writes": "none", "skills": ["review-change"], "do": "Launch v2-reviewer with the spec ID and `ai-dev flow diff`."},
+        {"id": "deliver", "writes": "specs", "skills": ["checkpoint-run"], "do": "Run `ai-dev flow deliver`, commit, then `ai-dev flow ci`. Never merge."}
+      ]
+    },
+    "review": {
+      "description": "Review changes independently. Does not modify product code.",
+      "argument": "optional base commit or branch of the change",
+      "mandatory": ["orchestrator", "reviewer"],
+      "conditional": ["infra", "security"],
+      "phases": [
+        {"id": "review", "writes": "none", "skills": ["review-change"], "do": "Launch v2-reviewer with the rule paths and `ai-dev flow diff`. Report its findings. Change nothing."}
+      ]
+    },
+    "pr-feedback": {
+      "description": "Triage and resolve pull request comments when the user asks.",
+      "argument": "the specification ID of the pull request",
+      "mandatory": ["orchestrator", "developer", "reviewer"],
+      "conditional": ["analyst", "architect", "tester", "infra", "security"],
+      "phases": [
+        {"id": "triage", "writes": "specs", "skills": ["register-rules", "review-change"], "do": "Read the pending comments with `gh pr view --comments`. Classify every one against the rules as change, reply-only or contradicts-standard. Write the triage JSON to specs/<id>/triage.json and record it with `ai-dev flow triage specs/<id>/triage.json`. Change no product code yet."},
+        {"id": "implement", "writes": "product", "skills": ["implement-slice"], "do": "Launch v2-developer with the accepted comment items only."},
+        {"id": "verify", "writes": "none", "skills": ["verify-acceptance"], "do": "Run `ai-dev flow verify`."},
+        {"id": "review", "writes": "none", "skills": ["review-change"], "do": "Launch v2-reviewer for a delta review with `ai-dev flow diff` and the open findings."},
+        {"id": "deliver", "writes": "specs", "skills": ["checkpoint-run"], "do": "Run `ai-dev flow deliver`, commit, push, then `ai-dev flow ci`. Never merge."}
+      ]
+    },
+    "resume": {
+      "description": "Continue a suspended workflow from its checkpoint.",
+      "argument": "nothing",
+      "mandatory": [],
+      "conditional": [],
+      "phases": []
+    }
+  }
+}

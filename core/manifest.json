@@ -10,7 +10,8 @@
     "workflows": "workflows",
     "scripts": "scripts",
     "policies": "policies",
-    "schemas": "schemas"
+    "schemas": "schemas",
+    "templates": "templates"
   },
   "legacy_distribution": "../plugins"
 }
