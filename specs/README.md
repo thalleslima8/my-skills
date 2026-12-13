@@ -15,3 +15,5 @@ These approved documents govern v2 product scope; historical docs/v2, epics and 
 Analysis: [gap-analysis.md](gap-analysis.md) and [legacy-reconciliation.md](legacy-reconciliation.md).
 
 Technical planning: [plan.md](plan.md). Implementation remains paused until explicit handoff.
+
+Execution checklist: [tasks.md](tasks.md). All tasks are pending; explicit implementation handoff is required.
