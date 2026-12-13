@@ -13,3 +13,5 @@ Historical code baseline: 610fac2; companion starter baseline b0c78fb; v1 baseli
 These approved documents govern v2 product scope; historical docs/v2, epics and parity inventory supply evidence and provenance, not independent requirements. Do not silently waive security controls or approved legacy protections. No implementation, paid service, release or merge is authorized by this update.
 
 Analysis: [gap-analysis.md](gap-analysis.md) and [legacy-reconciliation.md](legacy-reconciliation.md).
+
+Technical planning: [plan.md](plan.md). Implementation remains paused until explicit handoff.
