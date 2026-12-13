@@ -16,4 +16,4 @@ Analysis: [gap-analysis.md](gap-analysis.md) and [legacy-reconciliation.md](lega
 
 Technical planning: [plan.md](plan.md). Implementation remains paused until explicit handoff.
 
-Execution checklist: [tasks.md](tasks.md). All tasks are pending; explicit implementation handoff is required.
+Execution checklist: [tasks.md](tasks.md). Progress and results: [evidence.md](evidence.md) and [legacy-reconciliation.md](legacy-reconciliation.md).
