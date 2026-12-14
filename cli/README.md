@@ -52,9 +52,25 @@ the project.
 What the hooks enforce, and what they do not:
 
 - Enforced during an active run, for the main session and subagents: the write paths per role and phase,
-  a short allow list of `ai-dev`, `git` and `gh` commands, a refusal of tool calls that name a credential
-  file, and the gates of `ai-dev flow next`. A search over a folder can still return the content of such a
-  file, and Git history can hold it: keep credentials out of the project.
+  a short allow list of `ai-dev`, `git` and `gh` commands, and the gates of `ai-dev flow next`.
+- Credential files, enforced during an active run: the hooks identify a credential file by its name only
+  (for example `.env`, `.env.local`, `*.pem`, `secrets.json`). They refuse:
+  - a read that names a credential file, or a path that resolves to one through a link;
+  - a Grep whose folder holds a credential file that its `glob` or `type` does not leave out. The refusal
+    prints an exclusion glob, for example `!{.env,secrets.json}`, that the hook accepts. A Grep outside the
+    project, or over a folder that holds more than 20,000 entries, is refused;
+  - patch output of `git show`, `git diff` and `git log -p` when Git tracks a credential file or a commit
+    of a branch, tag or reflog added one. Add `--stat` or `--name-only`, or end the command with paths
+    that leave the file out (the refusal prints `-- . ':(exclude)<path>'`). `gh pr diff` needs
+    `--name-only`.
+- Credential files, not covered: tool calls outside an active run; a credential file with another name;
+  the output of the project commands that `ai-dev flow verify` runs; Git objects that no branch, tag or
+  reflog reaches; `gh api` responses, which can hold pull request patches. Keep credentials out of the
+  project.
+- Optional, applied by a person: Claude Code `permissions.deny` rules in `.claude/settings.json` also
+  apply outside a run. The CLI does not write them, and keeps them when it updates the file. Example:
+  `"permissions": {"deny": ["Read(./.env)", "Read(./.env.*)", "Read(./**/secrets.json)"]}`. Check in the
+  Claude Code version in use that each pattern refuses Read, Grep and Glob as expected.
 - Behavioural only: skill and role instructions, and the order of work inside a phase.
 - Not a security boundary: the hooks do not isolate the operating system. A person or a process outside
   the harness can change files. `bypassPermissions` mode is not supported and was not validated.

@@ -3,11 +3,18 @@
 `pre_tool` is the enforced control: the harness refuses the tool call. It does not
 sandbox the project commands that `ai-dev flow verify` runs, and it applies only
 while the harness loads the project hooks.
+
+Credential files are found by name only (`SECRET_FILE`). During a run the hook refuses
+a read that names one or a link to one, a Grep whose scope holds one that its glob or
+type does not leave out, and Git or `gh` patch output that can print one that Git
+tracks or once tracked. Outside a run, the hook refuses nothing.
 """
 from __future__ import annotations
 
+import fnmatch
 import os
 from pathlib import Path
+import posixpath
 import re
 import shlex
 
@@ -32,6 +39,18 @@ READ_GH = {("pr", "view"), ("pr", "checks"), ("pr", "diff"), ("run", "list"), ("
 MAIN_FLOW = {"status", "next", "diff", "select", "attach", "round", "fix", "block", "diagnose", "triage",
              "verify", "classify", "deliver", "ci", "rerun", "branch", "usage"}
 SUB_FLOW = {"status", "diff", "verify", "classify"}
+WALK_LIMIT = 20000
+# Grep `type` values whose file patterns are known. Another type leaves the scope unknown.
+SEARCH_TYPES = {"py": ("*.py", "*.pyi"), "js": ("*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue"),
+                "ts": ("*.ts", "*.tsx", "*.mts", "*.cts"), "json": ("*.json", "*.jsonl", "*.sarif"),
+                "yaml": ("*.yaml", "*.yml"), "md": ("*.md", "*.markdown", "*.mdx", "*.mdown", "*.mkd"),
+                "go": ("*.go",), "rust": ("*.rs",), "java": ("*.java",), "cs": ("*.cs", "*.csx")}
+SIMPLE_GLOB = re.compile(r"[\w.*?+-]+")
+LITERAL_NAME = re.compile(r"[\w.+-]+")
+EXCLUDE_PATHSPEC = re.compile(r":(?:\(exclude\)|!|\^)([^:*?\[\\]+)")
+NO_PATCH = {"--stat", "--name-only", "--name-status", "--numstat", "--shortstat", "--no-patch", "-s"}
+PATCH_LONG = ("--patch", "--unified", "--word-diff", "--color-words", "--function-context", "--cc",
+              "--remerge-diff", "--diff-merges", "--binary", "--ext-diff")
 
 
 def deny(reason):
@@ -59,12 +78,11 @@ def pre_tool(root, event):
     tool, data = event.get("tool_name", ""), event.get("tool_input") or {}
     role = event.get("agent_type")
     if tool in READ_TOOLS:
-        keys = ["file_path", "path", "notebook_path", "glob"] + (["pattern"] if tool == "Glob" else [])
-        for key in keys:
-            name = str(data.get(key) or "")
-            if name and names_secret(name):
-                return deny("credential files are not read during a run: " + name)
-        return None
+        try:
+            reason = read_reason(root, tool, data)
+        except (ValueError, OSError) as error:
+            reason = f"the read cannot be checked: {error}"
+        return deny(reason) if reason else None
     if tool in FREE_TOOLS:
         return None
     if event.get("permission_mode") == "bypassPermissions":
@@ -81,6 +99,109 @@ def pre_tool(root, event):
     except (ValueError, OSError) as error:
         reason = f"the request cannot be checked: {error}"
     return deny(reason) if reason else None
+
+
+def read_reason(root, tool, data):
+    paths = [str(data[key]) for key in ("file_path", "path", "notebook_path") if data.get(key)]
+    words = glob_words(str(data.get("glob") or ""))
+    names = paths + [word for word in words if not word.startswith("!")]
+    if tool == "Glob" and data.get("pattern"):
+        names.append(str(data["pattern"]))
+    for name in names:
+        if names_secret(name):
+            return "credential files are not read during a run: " + name
+    for name in paths:
+        if names_secret(os.path.realpath(Path(root) / name)):
+            return "the link resolves to a credential file: " + name
+    return search_reason(root, data, words) if tool == "Grep" else None
+
+
+def glob_words(value):
+    """The patterns of a Grep `glob` value: spaces, and commas outside braces, separate them."""
+    words, word, depth = [], "", 0
+    for char in value + " ":
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        if depth == 0 and (char.isspace() or char == ","):
+            if word:
+                words.append(word)
+            word = ""
+        else:
+            word += char
+    if word:
+        words.append(word)
+    return words
+
+
+def expand_braces(word):
+    match = re.fullmatch(r"([^{}]*)\{([^{}]*)\}([^{}]*)", word)
+    return [match[1] + part + match[3] for part in match[2].split(",")] if match else [word]
+
+
+def search_includes(name, words, kind):
+    """False only when the glob words or the type leave out the file `name` for certain.
+
+    A positive word is a basename pattern with `*` and `?` and one brace group. A negative
+    word is `!` and literal basenames. As in ripgrep, the last word that matches decides.
+    """
+    base = name.rsplit("/", 1)[-1]
+    decided, positive = None, False
+    for word in words:
+        if word.startswith("!"):
+            literals = expand_braces(word[1:])
+            if not all(LITERAL_NAME.fullmatch(literal) for literal in literals):
+                return True
+            decided = False if base in literals else decided
+        else:
+            patterns = expand_braces(word)
+            if not all(SIMPLE_GLOB.fullmatch(pattern) for pattern in patterns):
+                return True
+            positive = True
+            decided = True if any(fnmatch.fnmatchcase(base.lower(), p.lower()) for p in patterns) else decided
+    if not (decided if decided is not None else not positive):
+        return False
+    if kind:
+        patterns = SEARCH_TYPES.get(str(kind).lower())
+        return patterns is None or any(fnmatch.fnmatchcase(base.lower(), p) for p in patterns)
+    return True
+
+
+def search_reason(root, data, words):
+    """Refuse a Grep whose scope holds a credential file that its glob or type does not leave out."""
+    scope = relative_to_root(root, str(data.get("path") or root))
+    if scope is None:
+        return "searches stay inside the project"
+    base = Path(os.path.realpath(root))
+    target = base / scope
+    if not target.is_dir():
+        return None
+    found, seen, entries = [], set(), 0
+    for folder, folders, files in os.walk(target, followlinks=True):
+        real = os.path.realpath(folder)
+        if relative_to_root(root, real) is None:
+            return "a link in the search scope leaves the project; name a narrower path"
+        if real in seen:
+            folders[:] = []
+            continue
+        seen.add(real)
+        folders[:] = [name for name in folders if name != ".git"]
+        entries += len(folders) + len(files)
+        if entries > WALK_LIMIT:
+            return f"the search scope holds more than {WALK_LIMIT} entries; name a narrower path"
+        for name in files:
+            path = Path(folder) / name
+            relative = path.relative_to(base).as_posix()
+            if SECRET_FILE.search(relative) or (path.is_symlink() and names_secret(os.path.realpath(path))):
+                found.append(relative)
+    exposed = sorted(name for name in found if search_includes(name, words, data.get("type")))
+    if not exposed:
+        return None
+    names = sorted({name.rsplit("/", 1)[-1] for name in exposed})
+    shown = ", ".join(exposed[:5]) + (" and others" if len(exposed) > 5 else "")
+    if not all(LITERAL_NAME.fullmatch(name) for name in names):
+        return f"the search scope holds credential files ({shown}); name a narrower path"
+    exclusion = "!" + (names[0] if len(names) == 1 else "{" + ",".join(names) + "}")
+    return (f"the search scope holds credential files ({shown}); add the glob `{exclusion}` "
+            "or name a narrower path")
 
 
 def write_reason(root, state, role, value):
@@ -182,7 +303,9 @@ def shell_reason(root, state, role, command):
         return ai_dev_reason(state, role, argv[1:])
     if argv[0] not in {"git", "gh"}:
         return "only ai-dev, git and gh run during a run; tests run through `ai-dev flow verify`"
-    secret = [a for a in file_arguments(argv) if names_secret(a)]
+    pathspecs = argv[argv.index("--") + 1:] if argv[0] == "git" and "--" in argv else []
+    secret = [a for a in file_arguments(argv)
+              if names_secret(a) and not (a in pathspecs and EXCLUDE_PATHSPEC.fullmatch(a))]
     if secret:
         return "a command does not name a credential file: " + " ".join(secret)
     default = workflow.default_branch(root)
@@ -198,8 +321,15 @@ def shell_reason(root, state, role, command):
             return "the default branch is unknown; ask the user to run `git remote set-head origin -a`"
         if sub in {"push", "commit"} and state["branch"] == default:
             return "never deliver on the default branch; use `ai-dev flow branch` before implementation"
+        if sub in {"show", "diff", "log"}:
+            reason = patch_reason(root, sub, argv[2:])
+            if reason:
+                return reason
     else:
         words = ("api",) if argv[1:2] == ["api"] else tuple(argv[1:3])
+        if words == ("pr", "diff") and "--name-only" not in argv:
+            return ("`gh pr diff` can print a credential file that is not in the local history; "
+                    "use `gh pr diff --name-only`, then `git diff` with paths")
         if words in {("pr", "create"), ("pr", "edit")}:
             if not delivering or "delivery" not in state:
                 return "a pull request is written after `ai-dev flow deliver` passes"
@@ -215,6 +345,76 @@ def shell_reason(root, state, role, command):
             return "gh " + " ".join(words) + " is not allowed here"
     errors = flowpolicy.git_errors(argv, default_branch=default, run_branch=branch)
     return "; ".join(errors) if errors else None
+
+
+def prints_patch(option):
+    """True when a `git show`, `diff` or `log` option asks for patch output."""
+    if option.startswith("--"):
+        return option.startswith(PATCH_LONG)
+    if len(option) < 2 or option[1] in "SGOnl":  # short options that take a value
+        return False
+    return bool(set(option[1:]) & set("pucmWUL"))
+
+
+def pathspecs_leave_out(name, pathspecs):
+    """True when the pathspecs leave out the path `name` for certain.
+
+    Only plain paths and exclusions of a plain path (`:(exclude)p`, `:!p`, `:^p`) are read.
+    Another pathspec form leaves the selection unknown.
+    """
+    included = []
+    for spec in pathspecs:
+        excluded = EXCLUDE_PATHSPEC.fullmatch(spec)
+        if excluded:
+            if posixpath.normpath(excluded[1]) == name:
+                return True
+            continue
+        if spec.startswith("/") or any(char in spec for char in ":*?[\\"):
+            return False
+        included.append(posixpath.normpath(spec).lower())
+    if not included:
+        return False
+    covered = [p for p in included if p in {".", ""} or p.startswith("..") or
+               name.lower() == p or name.lower().startswith(p.rstrip("/") + "/")]
+    return not covered
+
+
+def credential_paths(root):
+    """Credential-named paths that Git tracks or that a commit of a ref or reflog once added, or None."""
+    tracked = workflow.git(root, "ls-files", "-z", check=False)
+    history = workflow.git(root, "log", "--all", "--reflog", "--no-renames", "-m", "--diff-filter=A",
+                           "--name-only", "--format=", "-z", check=False)
+    if tracked is None or history is None:
+        return None
+    names = {name.strip("\n") for name in (tracked + "\0" + history).split("\0")}
+    return sorted(name for name in names if name and SECRET_FILE.search(name))
+
+
+def patch_reason(root, sub, args):
+    """Refuse patch output that can print a credential file that Git tracks or once tracked."""
+    split = args.index("--") if "--" in args else len(args)
+    options, pathspecs = args[:split], args[split + 1:]
+    patch = any(prints_patch(option) for option in options)
+    if not patch and (sub == "log" or any(o.split("=", 1)[0] in NO_PATCH for o in options)):
+        return None
+    if sub == "diff" and "--no-index" in options:
+        return "`git diff --no-index` prints files outside Git; add --stat or --name-only"
+    known = credential_paths(root)
+    if known is None:
+        return "the credential files in the Git history cannot be listed; add --stat or --name-only"
+    if not known:
+        return None
+    for value in options:
+        if not value.startswith("-") and ":" not in value and \
+                (workflow.git(root, "cat-file", "-t", value, check=False) or "").strip() == "blob":
+            return "patch output of a file named by its object ID is refused; name the path instead: " + value
+    exposed = [name for name in known if not pathspecs_leave_out(name, pathspecs)]
+    if not exposed:
+        return None
+    exclusions = " ".join(shlex.quote(":(exclude)" + name) for name in exposed)
+    return (f"patch output can print a credential file that Git tracks or once tracked "
+            f"({', '.join(exposed[:5])}); add --stat or --name-only, or end the command with "
+            f"`-- . {exclusions}`")
 
 
 def ai_dev_reason(state, role, args):

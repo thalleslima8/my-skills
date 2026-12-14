@@ -191,16 +191,16 @@ This section replaces the preliminary column above. It records the destination o
 
 | Disposition | Meaning | Count |
 |---|---|---|
-| native gate | Enforced by hook, gate or CLI | 56 |
+| native gate | Enforced by hook, gate or CLI | 57 |
 | native instruction | A skill or role instruction; a model can fail to follow it | 68 |
-| optional extension | Available when the project selects the extension | 35 |
+| optional extension | Available when the project selects the extension | 36 |
 | superseded | Internal mechanism replaced; no approved behaviour lost | 15 |
-| v1 only | Not in native v2; the unchanged v1 plugin keeps it | 6 |
+| v1 only | Not in native v2; the unchanged v1 plugin keeps it | 4 |
 
 Limits that apply to the rows above:
 
-- Extension scripts cannot run while a native run is active, because the shell allows `ai-dev`, `git` and `gh` only. Use them outside a run.
-- Historical classification retained below. Maintainer D2–D5 in [decisions.md](decisions.md) approve FLOW-06/07/08 and USE-02 as v1/internal only, and ROLE-15 with human-controlled sensitive configuration changes. EF-01 v1-only disposition is rejected; optional usable v2 extension and evidence remain pending. Update final counts when verified.
+- Extension scripts cannot run while a native run is active, because the shell allows `ai-dev`, `git` and `gh` only. Use them outside a run. Exception: a script that the project sets as a `commands` entry runs through `ai-dev flow verify` (`ef-migrations`).
+- Maintainer decisions D2–D5 in [decisions.md](decisions.md) (G2) set the final rows FLOW-06/07/08 (D2), ROLE-15 (D3), EF-01 (D4) and USE-02 (D5). The native demonstration of EF-01 with the real `dotnet ef` is pending; see [evidence.md](evidence.md).
 
 | Legacy ID | Disposition | Evidence or rationale |
 |---|---|---|
@@ -209,9 +209,9 @@ Limits that apply to the rows above:
 | FLOW-03 | superseded | No pre-flight probe. `ai-dev flow ci` refuses when `gh` fails and assumes no success |
 | FLOW-04 | native gate | `flowpolicy.ci_mode` used by `ai-dev flow ci`; `CiTest` |
 | FLOW-05 | native gate | Project `commands` in `.ai-dev/config.json`; `ai-dev flow verify` runs them |
-| FLOW-06 | v1 only | A native run has one specification. Multi-epic runs stay in v1 `/flow` |
-| FLOW-07 | v1 only | A native run has one specification. Multi-epic runs stay in v1 `/flow` |
-| FLOW-08 | v1 only | A native run has one specification. Multi-epic runs stay in v1 `/flow` |
+| FLOW-06 | v1 only | Approved by the maintainer (D2, G2). A native run has one specification and orders its slices by dependency (REQ-006). Multi-epic runs stay in v1 `/flow` |
+| FLOW-07 | v1 only | Approved by the maintainer (D2, G2). A native run has one specification and orders its slices by dependency (REQ-006). Multi-epic runs stay in v1 `/flow` |
+| FLOW-08 | v1 only | Approved by the maintainer (D2, G2). A native run has one specification and orders its slices by dependency (REQ-006). Multi-epic runs stay in v1 `/flow` |
 | FLOW-09 | native gate | `ai-dev flow branch`; delivery on the default branch is refused (`core/scripts/guard.py`; `test_native_workflow`) |
 | FLOW-10 | native gate | `.ai-dev-state/` with its own ignore file (`core/scripts/workflow.py`; `test_native_workflow`) |
 | FLOW-11 | native gate | Optional `models` per role in the configuration, rendered into role profiles; `test_adapters` |
@@ -348,7 +348,7 @@ Limits that apply to the rows above:
 | ROLE-12 | native instruction | `prepare-test-infra` and `verify-acceptance`; `flow verify` also needs `testing.data` |
 | ROLE-13 | native instruction | `verify-acceptance`: the user restarts services; agents cannot start them in a run |
 | ROLE-14 | native gate | `ai-dev flow verify` refuses without `testing.data` synthetic or disposable |
-| ROLE-15 | v1 only | Native runs protect `.claude/` from every role. Settings changes stay in v1 `/infra` or by hand |
+| ROLE-15 | native gate | Approved by the maintainer (D3, G2). The hooks refuse role writes to `.claude/` and `.ai-dev/` (`core/scripts/guard.py`; `test_native_workflow`). Infra writes a settings change as a proposal and a person applies it (`prepare-test-infra`, instruction only). v1 `/infra` is unchanged |
 | ROLE-16 | native gate | Write paths per role (`core/scripts/guard.py`; `test_native_workflow`) |
 | STE-01 | native instruction | `core/skills/controlled-writing/SKILL.md` |
 | STE-02 | optional extension | `controlled-writing-flags`; `test_extension_skills.SteFlagsTest` |
@@ -372,7 +372,7 @@ Limits that apply to the rows above:
 | API-11 | optional extension | `local-api-client`; `test_extension_api` |
 | API-12 | optional extension | `local-api-client`; `test_extension_api` |
 | API-13 | optional extension | `local-api-client`; `test_extension_api` |
-| EF-01 | v1 only | v1 `dotnet:ef-migrations`. A native role cannot run `dotnet ef` during a run |
+| EF-01 | optional extension | `ef-migrations` (D4, DA-042); `test_extension_skills.EfMigrationsTest`. Difference from v1: a person generates each migration outside the run and updates the developer database; `ai-dev flow verify` checks for model changes without a migration and applies the migrations to a disposable SQLite file. No role runs `dotnet ef`. Native demonstration: pending |
 | HUM-01 | optional extension | `humanizer`; `test_extension_humanizer` |
 | HUM-02 | optional extension | `humanizer`; `test_extension_humanizer` |
 | HUM-03 | optional extension | `humanizer`; `test_extension_humanizer` |
@@ -382,5 +382,5 @@ Limits that apply to the rows above:
 | HUM-07 | optional extension | `humanizer`; `test_extension_humanizer` |
 | HUM-08 | optional extension | `humanizer`; `test_extension_humanizer` |
 | USE-01 | native gate | `ai-dev flow usage` (`adapters/claude_usage.py`); unknown stays unknown |
-| USE-02 | v1 only | No native command. `core/scripts/usage.py` keeps the comparison for maintainers |
+| USE-02 | v1 only | Approved by the maintainer (D5, G2): token comparison stays internal, with no native command. `core/scripts/usage.py` keeps the comparison for maintainers; the v1 report `scripts/usage-report.ps1` is unchanged |
 | LIC-01 | native gate | Extension `LICENSE` files travel with the rendered files; `test_extension_skills` |

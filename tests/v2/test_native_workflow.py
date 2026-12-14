@@ -6,12 +6,13 @@ from pathlib import Path
 from unittest import mock
 import io
 import json
+import os
 import subprocess
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from support import ROOT, Cli
+from support import ROOT, Cli, ai_dev
 
 VERSION = "2.0.0-dev"
 REQUEST = ("Add a greeting in src/greet.py. Requirements: When hello is called, the greet module shall return hi. "
@@ -622,6 +623,103 @@ class OtherEntriesTest(Project):
         self.assertIsNone(self.hook("subagent-stop", agent_type="v2-reviewer", last_assistant_message="x"))
         self.typed("v2-resume")
         self.assertIsNotNone(self.tool("Write", file_path="other.py"))
+
+
+class CredentialSearchTest(Project):
+    """T-13: dummy credential files only. No value in this class is a real secret."""
+    DUMMY = "DEMO_TOKEN=dummy-not-a-real-token\n"
+
+    def plant(self):
+        self.write(".env", self.DUMMY)
+        self.write("config/secrets.json", '{"token": "dummy-not-a-real-token"}\n')
+        self.write("src/app.py", "TOKEN_NAME = 'DEMO_TOKEN'\n")
+
+    def link(self, name, target):
+        try:
+            os.symlink(target, self.root / name)
+        except OSError as error:
+            # CI sets this variable so an unavailable symlink fails there.
+            if getattr(error, "winerror", None) != 1314 or os.environ.get("AI_DEV_REQUIRE_SYMLINKS"):
+                raise
+            self.skipTest("NOT VALIDATED: no privilege to create symlinks (WinError 1314)")
+
+    def test_search_that_reaches_a_credential_file_is_refused(self):
+        self.plant()
+        self.write("a/b/.env.local", self.DUMMY)
+        self.write("docs/.env.example", "DEMO_TOKEN=\n")
+        self.typed("v2-task", REQUEST)
+        refusal = self.tool("Grep", pattern="DEMO_TOKEN")
+        for part in (".env", "config/secrets.json", "a/b/.env.local", "`!{.env,.env.local,secrets.json}`"):
+            self.assertIn(part, refusal)
+        self.assertIsNotNone(self.tool("Grep", pattern="DEMO_TOKEN", output_mode="count"))
+        self.assertIn("a/b/.env.local", self.tool("Grep", pattern="DEMO_TOKEN", path="a"))
+        for value in ({"glob": "*.json"}, {"type": "json"}, {"type": "toml"}, {"glob": "src/**/*.py"},
+                      {"glob": "!secrets.json *.json"}, {"glob": "!*.json"}, {"glob": "*.{py,json}"}):
+            with self.subTest(value=value):
+                self.assertIn("credential", self.tool("Grep", pattern="DEMO_TOKEN", **value))
+        for value in ({"path": "src"}, {"path": "docs"}, {"glob": "*.py"}, {"type": "py"},
+                      {"glob": "!{.env,.env.local,secrets.json}"}, {"glob": "*.py,*.md"},
+                      {"glob": "*.json !secrets.json"}, {"path": "config", "glob": "!secrets.json"}):
+            with self.subTest(value=value):
+                self.assertIsNone(self.tool("Grep", pattern="DEMO_TOKEN", **value))
+        self.assertIn("inside the project", self.tool("Grep", pattern="DEMO_TOKEN", path=".."))
+        self.typed("v2-stop", "abort")
+        self.assertIsNone(self.tool("Grep", pattern="DEMO_TOKEN"))  # no active run: no restriction
+
+    def test_link_to_a_credential_file_is_refused(self):
+        self.plant()
+        self.link("src/notes.txt", "../.env")
+        self.typed("v2-task", REQUEST)
+        self.assertIn("link", self.tool("Read", file_path="src/notes.txt"))
+        self.assertIn("src/notes.txt", self.tool("Grep", pattern="DEMO_TOKEN", path="."))
+        self.assertIn("`!notes.txt`", self.tool("Grep", pattern="DEMO_TOKEN", path="src"))
+        self.assertIsNone(self.tool("Grep", pattern="DEMO_TOKEN", path="src", glob="!notes.txt"))
+
+    def test_search_over_the_walk_bound_is_refused(self):
+        guard, = ai_dev.pinned_modules(ROOT / "core/scripts", ("guard",))
+        with mock.patch.object(guard, "WALK_LIMIT", 3):
+            self.assertIn("narrower path", guard.search_reason(str(self.root), {"pattern": "x"}, []))
+
+    def test_patch_output_of_a_tracked_credential_file_is_refused(self):
+        self.plant()
+        self.commit("with dummy credentials")
+        blob = self.git("rev-parse", "HEAD:config/secrets.json").strip()
+        self.typed("v2-task", REQUEST)
+        refusal = self.tool("Bash", command="git show HEAD")
+        self.assertIn("config/secrets.json", refusal)
+        printed = refusal.split("`")[-2]
+        self.assertTrue(printed.startswith("-- . "), printed)
+        for command in ("git show HEAD", "git diff HEAD~1", "git diff HEAD~1 -- .", "git log -p",
+                        "git log --patch -1", "git log -1 -U3", "git show --stat -p HEAD", "gh pr diff 1",
+                        "git diff --no-index README.md src/app.py", "git show " + blob,
+                        "git diff HEAD~1 -- config", "git diff HEAD~1 -- 'config/*'", "git log -p src"):
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.tool("Bash", command=command))
+        for command in ("git show --stat HEAD", "git show --name-only HEAD", "git diff HEAD~1 -- src/",
+                        "git log --oneline", "git log -p -- src", "git show HEAD " + printed,
+                        "git show HEAD -- . ':!config/secrets.json' ':^.env'", "gh pr diff 1 --name-only",
+                        "git diff --stat HEAD~1"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.tool("Bash", command=command))
+
+    def test_patch_output_of_a_credential_file_in_history_only_is_refused(self):
+        self.write("config/secrets.json", '{"token": "dummy-not-a-real-token"}\n')
+        self.commit("add dummy credentials")
+        self.git("rm", "-q", "config/secrets.json")
+        self.commit("remove dummy credentials")
+        self.assertNotIn("secrets", self.git("ls-files"))
+        self.typed("v2-task", REQUEST)
+        for command in ("git log -p", "git show HEAD~1", "git show HEAD"):
+            with self.subTest(command=command):
+                self.assertIn("config/secrets.json", self.tool("Bash", command=command))
+        self.assertIsNone(self.tool("Bash", command="git log --stat"))
+
+    def test_patch_output_without_a_known_credential_file_is_unchanged(self):
+        self.write(".env", self.DUMMY)  # untracked: Git output does not hold it
+        self.typed("v2-task", REQUEST)
+        for command in ("git show HEAD", "git log -p", "git diff"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.tool("Bash", command=command))
 
 
 class SettingsTest(Project):

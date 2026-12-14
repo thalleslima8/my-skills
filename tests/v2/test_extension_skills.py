@@ -1,10 +1,13 @@
 """Optional procedure extensions: grill-me, domain-modeling, design-an-interface, loop-me,
-controlled-writing-flags (H4 follow-up for GRILL, DOM, IFACE, LOOP and STE obligations).
+controlled-writing-flags (H4 follow-up for GRILL, DOM, IFACE, LOOP and STE obligations), and
+ef-migrations (EF-01, D4, DA-042).
 
 Procedure text is a prompt. Tests prove the text is the legacy text, with its license, and
 check the parts that code can check: the round format and the mechanical STE flags.
 Whether a model follows the procedure is NOT verified here.
 """
+import io
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -14,9 +17,16 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 EXT = ROOT / "core/extensions"
 LEGACY = ROOT / "plugins/workflow/skills"
-sys.path[:0] = [str(EXT / "grill-me/scripts"), str(EXT / "controlled-writing-flags/scripts")]
+sys.path[:0] = [str(EXT / "grill-me/scripts"), str(EXT / "controlled-writing-flags/scripts"),
+                str(EXT / "ef-migrations/scripts")]
+sys.path += [str(ROOT), str(ROOT / "core/scripts"), str(ROOT / "adapters")]
 import check_round  # noqa: E402
 import check_ste  # noqa: E402
+import ef_verify  # noqa: E402
+from cli import project  # noqa: E402
+from render import render  # noqa: E402
+
+REAL_RUN = ef_verify.run
 
 
 def norm(path):
@@ -134,6 +144,106 @@ class SteFlagsTest(unittest.TestCase):
             self.assertEqual(run("check", str(a)).returncode, 0)
             self.assertEqual(run("diff", str(a), str(b)).returncode, 1)
             self.assertEqual(run("diff", str(b), str(b)).returncode, 0)
+
+
+class EfMigrationsTest(unittest.TestCase):
+    """EF-01 as an optional v2 extension (D4, DA-042). `dotnet` is replaced by a recorder; the real
+    `dotnet ef` run is the native demonstration, not this test."""
+
+    SKILL = EXT / "ef-migrations/SKILL.md"
+    PROJECTS = ["--project", "src/Data", "--startup-project", "src/Web"]
+
+    def setUp(self):
+        self.calls, self.codes = [], {}
+        self.addCleanup(setattr, ef_verify, "run", ef_verify.run)
+        ef_verify.run = self.record
+        self.addCleanup(setattr, sys, "stderr", sys.stderr)
+        sys.stderr = io.StringIO()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def record(self, argv, environment=None):
+        self.calls.append((argv, environment))
+        return self.codes.get(argv[2] if argv[:2] == ["dotnet", "ef"] else argv[0], 0)
+
+    def verify(self, *args):
+        with tempfile.TemporaryDirectory() as folder:
+            return ef_verify.verify(ef_verify.parse([*self.PROJECTS, *args]), self.root, folder)
+
+    def test_the_extension_is_rendered_only_when_the_project_selects_it(self):
+        selected = render(["claude-code"], config={"extensions": ["ef-migrations"]})
+        self.assertIn(".claude/skills/v2-ef-migrations/SKILL.md", selected)
+        self.assertIn(".claude/skills/v2-ef-migrations/scripts/ef_verify.py", selected)
+        self.assertNotIn(".claude/skills/v2-ef-migrations/SKILL.md", render(["claude-code"]))
+
+    def test_the_skill_keeps_the_safeguards_and_its_example_is_a_valid_project_configuration(self):
+        text = norm(self.SKILL)
+        for anchor in ['add `"ef-migrations"` to `extensions`', '"testing": {"data": "disposable"}',
+                       "A role MUST NOT generate a migration", "only by `ai-dev flow verify`",
+                       "No role runs `dotnet ef` during a run", "Git MUST ignore it",
+                       "never reads a connection string from the environment",
+                       "developer's own database is not updated during a run"]:
+            with self.subTest(anchor=anchor):
+                self.assertIn(anchor, text)
+        example = json.loads(text.split("```json\n")[1].split("```")[0])
+        config = {**project.default_config("https://example.invalid/x", "2.0.0", ["claude-code"]),
+                  "extensions": ["ef-migrations"], "testing": {"data": "disposable"}}
+        config["commands"] = {**config["commands"], **example["commands"]}
+        project.validate_config(config, ROOT / "core")
+        self.assertEqual(example["commands"]["test"]["argv"][1], ".claude/skills/v2-ef-migrations/scripts/ef_verify.py")
+
+    def test_a_pass_checks_the_model_then_applies_to_a_temporary_file_then_runs_the_tests(self):
+        code = ef_verify.main([*self.PROJECTS, "--connection-variable", "ConnectionStrings__Default",
+                               "--", "dotnet", "test"])
+        self.assertEqual(code, 0)
+        argvs = [argv for argv, _ in self.calls]
+        self.assertEqual(argvs[0], ["dotnet", "ef", "migrations", "has-pending-model-changes", *self.PROJECTS])
+        self.assertEqual(argvs[1][:4], ["dotnet", "ef", "database", "update"])
+        self.assertEqual(argvs[1][-2], "--connection")
+        connection = argvs[1][-1]
+        database = Path(connection.removeprefix("Data Source="))
+        self.assertEqual(database.name, "ef-verify.db")
+        self.assertTrue(database.parent.name.startswith("ef-verify-"))
+        self.assertFalse(database.parent.exists())
+        self.assertEqual(argvs[2], ["dotnet", "test"])
+        self.assertEqual(self.calls[2][1]["ConnectionStrings__Default"], connection)
+        self.assertFalse(any("add" in argv or "remove" in argv for argv in argvs))
+
+    def test_a_pending_model_change_stops_before_the_database_and_the_tests(self):
+        self.codes["migrations"] = 1
+        self.assertEqual(self.verify("--", "dotnet", "test"), ef_verify.PENDING)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_a_failed_update_stops_before_the_tests(self):
+        self.codes["database"] = 1
+        self.assertEqual(self.verify("--", "dotnet", "test"), 1)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_a_named_database_must_be_ignored_by_git_inside_the_project_and_is_recreated(self):
+        stale = self.root / "data/verify.db"
+        stale.parent.mkdir()
+        stale.write_text("old schema", encoding="utf-8")
+        self.assertEqual(self.verify("--database", "data/verify.db"), 0)
+        self.assertEqual(self.calls[0][0], ["git", "check-ignore", "-q", "--", "data/verify.db"])
+        self.assertEqual(self.calls[2][0][-1], f"Data Source={stale.resolve()}")
+        self.assertFalse(stale.exists())
+        for path in ["../outside.db", str(self.root / "abs.db"), "a;Mode=Memory.db"]:
+            with self.subTest(path=path):
+                self.calls.clear()
+                self.assertEqual(self.verify("--database", path), ef_verify.REFUSED)
+                self.assertFalse(any(argv[0] == "dotnet" for argv, _ in self.calls))
+        self.calls.clear()
+        self.codes["git"] = 1
+        self.assertEqual(self.verify("--database", "data/verify.db"), ef_verify.REFUSED)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_a_connection_variable_with_another_character_is_refused(self):
+        self.assertEqual(self.verify("--connection-variable", "A=B"), ef_verify.REFUSED)
+        self.assertEqual(self.calls, [])
+
+    def test_a_missing_program_exits_127(self):
+        self.assertEqual(REAL_RUN(["ef-verify-missing-program"]), ef_verify.NOT_FOUND)
 
 
 if __name__ == "__main__":

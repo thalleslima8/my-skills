@@ -146,7 +146,13 @@ separate change that needs its own dependency check.
 ## Limitations
 
 - Hooks are not an operating-system sandbox. `flow verify` runs project commands with the user's rights.
-- A search over a folder can return the content of a credential file, and Git history can hold one.
+- Credential files (DA-041): during a run the hook refuses a read of a credential-named file or of a link to
+  one, a Grep whose scope holds one that its glob or type does not leave out, and Git or `gh pr diff` patch
+  output that can print one that Git tracks or once added. Detection is by file name only. Not covered:
+  tool calls outside a run, other file names, output of the project commands that `flow verify` runs, Git
+  objects that no ref or reflog reaches, and `gh api` responses. Deterministic tests use dummy values only
+  (`CredentialSearchTest`); the native check that Claude Code Grep applies the printed exclusion glob is
+  pending. A `permissions.deny` block is documented as text that a person applies (`cli/README.md`).
 - Instructions (rule register, mediation, test-first, commit messages) are behavioural.
 - A role cannot run other programs during a run. Code generators, migrations and extension scripts run
   outside a run.
