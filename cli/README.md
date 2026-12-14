@@ -59,14 +59,26 @@ What the hooks enforce, and what they do not:
   - a Grep whose folder holds a credential file that its `glob` or `type` does not leave out. The refusal
     prints an exclusion glob, for example `!{.env,secrets.json}`, that the hook accepts. A Grep outside the
     project, or over a folder that holds more than 20,000 entries, is refused;
-  - patch output of `git show`, `git diff` and `git log -p` when Git tracks a credential file or a commit
-    of a branch, tag or reflog added one. Add `--stat` or `--name-only`, or end the command with paths
-    that leave the file out (the refusal prints `-- . ':(exclude)<path>'`). `gh pr diff` needs
-    `--name-only`.
+  - Git output that can print a credential file that Git tracks or that a commit of a branch, tag or
+    reflog added: the patch of `git show`, `git diff` and `git log -p`, the lines of `--check`, and
+    `git status -v`. Add `--stat` or `--name-only`, or end the command with paths that leave the file
+    out (the refusal prints `-- . ':(exclude)<path>'`). While such a file is known, patch output takes
+    only commits, ranges of commits and paths after `--`: a `rev:path`, a tree, a blob, a tag of a tree
+    or a blob, `git log --all` and a path before `--` are refused. The hook reads an option value as Git
+    does: in `--since --name-only`, `--name-only` is the date;
+  - `git show` or `git diff` of a file named by an object ID or a tag, and `git show --all`;
+  - `gh pr diff` in a form other than `gh pr diff --name-only` or `gh pr diff <number> --name-only`, and
+    a `gh` flag with a value, for example `--name-only=false` or `--draft=false`;
+  - every `gh api` call outside an allow list. REST: `GET` of `repos/{owner}/{repo}/pulls/<n>`, its
+    `reviews` and `comments`, and `repos/{owner}/{repo}/issues/<n>/comments`, with the paging fields
+    `per_page` and `page` only and a JSON Accept header only. GraphQL: a document whose names outside
+    strings are in the review-thread allow list (`guard.GRAPHQL_NAMES`), so the text of a reply is free.
+    Review comment diff hunks (REST review `comments`, GraphQL `diffHunk`) are refused while Git tracks
+    or once tracked a credential file.
 - Credential files, not covered: tool calls outside an active run; a credential file with another name;
   the output of the project commands that `ai-dev flow verify` runs; Git objects that no branch, tag or
-  reflog reaches; `gh api` responses, which can hold pull request patches. Keep credentials out of the
-  project.
+  reflog reaches; other `gh` output, for example CI logs (`gh run view --log`) and the text that a person
+  wrote in a pull request comment or review. Keep credentials out of the project.
 - Optional, applied by a person: Claude Code `permissions.deny` rules in `.claude/settings.json` also
   apply outside a run. The CLI does not write them, and keeps them when it updates the file. Example:
   `"permissions": {"deny": ["Read(./.env)", "Read(./.env.*)", "Read(./**/secrets.json)"]}`. Check in the

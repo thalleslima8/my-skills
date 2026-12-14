@@ -7,6 +7,7 @@ from unittest import mock
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import unittest
@@ -480,6 +481,13 @@ class OtherEntriesTest(Project):
         self.assertIsNone(self.tool("Bash", command=reply))
         self.assertIn("orchestrator", self.tool("Bash", role="v2-developer", command=reply))
         self.assertIn("deliver", self.tool("Bash", command="gh pr edit 1 --body x"))
+        # Review F1b round 2: the names of a reply body are free text, also while Git tracks a credential file.
+        self.write("config/secrets.json", '{"token": "dummy-not-a-real-token"}\n')
+        self.commit("add dummy credentials")
+        thread_reply = ('query=mutation { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: "T1", '
+                        'body: "Fixed the text of the Blob and the diffHunk"}) { comment { id } } }')
+        self.assertIsNone(self.tool("Bash", command="gh api graphql -f " + shlex.quote(thread_reply)))
+        self.assertIn("diff hunk", self.tool("Bash", command="gh api 'repos/{owner}/{repo}/pulls/1/comments'"))
 
     def test_review_base_accepts_ancestor_syntax_and_status_shows_verification(self):
         self.commit("second")
@@ -515,7 +523,7 @@ class OtherEntriesTest(Project):
         for name, value in (("Grep", {"glob": ".env*"}), ("Read", {"file_path": ".env::$DATA"}),
                             ("Glob", {"pattern": "**/*.pem"})):
             self.assertIsNotNone(self.tool(name, **value), name)
-        reply = "gh api graphql -f 'query=mutation { addPullRequestReviewThreadReply(input: {}) { c { id } } }'"
+        reply = "gh api graphql -f 'query=mutation { addPullRequestReviewThreadReply(input: {}) { comment { id } } }'"
         self.assertIn("orchestrator", self.tool("Bash", role="v2-reviewer", command=reply))
 
     def test_nested_framework_folders_are_protected(self):
@@ -692,13 +700,16 @@ class CredentialSearchTest(Project):
         for command in ("git show HEAD", "git diff HEAD~1", "git diff HEAD~1 -- .", "git log -p",
                         "git log --patch -1", "git log -1 -U3", "git show --stat -p HEAD", "gh pr diff 1",
                         "git diff --no-index README.md src/app.py", "git show " + blob,
-                        "git diff HEAD~1 -- config", "git diff HEAD~1 -- 'config/*'", "git log -p src"):
+                        "git diff HEAD~1 -- config", "git diff HEAD~1 -- 'config/*'", "git log -p src",
+                        "gh pr diff 1 --name-only --name-only=false", "gh pr diff --name-only --patch",
+                        "gh pr diff --name-only --color always", "gh pr diff main --name-only",
+                        "gh pr diff --name-only 1 2"):
             with self.subTest(command=command):
                 self.assertIsNotNone(self.tool("Bash", command=command))
         for command in ("git show --stat HEAD", "git show --name-only HEAD", "git diff HEAD~1 -- src/",
                         "git log --oneline", "git log -p -- src", "git show HEAD " + printed,
                         "git show HEAD -- . ':!config/secrets.json' ':^.env'", "gh pr diff 1 --name-only",
-                        "git diff --stat HEAD~1"):
+                        "gh pr diff --name-only", "gh pr diff --name-only 1", "git diff --stat HEAD~1"):
             with self.subTest(command=command):
                 self.assertIsNone(self.tool("Bash", command=command))
 
@@ -713,6 +724,135 @@ class CredentialSearchTest(Project):
             with self.subTest(command=command):
                 self.assertIn("config/secrets.json", self.tool("Bash", command=command))
         self.assertIsNone(self.tool("Bash", command="git log --stat"))
+
+    def test_every_allowed_git_read_that_prints_a_credential_file_is_refused(self):
+        """Differential test: each allowed read form runs with real Git; if its output holds a dummy value, the hook refuses it."""
+        self.write(".env", "DEMO_TOKEN=dummy-first\n")
+        self.commit("add dummy credentials")
+        self.write(".env", "DEMO_TOKEN=dummy-second \n")  # trailing space: `--check` prints the line
+        self.commit("change dummy credentials")
+        blob = self.git("rev-parse", "HEAD:.env").strip()
+        self.git("tag", "light-blob", blob)
+        self.git("tag", "-a", "-m", "dummy tag", "annotated-blob", blob)
+        self.write(".env", "DEMO_TOKEN=dummy-staged \n")
+        self.git("add", ".env")
+        self.write(".env", "DEMO_TOKEN=dummy-unstaged \n")
+        self.typed("v2-task", REQUEST)
+        policy, = ai_dev.pinned_modules(ROOT / "core/scripts", ("flowpolicy",))
+        forms = [["status", "-v"], ["status", "-v", "-v"], ["status", "--verbose", "--verbose", "-s"],
+                 ["show", "--since", "--name-only", "HEAD"], ["log", "--author", "--stat", "-p", "-1"],
+                 ["show", "--name-only", blob], ["show", "--stat", "light-blob"], ["show", "-s", "annotated-blob"],
+                 ["diff", "--name-only", "HEAD:.env", "light-blob"], ["show", "--name-only", blob[:10]],
+                 ["show", "HEAD", "--", ".", ":(exclude).env"], ["diff", "HEAD~1", "--", ".", ":!.env"],
+                 ["log", "-p", "-2", "--", "src"], ["diff", "--", "."], ["show", "--all", "--name-only"]]
+        for sub, base in (("status", []), ("diff", []), ("diff", ["HEAD~1"]), ("log", ["-1"]), ("show", ["HEAD"])):
+            spec = policy.GIT_COMMANDS[sub]
+            for flag in sorted(spec["flags"]):
+                forms += [[sub, flag, *base], [sub, "--name-only", flag, *base]]
+            for option in sorted(spec["values"]):
+                forms += [[sub, option, after, *base] for after in ("--name-only", "--stat", "-s", "--no-patch")]
+        forms += [["log", "-U3", "-1"], ["show", "-U1", "--stat", "HEAD"], ["diff", "-M", "HEAD~1"]]
+        leaking = []
+        for argv in forms:
+            output = subprocess.run(["git", "-C", str(self.root), *argv], capture_output=True,
+                                    encoding="utf-8", errors="replace").stdout
+            if "dummy-" in output:
+                leaking.append(argv)
+                with self.subTest(argv=argv):
+                    self.assertIsNotNone(self.tool("Bash", command=shlex.join(["git", *argv])))
+        self.assertGreater(len(leaking), 80)  # the differential is not vacuous
+        for command in ("git status", "git status -s", "git show --name-only HEAD", "git log --stat -2",
+                        "git show --stat --since=2000-01-01 HEAD", "git diff --name-only HEAD~1"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.tool("Bash", command=command))
+        # Abbreviated long options and combined short flags are not in the allowlist: refused before Git reads them.
+        for command in ("git show --name HEAD", "git show --pat HEAD", "git log -1p", "git status -vv",
+                        "git diff --stat=1 -pR HEAD~1", "git log --no-p -p"):
+            with self.subTest(command=command):
+                self.assertIn("not allowed", self.tool("Bash", command=command))
+
+    def test_gh_api_reads_of_file_content_are_refused(self):
+        thread_query = ("query=query { repository(owner: \"o\", name: \"r\") { pullRequest(number: 1) { "
+                        "reviewThreads(first: 50) { nodes { isResolved path comments(first: 20) { nodes { body } } } } } } }")
+        blob_query = ("query=query { repository(owner: \"o\", name: \"r\") { object(expression: \"HEAD:.env\") "
+                      "{ ... on Blob { text } } } }")
+        hunk_query = ("query=query { repository(owner: \"o\", name: \"r\") { pullRequest(number: 1) { "
+                      "reviewThreads(first: 50) { nodes { comments(first: 20) { nodes { diffHunk } } } } } } }")
+        legacy_query = ("query=query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name)"
+                        "{pullRequest(number:$pr){reviewThreads(first:100){nodes{id isResolved isOutdated path line "
+                        "comments(first:50){nodes{author{login} body createdAt url}}}}}}}")
+        self.typed("v2-task", REQUEST)
+        # Review F1 round 2: `gh api` is an allowlist; every other path, field, header or GraphQL name is refused.
+        refused = ["gh api 'repos/o/r/contents/.env?ref=main'", "gh api 'repos/o/r/contents/%2Eenv'",
+                   "gh api repos/o/r/contents/README.md", "gh api repos/o/r/readme", "gh api repos/o/r/git/blobs/abc",
+                   "gh api repos/o/r/tarball/main", "gh api repos/o/r/zipball", "gh api repos/o/r/commits/abc",
+                   "gh api 'repos/o/r/compare/a...b'", "gh api repos/o/r/pulls/1/files", "gh api repos/o/r/pulls/1.diff",
+                   "gh api repos/o/r/pulls/1 -H 'Accept: application/vnd.github.diff'",
+                   "gh api repos/o/r/contents/x -H 'Accept: application/vnd.github.raw+json'",
+                   "gh api 'repos/o/r/%63ontents/x'", "gh api graphql -f " + shlex.quote(blob_query),
+                   "gh api repos/o/r/commits/heads/main", "gh api repos/o/r/commits/heads%2Fmain",
+                   "gh api repos/o/r/commits/flow/2026-12-14", "gh api repos/o/r/issues/1/timeline",
+                   "gh api repos/o/r/events", "gh api repos/o/r/commits/abc/check-runs", "gh api user",
+                   "gh api repos/o/r/pulls/1/reviews/2/comments", "gh api repos/../r/pulls/1",
+                   "gh api 'repos/o/r/pulls/1?per_page=1'", "gh api -X GET repos/o/r/pulls/1/reviews -f ref=main",
+                   "gh api graphql -f 'query=query { node(id: \"x\") { id } }'",
+                   "gh api graphql -f 'query=query { repository(owner: \"o\", name: \"r\") { "
+                   "pullRequest(number: 1) @include(if: true) { id } } }'"]
+        for command in refused:
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.tool("Bash", command=command))
+        allowed = ["gh api repos/o/r/pulls/1/comments", "gh api 'repos/{owner}/{repo}/issues/1/comments'",
+                   "gh api repos/o/r/pulls/1/reviews --paginate", "gh api -X GET repos/o/r/pulls/1/reviews -F per_page=100",
+                   "gh api repos/o/r/pulls/1 -H 'Accept: application/vnd.github+json'",
+                   "gh api graphql -f " + shlex.quote(thread_query),
+                   "gh api graphql -f " + shlex.quote(legacy_query) + " -F owner=o -F name=r -F pr=1",
+                   "gh api graphql -f " + shlex.quote(hunk_query)]
+        for command in allowed:
+            with self.subTest(command=command):
+                self.assertIsNone(self.tool("Bash", command=command))
+        self.write("config/secrets.json", '{"token": "dummy-not-a-real-token"}\n')
+        self.commit("add dummy credentials")
+        for command in allowed[:1] + allowed[-1:]:
+            with self.subTest(command=command, tracked=True):
+                self.assertIn("diff hunk", self.tool("Bash", command=command))
+        for command in allowed[1:-1]:
+            with self.subTest(command=command, tracked=True):
+                self.assertIsNone(self.tool("Bash", command=command))
+
+    def test_tree_arguments_do_not_escape_the_exclusion(self):
+        """Differential test: a tree, a `rev:path` or a tag of a tree prints paths relative to that tree."""
+        self.write("sub/.env", "DEMO_TOKEN=dummy-first\n")
+        self.write("sub/app.py", "x = 1\n")
+        self.commit("add dummy credentials")
+        self.write("sub/.env", "DEMO_TOKEN=dummy-second\n")
+        self.commit("change dummy credentials")
+        empty = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # the empty tree of a SHA-1 repository
+        tree = self.git("rev-parse", "HEAD:sub").strip()
+        self.git("tag", "light-tree", tree)
+        self.git("tag", "-a", "-m", "dummy tag", "annotated-tree", tree)
+        self.typed("v2-task", REQUEST)
+        exclude = ["--", ".", ":(exclude)sub/.env"]
+        forms = [["diff", "HEAD~1:sub", "HEAD:sub", *exclude], ["diff", empty, tree, *exclude],
+                 ["diff", empty, "light-tree", *exclude], ["diff", empty, "annotated-tree", *exclude],
+                 ["diff", "HEAD~1^{tree}", "HEAD^{tree}", *exclude], ["diff", "HEAD~1:sub", *exclude],
+                 ["diff", "-p", empty, tree, *exclude], ["diff", "--word-diff", empty, tree, *exclude],
+                 ["diff", "-U1", "HEAD~1:sub", "HEAD:sub", *exclude], ["show", "-p", "light-tree", *exclude],
+                 ["log", "-p", "-1", "annotated-tree", *exclude], ["diff", "HEAD~1", "sub/app.py"]]
+        leaking = 0
+        for argv in forms:
+            output = subprocess.run(["git", "-C", str(self.root), *argv], capture_output=True,
+                                    encoding="utf-8", errors="replace").stdout
+            leaking += "dummy-" in output
+            with self.subTest(argv=argv):
+                self.assertIsNotNone(self.tool("Bash", command=shlex.join(["git", *argv])))
+        self.assertGreaterEqual(leaking, 6)  # the differential is not vacuous
+        for argv in (["diff", "HEAD~1", "HEAD", *exclude], ["log", "-p", "HEAD~1..HEAD", *exclude],
+                     ["show", "HEAD^!", *exclude], ["diff", "--name-only", empty, tree]):
+            output = subprocess.run(["git", "-C", str(self.root), *argv], capture_output=True,
+                                    encoding="utf-8", errors="replace").stdout
+            with self.subTest(argv=argv):
+                self.assertNotIn("dummy-", output)
+                self.assertIsNone(self.tool("Bash", command=shlex.join(["git", *argv])))
 
     def test_patch_output_without_a_known_credential_file_is_unchanged(self):
         self.write(".env", self.DUMMY)  # untracked: Git output does not hold it

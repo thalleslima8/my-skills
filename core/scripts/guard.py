@@ -6,8 +6,13 @@ while the harness loads the project hooks.
 
 Credential files are found by name only (`SECRET_FILE`). During a run the hook refuses
 a read that names one or a link to one, a Grep whose scope holds one that its glob or
-type does not leave out, and Git or `gh` patch output that can print one that Git
-tracks or once tracked. Outside a run, the hook refuses nothing.
+type does not leave out, Git output (a patch, `--check` lines, `git status -v`) that can
+print one that Git tracks or once tracked, and a blob named by its object ID. While such a
+file is known, patch output takes commits only (`is_commit_revision`). `gh pr diff` runs
+only with `--name-only`, and `gh api` runs only for the calls in its allowlist (`api_reason`).
+Git and `gh` arguments are read as flowpolicy reads them, so an option value is never
+taken for an option.
+Outside a run, the hook refuses nothing.
 """
 from __future__ import annotations
 
@@ -17,6 +22,7 @@ from pathlib import Path
 import posixpath
 import re
 import shlex
+from urllib.parse import unquote
 
 import flowpolicy
 import workflow
@@ -49,8 +55,29 @@ SIMPLE_GLOB = re.compile(r"[\w.*?+-]+")
 LITERAL_NAME = re.compile(r"[\w.+-]+")
 EXCLUDE_PATHSPEC = re.compile(r":(?:\(exclude\)|!|\^)([^:*?\[\\]+)")
 NO_PATCH = {"--stat", "--name-only", "--name-status", "--numstat", "--shortstat", "--no-patch", "-s"}
-PATCH_LONG = ("--patch", "--unified", "--word-diff", "--color-words", "--function-context", "--cc",
-              "--remerge-diff", "--diff-merges", "--binary", "--ext-diff")
+# Allowed options (flowpolicy.GIT_COMMANDS) that print file lines: a patch, or the lines that `--check` reports.
+PATCH = {"-p", "--patch", "-u", "--unified", "--word-diff", "--check"}
+PATCH_COUNT = re.compile(r"-U\d+")
+VERBOSE_STATUS = {"-v", "--verbose"}  # `git status -v` prints the staged patch, `-v -v` the unstaged one too
+# Revision suffixes and range operators that keep a revision a set of commits (gitrevisions).
+COMMIT_SUFFIX = re.compile(r"\^(!|@|-\d*)$")
+COMMIT_RANGE = re.compile(r"\.\.\.?")
+# The `gh api` calls of a run (pr-feedback triage and reply): an allowlist. Any other path or form is refused.
+# REST: the pull request, its reviews and review comments, and its issue comments, with paging only.
+API_OWNER = r"(?:\{owner\}|[A-Za-z0-9][A-Za-z0-9-]*)"
+API_REPO = r"(?:\{repo\}|(?!\.+/)[A-Za-z0-9_.-]+)"
+API_REST = re.compile(rf"/?repos/{API_OWNER}/{API_REPO}/(?:pulls/\d+(?:/reviews|/comments)?|issues/\d+/comments)")
+API_PAGING = {"per_page", "page"}
+API_HUNK = re.compile(r".*/pulls/\d+/comments")  # each review comment carries its diff hunk
+# GraphQL: the names outside strings that a review-thread read or the one reply uses. Variable names are free.
+GRAPHQL_NAMES = frozenset((
+    "query mutation true false null String Int ID Boolean "
+    "repository owner name pullRequest number reviewThreads reviews comments first after last before "
+    "nodes pageInfo hasNextPage endCursor totalCount id databaseId isResolved isOutdated isCollapsed path line "
+    "startLine originalLine originalStartLine author login body bodyText createdAt updatedAt url state "
+    "addPullRequestReviewThreadReply input pullRequestReviewThreadId comment clientMutationId").split())
+GRAPHQL_HUNK = {"diffHunk"}
+API_ACCEPT = re.compile(r"(?i)application/(json|vnd\.github(\.v3)?\+json|vnd\.github\.[a-z0-9-]+-preview(\+json)?)")
 
 
 def deny(reason):
@@ -267,9 +294,15 @@ def has_shell_syntax(command):
 
 
 def names_secret(value):
-    """True when a path, a `revision:path`, an `--option=path` or a file pattern names a credential file."""
+    """True when a path, a `revision:path`, an `--option=path`, a file pattern or an API path names a credential file.
+
+    An API path is read without its query and fragment and with its percent escapes decoded.
+    """
     text = str(value).replace("\\", "/")
-    for part in (text, text.split("=", 1)[-1], text.split("::", 1)[0], text.rsplit(":", 1)[-1]):
+    for _ in range(3):
+        text = unquote(text).replace("\\", "/")
+    path = re.split(r"[?#]", text, maxsplit=1)[0]
+    for part in (text, path, text.split("=", 1)[-1], text.split("::", 1)[0], text.rsplit(":", 1)[-1]):
         if SECRET_FILE.search(part.rstrip(". ")) or SECRET_FILE.search(part.replace("*", "").replace("?", "")):
             return True
     return False
@@ -321,15 +354,23 @@ def shell_reason(root, state, role, command):
             return "the default branch is unknown; ask the user to run `git remote set-head origin -a`"
         if sub in {"push", "commit"} and state["branch"] == default:
             return "never deliver on the default branch; use `ai-dev flow branch` before implementation"
-        if sub in {"show", "diff", "log"}:
+        if sub in {"show", "diff", "log", "status"}:
             reason = patch_reason(root, sub, argv[2:])
             if reason:
                 return reason
     else:
         words = ("api",) if argv[1:2] == ["api"] else tuple(argv[1:3])
-        if words == ("pr", "diff") and "--name-only" not in argv:
-            return ("`gh pr diff` can print a credential file that is not in the local history; "
-                    "use `gh pr diff --name-only`, then `git diff` with paths")
+        if words == ("api",):
+            reason = api_reason(root, argv[2:])
+            if reason:
+                return reason
+        if words == ("pr", "diff"):
+            rest = argv[3:]
+            if rest.count("--name-only") != 1 or not all(re.fullmatch(r"\d+", a) for a in rest if a != "--name-only") \
+                    or len(rest) > 2:
+                return ("`gh pr diff` runs only as `gh pr diff --name-only` or `gh pr diff <number> --name-only`: "
+                        "a patch can print a credential file that is not in the local history; then use "
+                        "`git diff` with paths")
         if words in {("pr", "create"), ("pr", "edit")}:
             if not delivering or "delivery" not in state:
                 return "a pull request is written after `ai-dev flow deliver` passes"
@@ -345,15 +386,6 @@ def shell_reason(root, state, role, command):
             return "gh " + " ".join(words) + " is not allowed here"
     errors = flowpolicy.git_errors(argv, default_branch=default, run_branch=branch)
     return "; ".join(errors) if errors else None
-
-
-def prints_patch(option):
-    """True when a `git show`, `diff` or `log` option asks for patch output."""
-    if option.startswith("--"):
-        return option.startswith(PATCH_LONG)
-    if len(option) < 2 or option[1] in "SGOnl":  # short options that take a value
-        return False
-    return bool(set(option[1:]) & set("pucmWUL"))
 
 
 def pathspecs_leave_out(name, pathspecs):
@@ -390,24 +422,67 @@ def credential_paths(root):
     return sorted(name for name in names if name and SECRET_FILE.search(name))
 
 
+def is_commit_revision(root, value):
+    """True when `value` names commits only: a commit-ish, a range of them, or one with `^!`, `^@` or `^-`.
+
+    A `rev:path`, a tree, a blob, a tag of another object and a path are not. The pathspecs
+    of a patch are read from the root of the repository only when every revision is a commit.
+    """
+    if ":" in value or value.startswith("-"):
+        return False
+    text = COMMIT_SUFFIX.sub("", value[1:] if value.startswith("^") else value)
+    parts = [part for part in COMMIT_RANGE.split(text) if part]
+    if not parts:
+        return False
+    for part in parts:
+        kind = (workflow.git(root, "cat-file", "-t", part, check=False) or "").strip()
+        peeled = workflow.git(root, "rev-parse", "--verify", "--quiet", part + "^{commit}", check=False)
+        if kind not in {"commit", "tag"} or not (peeled or "").strip():
+            return False
+    return True
+
+
 def patch_reason(root, sub, args):
-    """Refuse patch output that can print a credential file that Git tracks or once tracked."""
-    split = args.index("--") if "--" in args else len(args)
-    options, pathspecs = args[:split], args[split + 1:]
-    patch = any(prints_patch(option) for option in options)
-    if not patch and (sub == "log" or any(o.split("=", 1)[0] in NO_PATCH for o in options)):
-        return None
-    if sub == "diff" and "--no-index" in options:
-        return "`git diff --no-index` prints files outside Git; add --stat or --name-only"
+    """Refuse Git output that can print a credential file that Git tracks or once tracked.
+
+    The arguments are read as Git reads them (flowpolicy.split_arguments): the value of
+    `--since --name-only` is `--name-only`, not a names-only flag. A form that flowpolicy
+    refuses is refused here too. `git status -v` prints patches that no pathspec is trusted to limit.
+    """
+    try:
+        options, revisions, pathspecs = flowpolicy.split_arguments(sub, args)
+    except ValueError as error:
+        return str(error)
+    names = {name for name, _ in options}
+    if sub == "show" and "--all" in names:
+        return "`git show --all` shows every ref, and a tag can name a file; name the revisions"
+    if sub in {"show", "diff"}:
+        for value in revisions:
+            if not value.startswith("-") and ":" not in value and \
+                    (workflow.git(root, "cat-file", "-t", value + "^{}", check=False) or "").strip() == "blob":
+                return "output of a file named by its object ID is refused; name the path instead: " + value
+    if sub == "status":
+        if not names & VERBOSE_STATUS:
+            return None
+        pathspecs = None
+    else:
+        patch = bool(names & PATCH) or any(PATCH_COUNT.fullmatch(name) for name in names)
+        if not patch and (sub == "log" or names & NO_PATCH):
+            return None
     known = credential_paths(root)
     if known is None:
         return "the credential files in the Git history cannot be listed; add --stat or --name-only"
     if not known:
         return None
-    for value in options:
-        if not value.startswith("-") and ":" not in value and \
-                (workflow.git(root, "cat-file", "-t", value, check=False) or "").strip() == "blob":
-            return "patch output of a file named by its object ID is refused; name the path instead: " + value
+    if pathspecs is None:
+        return (f"`git status -v` can print a credential file that Git tracks ({', '.join(known[:5])}); "
+                f"use `git status` without -v, then `git diff` with paths")
+    if sub == "log" and "--all" in names:
+        return "patch output of `git log --all` is refused while Git tracks a credential file; name the revisions"
+    for value in revisions:
+        if not is_commit_revision(root, value):
+            return ("while Git tracks or once tracked a credential file, patch output takes commits only "
+                    "(no `rev:path`, tree, blob or tag of another object) and paths after `--`: " + value)
     exposed = [name for name in known if not pathspecs_leave_out(name, pathspecs)]
     if not exposed:
         return None
@@ -415,6 +490,64 @@ def patch_reason(root, sub, args):
     return (f"patch output can print a credential file that Git tracks or once tracked "
             f"({', '.join(exposed[:5])}); add --stat or --name-only, or end the command with "
             f"`-- . {exclusions}`")
+
+
+def graphql_names(document):
+    """The names of a GraphQL document outside its strings, comments and variable names, or None if it cannot be lexed."""
+    tokens = flowpolicy._graphql_tokens(document)
+    if tokens is None:
+        return None
+    names = set()
+    for index, (kind, text) in enumerate(tokens):
+        if kind == "name" and not (index and tokens[index - 1] == ("punctuator", "$")):
+            names.add(text)
+    return names
+
+
+def api_reason(root, args):
+    """Refuse a `gh api` call that the run does not need: the allowed calls are an allowlist.
+
+    REST: GET the pull request, its reviews, its review comments or its issue comments (API_REST),
+    with paging fields only. GraphQL: a document whose names outside strings are all in
+    GRAPHQL_NAMES, so a string such as a reply body is free text. The diff hunk of a review comment
+    (REST review comments, GraphQL `diffHunk`) is refused while Git tracks or once tracked a
+    credential file. Any other path, field, header or name is refused. The arguments are read as
+    flowpolicy reads them.
+    """
+    try:
+        options, positional, rest = flowpolicy.split_arguments(("api",), args)
+    except ValueError as error:
+        return str(error)
+    endpoints = positional + rest
+    if len(endpoints) != 1:
+        return "gh api names one endpoint"
+    endpoint = endpoints[0]
+    for name, value in options:
+        if name in {"-H", "--header"} and not API_ACCEPT.fullmatch(value.partition(":")[2].strip()):
+            return "`gh api` sends only a JSON Accept header: a raw, diff, patch or HTML media type is refused"
+    fields = [value.partition("=") for name, value in options if name in {"-f", "--raw-field", "-F", "--field"}]
+    hunk = False
+    if endpoint.strip("/") == "graphql":
+        names = graphql_names(" ".join(value for key, _, value in fields if key == "query"))
+        if names is None:
+            return "a GraphQL document that the host cannot lex is refused"
+        unknown = sorted(names - GRAPHQL_NAMES - GRAPHQL_HUNK)
+        if unknown:
+            return ("`gh api graphql` reads review threads or posts addPullRequestReviewThreadReply only; "
+                    "names not allowed: " + ", ".join(unknown[:8]))
+        hunk = bool(names & GRAPHQL_HUNK)
+    elif API_REST.fullmatch(endpoint) and all(key in API_PAGING and value.isdigit() for key, _, value in fields):
+        hunk = bool(API_HUNK.fullmatch(endpoint))
+    else:
+        return ("`gh api` runs only for the pull request, its reviews, review comments and issue comments "
+                "(`repos/{owner}/{repo}/pulls/<n>`, `.../pulls/<n>/reviews`, `.../pulls/<n>/comments`, "
+                "`.../issues/<n>/comments`, paging fields only) or GraphQL review threads: " + endpoint)
+    if hunk:
+        known = credential_paths(root)
+        if known is None or known:
+            return ("the diff hunk of a review comment can print a credential file that Git tracks or once "
+                    "tracked; read the comments with GraphQL `reviewThreads` without `diffHunk`")
+    return None
 
 
 def ai_dev_reason(state, role, args):

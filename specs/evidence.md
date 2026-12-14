@@ -147,12 +147,21 @@ separate change that needs its own dependency check.
 
 - Hooks are not an operating-system sandbox. `flow verify` runs project commands with the user's rights.
 - Credential files (DA-041): during a run the hook refuses a read of a credential-named file or of a link to
-  one, a Grep whose scope holds one that its glob or type does not leave out, and Git or `gh pr diff` patch
-  output that can print one that Git tracks or once added. Detection is by file name only. Not covered:
-  tool calls outside a run, other file names, output of the project commands that `flow verify` runs, Git
-  objects that no ref or reflog reaches, and `gh api` responses. Deterministic tests use dummy values only
-  (`CredentialSearchTest`); the native check that Claude Code Grep applies the printed exclusion glob is
-  pending. A `permissions.deny` block is documented as text that a person applies (`cli/README.md`).
+  one, a Grep whose scope holds one that its glob or type does not leave out, and Git output (patch,
+  `--check` lines, `git status -v`) that can print one that Git tracks or once added. While such a file is
+  known, Git patch output takes only commits, ranges of commits and paths after `--` (no `rev:path`, tree,
+  blob, tag of another object or `git log --all`). A blob named by an object ID or a tag is refused.
+  `gh pr diff` runs only as `--name-only`, a `gh` flag with a value is refused, and `gh api` is an allow
+  list: the pull request, its reviews, review comments and issue comments (REST `GET`, paging fields
+  only), and GraphQL review-thread reads and the one reply, checked by name outside strings. Review comment
+  diff hunks are refused while a credential file is known. Git and `gh` arguments are read as Git and
+  the GitHub CLI read them. Detection is by file name only. Not covered: tool calls outside a run, other file names, output of
+  the project commands that `flow verify` runs, Git objects that no ref or reflog reaches, CI logs, and
+  text that a person wrote in a pull request comment or review. Deterministic tests use dummy values only
+  (`CredentialSearchTest`: every allowed Git read form, and the tree and `rev:path` forms, run with real
+  Git and are compared with the hook decision); the native check that Claude Code Grep applies the printed
+  exclusion glob is pending. A `permissions.deny` block is documented as text that a person applies
+  (`cli/README.md`).
 - Instructions (rule register, mediation, test-first, commit messages) are behavioural.
 - A role cannot run other programs during a run. Code generators, migrations and extension scripts run
   outside a run.

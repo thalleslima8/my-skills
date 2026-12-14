@@ -35,7 +35,7 @@ metadata:
 ## The disposable database
 
 - Without `--database`, the script creates a new SQLite file in a temporary folder and deletes the folder at the end.
-- With `--database <file>`, the file MUST be inside the project and Git MUST ignore it. The script deletes the file and creates it again on each run.
+- With `--database <file>`, the file MUST be inside the project, Git MUST ignore it and its name MUST end with `.ef-verify.db`. An existing file MUST be empty or a SQLite database. The script deletes the file and creates it again on each run; it refuses any other file, so it never deletes `.env` or a developer database.
 - The script refuses an absolute path, a path outside the project, and a path that holds `;` or `=`. It never reads a connection string from the environment or from application settings.
 
 ## Exit codes

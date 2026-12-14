@@ -194,6 +194,16 @@ class GitPolicyTest(unittest.TestCase):
             with self.subTest(argv=argv):
                 self.assertEqual(fp.git_errors(argv, default_branch="main"), [])
 
+    def test_a_github_cli_flag_with_a_value_is_refused(self):
+        # Review F1 round 2: the GitHub CLI reads `--name-only=false` and `--draft=false` as the flag turned off.
+        for argv in (["gh", "pr", "diff", "1", "--name-only", "--name-only=false"],
+                     ["gh", "pr", "create", "--draft=false", "--base", "main", "--title", "t"],
+                     ["gh", "run", "view", "1", "--log-failed=false"]):
+            with self.subTest(argv=argv):
+                self.assertIn("takes no value", " ".join(fp.git_errors(argv, default_branch="main")))
+        self.assertEqual(fp.git_errors(["gh", "pr", "diff", "1", "--name-only"], default_branch="main"), [])
+        self.assertEqual(fp.git_errors(["git", "diff", "--stat=50", "HEAD"], default_branch="main"), [])
+
     def test_a_file_option_names_a_relative_file_inside_the_project(self):
         for argv in (["git", "commit", "-F", "/etc/passwd"], ["git", "commit", "--file=../x"],
                      ["git", "commit", "-F", "C:\\x.txt"], ["git", "commit", "-F", "~/x"], ["git", "commit", "-F", "-"],

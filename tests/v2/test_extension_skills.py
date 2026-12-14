@@ -221,22 +221,40 @@ class EfMigrationsTest(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
 
     def test_a_named_database_must_be_ignored_by_git_inside_the_project_and_is_recreated(self):
-        stale = self.root / "data/verify.db"
+        stale = self.root / "data/verify.ef-verify.db"
         stale.parent.mkdir()
-        stale.write_text("old schema", encoding="utf-8")
-        self.assertEqual(self.verify("--database", "data/verify.db"), 0)
-        self.assertEqual(self.calls[0][0], ["git", "check-ignore", "-q", "--", "data/verify.db"])
+        stale.write_bytes(ef_verify.SQLITE_HEADER + b"old schema")
+        self.assertEqual(self.verify("--database", "data/verify.ef-verify.db"), 0)
+        self.assertEqual(self.calls[0][0], ["git", "check-ignore", "-q", "--", "data/verify.ef-verify.db"])
         self.assertEqual(self.calls[2][0][-1], f"Data Source={stale.resolve()}")
         self.assertFalse(stale.exists())
-        for path in ["../outside.db", str(self.root / "abs.db"), "a;Mode=Memory.db"]:
+        for path in ["../outside.ef-verify.db", str(self.root / "abs.ef-verify.db"), "a;Mode=Memory.ef-verify.db"]:
             with self.subTest(path=path):
                 self.calls.clear()
                 self.assertEqual(self.verify("--database", path), ef_verify.REFUSED)
                 self.assertFalse(any(argv[0] == "dotnet" for argv, _ in self.calls))
         self.calls.clear()
         self.codes["git"] = 1
-        self.assertEqual(self.verify("--database", "data/verify.db"), ef_verify.REFUSED)
+        self.assertEqual(self.verify("--database", "data/verify.ef-verify.db"), ef_verify.REFUSED)
         self.assertEqual(len(self.calls), 1)
+
+    def test_a_named_database_never_deletes_a_credential_or_another_file(self):
+        (self.root / "data").mkdir()
+        files = {".env": b"DEMO_TOKEN=dummy-not-a-real-token\n", "data/app.db": ef_verify.SQLITE_HEADER + b"dev",
+                 "data/notes.ef-verify.db": b"not a database", ".ef-verify.db": b""}
+        for name, content in files.items():
+            (self.root / name).write_bytes(content)
+        for path in [".env", "data/app.db", "data/notes.ef-verify.db", ".ef-verify.db", "data"]:
+            with self.subTest(path=path):
+                self.calls.clear()
+                self.assertEqual(self.verify("--database", path), ef_verify.REFUSED)
+                self.assertFalse(any(argv[0] == "dotnet" for argv, _ in self.calls))
+        for name, content in files.items():
+            self.assertEqual((self.root / name).read_bytes(), content)
+        empty = self.root / "data/new.ef-verify.db"
+        empty.write_bytes(b"")
+        self.assertEqual(self.verify("--database", "data/new.ef-verify.db"), 0)
+        self.assertFalse(empty.exists())
 
     def test_a_connection_variable_with_another_character_is_refused(self):
         self.assertEqual(self.verify("--connection-variable", "A=B"), ef_verify.REFUSED)

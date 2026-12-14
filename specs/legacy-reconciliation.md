@@ -200,7 +200,7 @@ This section replaces the preliminary column above. It records the destination o
 Limits that apply to the rows above:
 
 - Extension scripts cannot run while a native run is active, because the shell allows `ai-dev`, `git` and `gh` only. Use them outside a run. Exception: a script that the project sets as a `commands` entry runs through `ai-dev flow verify` (`ef-migrations`).
-- Maintainer decisions D2–D5 in [decisions.md](decisions.md) (G2) set the final rows FLOW-06/07/08 (D2), ROLE-15 (D3), EF-01 (D4) and USE-02 (D5). The native demonstration of EF-01 with the real `dotnet ef` is pending; see [evidence.md](evidence.md).
+- Maintainer decisions D2–D5 in [decisions.md](decisions.md) (G2) set the final rows FLOW-06/07/08 (D2), ROLE-15 (D3), EF-01 (D4) and USE-02 (D5). The native demonstration of EF-01 with the real `dotnet ef` is pending; [evidence.md](evidence.md) does not record it yet.
 
 | Legacy ID | Disposition | Evidence or rationale |
 |---|---|---|
@@ -260,9 +260,9 @@ Limits that apply to the rows above:
 | DOD-07 | native gate | `ai-dev flow next` refuses a phase with missing evidence (`core/scripts/workflow.py`; `test_native_workflow`) |
 | MED-01 | native gate | Analyst and Architect both finish; a brief that carries the other assessment is refused (`core/scripts/guard.py`; `test_native_workflow`) |
 | MED-02 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
-| MED-03 | native instruction | `mediate-decisions`, Rounds; the round counter is limited by `limits.mediation` |
+| MED-03 | native instruction | `mediate-decisions`, Cross-check: one counter-argument per question is an instruction only; no check counts counter-arguments |
 | MED-04 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
-| MED-05 | native instruction | `mediate-decisions`, Rounds; the round counter is limited by `limits.mediation` |
+| MED-05 | native instruction | `mediate-decisions`, Rounds. `ai-dev flow round mediation` counts the mediation rounds of a run and refuses a round over `limits.mediation` (default 2, PD-010) with a recorded blocker (`core/scripts/workflow.py` `mediation_round`; `test_native_workflow`). It counts only when the orchestrator runs it before a round, so the limit stays an instruction |
 | MED-06 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
 | MED-07 | native instruction | `core/skills/mediate-decisions/SKILL.md` |
 | MED-08 | native instruction | `core/skills/mediate-decisions/SKILL.md` |

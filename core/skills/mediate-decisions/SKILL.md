@@ -6,7 +6,9 @@ description: Resolve disputed requirements with independent specialist rounds.
 # Mediate decisions
 
 ## Rounds
-Work the decision tree by its frontier: ask every question whose prerequisites are settled, numbered and self-contained. Investigate a fact; never put it to a specialist or the user. Send the same questions to the Analyst and the Architect in separate contexts. Do not show one initial answer to the other. Stop after four rounds and propose how to split the rest.
+Work the decision tree by its frontier: ask every question whose prerequisites are settled, numbered and self-contained. Investigate a fact; never put it to a specialist or the user. Send the same questions to the Analyst and the Architect in separate contexts. Do not show one initial answer to the other.
+
+A mediation round sends the counter-arguments of the open conflicts. Before each one, run `ai-dev flow round mediation`. The run allows the configured `limits.mediation` rounds (default 2, PD-010). At the limit the command refuses the round, records a blocker and keeps the checkpoint: stop, list the open questions and propose how to split the rest. The command counts rounds only; it does not see questions or counter-arguments.
 
 ## Cross-check, for each question
 - Same practical answer: settled by consensus.

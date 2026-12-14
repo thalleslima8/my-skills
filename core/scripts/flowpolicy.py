@@ -49,20 +49,21 @@ def _spec(flags="", values="", patterns=(), check=None, repeat=""):
             "patterns": patterns, "check": check}
 
 
-def _options(args, spec, command):
+def _options(args, spec, command, split=False):
     """Split the arguments of `command` into (options, positional). Refuse an option the spec does not list.
 
     An option in `values` takes the next argument, or the text after `=` in a long option, as Git
     and the GitHub CLI do. It occurs once unless the spec lets it repeat, so a later value never
-    replaces the checked one. After `--` every argument is positional.
+    replaces the checked one. After `--` every argument is positional. With `split`, the result is
+    (options, positional before `--`, positional after `--`).
     """
-    options, positional, i, rest, seen = [], [], 0, False, set()
+    options, positional, i, rest, seen, before = [], [], 0, False, set(), None
     while i < len(args):
         arg = args[i]
         if rest or arg == "-" or not arg.startswith("-"):
             positional.append(arg)
         elif arg == "--":
-            rest = True
+            rest, before = True, len(positional)
         else:
             name, equals, value = arg.partition("=") if arg.startswith("--") else (arg, "", "")
             if name in spec["values"]:
@@ -76,12 +77,30 @@ def _options(args, spec, command):
                         raise ValueError(f"{command}: {arg} needs a value")
                     value = args[i]
                 options.append((name, value))
+            elif equals and name in spec["flags"] and command.startswith("gh "):
+                # The GitHub CLI reads `--draft=false` as "not a draft": a flag with a value is not the flag.
+                raise ValueError(f"{command}: a flag takes no value in a run: {arg}")
             elif name in spec["flags"] or any(p.fullmatch(arg) for p in spec["patterns"]):
                 options.append((name, value if equals else None))
             else:
                 raise ValueError(f"{command}: option not allowed in a run: {arg}")
         i += 1
+    if split:
+        before = len(positional) if before is None else before
+        return options, positional[:before], positional[before:]
     return options, positional
+
+
+def split_arguments(command, args):
+    """Read the arguments of an allowed command as the host reads them, which is how Git and gh read them.
+
+    `command` is a Git subcommand (`"show"`) or a gh command (`("api",)`). Return (options as
+    (name, value) pairs, positional arguments before `--`, arguments after `--`). Raise ValueError
+    for an option that the command does not allow, so a caller never reads a form that the host refuses.
+    """
+    if isinstance(command, tuple):
+        return _options(args, GH_COMMANDS[command], "gh " + " ".join(command), split=True)
+    return _options(args, GIT_COMMANDS[command], "git " + command, split=True)
 
 
 def _ref(name):
