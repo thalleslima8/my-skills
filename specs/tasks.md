@@ -1,6 +1,6 @@
 # Implementation tasks — my-skills v2
 
-Status: T-01 to T-17 and T-19 to T-24 done; T-18 blocked (no immutable v2 tag), so T-25 stays open; T-26 pending, human only. Date: 2026-12-13.
+Status: final closure authorized by D1–D6 (2026-12-14). T-13, T-20, T-21, T-23 and T-24 reopened for specified gaps; T-18 authorized, not verified; T-25 pending; T-26 human only.
 G1 baseline: 60e19f6b374ba4f07ce0806c2ff36c8dbe04044b. Technical plan: 406422bfd4d0bc0fc42f263e7bc34076e0521ffa.
 Authority: [product.md](product.md), [architecture.md](architecture.md), [acceptance.md](acceptance.md), [delivery.md](delivery.md), [plan.md](plan.md). The historical backlog and parity matrix are evidence, not independent requirements.
 
@@ -106,12 +106,12 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Verification/exit: Test missing/wrong-revision CI, infrastructure retry versus fix, genuine failure and actual success; PR contains scope/tests/evidence; merge denied; real CI confirmation in T-25.
   - Evidence: done. D `CiTest`. Real GitHub CI inside a run not run; repository CI in `evidence.md`.
 
-- [x] **T-13 — Connect scoped native editing and project-defined test commands with separated test data; protect credentials, enforce available permissions, reject unavailable safeguards and unauthorized destructive/cost operations; classify test failures.**
+- [ ] **T-13 — Connect scoped native editing and project-defined test commands with separated test data; protect credentials, enforce available permissions, reject unavailable safeguards and unauthorized destructive/cost operations; classify test failures.**
   - Depends on: T-03, T-08, T-09.
   - Requirements: REQ-018, REQ-019, REQ-020, REQ-021, REQ-022, REQ-048. Acceptance: AC-04, AC-06.
   - Affected areas: verify-acceptance/, implement-slice/, roles policy, native adapter, safety tests.
   - Verification/exit: Disposable fixture allows expected operations and denies configured restricted ones; no production access, secret leakage or unrestricted bypass; report enforcement limits; native safety validation in T-24.
-  - Evidence: done, within the stated limits. D safety tests; N gate cases.
+  - Evidence: Reopened: broad search/read paths may expose credentials (REQ-021/AC-06). Demonstrate safe handling and relevant native controls with dummy secrets. See `decisions.md`; prior evidence retained in `evidence.md`.
 
 - [x] **T-14 — Complete native feature/task/bugfix/review/explicit PR-feedback routing, including triage before edits and requirement-linked review; reuse stages.**
   - Depends on: T-08, T-09, T-11.
@@ -148,7 +148,7 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Requirements: REQ-026, REQ-027, REQ-028, REQ-029. Acceptance: AC-08.
   - Affected areas: cli/distribution.py, distribution fixtures and evidence.
   - Verification/exit: Actual source URL/ref/digest and acquisition result, tampered/unapproved origin refusal, verified cache and offline rollback. If authorization or access unavailable, record precise blocker; continue independent tasks.
-  - Evidence: **blocked**. No immutable v2 tag exists. Next action: maintainer authorizes and creates the tag, then fetch over HTTPS and record commit and digest. `evidence.md`, Real HTTPS. Does not block other tasks.
+  - Evidence: Authorized by D1, not yet verified. Create one immutable candidate pre-release tag on a tested revision, acquire over actual authorized HTTPS and record full SHA/digest. No final release or tag overwrite. See `decisions.md`; prior evidence retained in `evidence.md`.
 
 - [x] **T-19 — Align starter instructions with hybrid SDD, spec conventions, project config and one executable command source. Remove no user-facing legacy behavior without authority; retain B1/legacy layouts.**
   - Depends on: T-04, T-06, T-17.
@@ -157,21 +157,21 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Verification/exit: Template checks and migration fixtures preserve code/tests/specs/decisions/ADRs/glossary/MCP/custom files and v1 state; repeat/rollback safe; no framework logic duplicated.
   - Evidence: done. ai-starter-kit 8a1aff2.
 
-- [x] **T-20 — Test final compatible pinned starter and existing-project migration paths in real Claude Code; use disposable fixtures, not personal production projects.**
+- [ ] **T-20 — Test final compatible pinned starter and existing-project migration paths in real Claude Code; use disposable fixtures, not personal production projects.**
   - Depends on: T-15, T-17, T-19.
   - Requirements: REQ-026, REQ-030, REQ-031, REQ-032, REQ-037. Acceptance: AC-09, AC-10.
   - Affected areas: both repos, disposable native migration/onboarding fixtures.
   - Verification/exit: Record both SHAs and native runs for new and migrated projects; verify user content, no overwrite, v1 continuation and successful v2 workflow; final HTTPS evidence still T-18.
-  - Evidence: done, with synthetic releases and a simulated CI result in the starter case. HTTPS part stays in T-18.
+  - Evidence: Reopened: exact compatible framework/starter revisions and native onboarding/migration evidence required; rerun affected checks only. See `decisions.md`; prior evidence retained in `evidence.md`.
 
 ### WP5 — Compatibility and acceptance
 
-- [x] **T-21 — Confirm all 180 preliminary legacy dispositions individually against actual source/REQ/AC. Preserve licensing and protected v1; retain optional extensions when feasible; consolidate proposed user-facing removals for G2.**
+- [ ] **T-21 — Confirm all 180 preliminary legacy dispositions individually against actual source/REQ/AC. Preserve licensing and protected v1; retain optional extensions when feasible; consolidate proposed user-facing removals for G2.**
   - Depends on: T-01.
   - Requirements: REQ-002, REQ-032, REQ-033, REQ-034. Acceptance: AC-01, AC-09, AC-11.
   - Affected areas: specs/legacy-reconciliation.md, evals/, legacy guard, extensions.
   - Verification/exit: 180 unique rows with exact source, rationale, evidence or linked pending task and status; no forced internal parity; explicit owner approval for any actual user-facing removal. Can begin early; final closure in T-25.
-  - Evidence: done. `legacy-reconciliation.md`, 180 rows. The `v1 only` rows need the owner at G2.
+  - Evidence: Reopened for D2–D5 dispositions and EF-01 optional v2 usability evidence. Other rows remain recorded; no blanket reopening. See `decisions.md`; prior evidence retained in `evidence.md`.
 
 - [x] **T-22 — Execute deterministic acceptance and regression checks; verify all mapped checks and legacy dispositions; split broad Gherkin groups into concrete cases without changing semantics.**
   - Depends on: T-15, T-16, T-17, T-19, T-21.
@@ -180,26 +180,26 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Verification/exit: Record actual test output and revision; cover renderer, management, migration, legacy, writing and usage; skipped/unavailable not pass; no unresolved missing deterministic coverage.
   - Evidence: done. `evidence.md`, Deterministic and CI results.
 
-- [x] **T-23 — Execute real spec, feature, task, bugfix, standalone review, PR-feedback and resume workflows in disposable projects; demonstrate independent contexts, G1, scoped slices and traceability.**
+- [ ] **T-23 — Execute real spec, feature, task, bugfix, standalone review, PR-feedback and resume workflows in disposable projects; demonstrate independent contexts, G1, scoped slices and traceability.**
   - Depends on: T-15, T-16, T-19.
   - Requirements: REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010, REQ-011, REQ-012, REQ-037, REQ-038, REQ-039, REQ-040, REQ-048, REQ-049, REQ-050. Acceptance: AC-02, AC-03, AC-04, AC-07, AC-10.
   - Affected areas: native Claude Code acceptance fixtures and evidence.
   - Verification/exit: Actual client/model/session evidence for all seven entries, withheld/supplied approval, independent review, no unrequested feedback and fresh-session resume; record exact outcomes without raw secrets/transcripts.
-  - Evidence: done. `evidence.md`, Native results.
+  - Evidence: Reopened: complete PR-feedback correction path not run natively; record exact revision and distinguish simulated GitHub responses. See `decisions.md`; prior evidence retained in `evidence.md`.
 
-- [x] **T-24 — Exercise real native gate checks, approvals, safety, missing safeguards, optional findings, bounded retries and stale evidence using disposable data.**
+- [ ] **T-24 — Exercise real native gate checks, approvals, safety, missing safeguards, optional findings, bounded retries and stale evidence using disposable data.**
   - Depends on: T-15, T-23.
   - Requirements: REQ-013, REQ-014, REQ-015, REQ-016, REQ-017, REQ-018, REQ-019, REQ-020, REQ-021, REQ-022, REQ-041, REQ-042, REQ-043, REQ-045, REQ-046. Acceptance: AC-05, AC-06, AC-07, AC-12.
   - Affected areas: native quality/safety acceptance fixtures and evidence.
   - Verification/exit: Positive/negative cases demonstrate enforced controls and distinguish behavioral ones; actual native evidence, no unsafe tests; blocked or unsupported cases reported accurately.
-  - Evidence: done for the cases listed; stale approval, MUST exception, critical finding and CI re-run are D only.
+  - Evidence: Reopened: native stale approval, eligible MUST exception, critical finding and CI retry evidence missing; record exact revision and actual human input where required. See `decisions.md`; prior evidence retained in `evidence.md`.
 
 - [ ] **T-25 — Close requirement/evidence matrix against final compatible code SHAs; run applicable Linux/Windows CI and independent review; resolve only mandatory blockers within approved bounds; record legacy dispositions and reproducible maintainer procedure.**
   - Depends on: T-18, T-20, T-21, T-22, T-23, T-24.
   - Requirements: REQ-043, REQ-044, REQ-045, REQ-047. Acceptance: AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-09, AC-10, AC-11, AC-12.
   - Affected areas: specs/evidence.md (proposed), specs/legacy-reconciliation.md, CI, both PRs.
   - Verification/exit: All 50 REQ and 12 AC groups have required evidence or eligible approved exceptions, except pending human acceptance; green applicable CI, no open critical/mandatory blocker, all 180 dispositions closed; docs/PR state coherent, draft maintained.
-  - Evidence: **blocked by T-18**. Ledger, dispositions, independent review and CI are done; AC-08 and REQ-026 to REQ-029 lack real HTTPS evidence. CI on the final revision: see the pull request checks.
+  - Evidence: Pending T-13/18/20/21/23/24, bounded final independent review D6 and exact revision evidence. Do not mark complete until existing exit criteria are met. See `decisions.md`; prior evidence retained in `evidence.md`.
 
 - [ ] **T-26 — Human-only final acceptance (G3 acceptance component). Present exact revision, limitations and acceptance instructions. Do not merge or publish.**
   - Depends on: T-25.

@@ -200,7 +200,7 @@ This section replaces the preliminary column above. It records the destination o
 Limits that apply to the rows above:
 
 - Extension scripts cannot run while a native run is active, because the shell allows `ai-dev`, `git` and `gh` only. Use them outside a run.
-- The `v1 only` rows need the owner's disposition at G2: FLOW-06, FLOW-07, FLOW-08, ROLE-15, EF-01, USE-02.
+- Historical classification retained below. Maintainer D2–D5 in [decisions.md](decisions.md) approve FLOW-06/07/08 and USE-02 as v1/internal only, and ROLE-15 with human-controlled sensitive configuration changes. EF-01 v1-only disposition is rejected; optional usable v2 extension and evidence remain pending. Update final counts when verified.
 
 | Legacy ID | Disposition | Evidence or rationale |
 |---|---|---|
