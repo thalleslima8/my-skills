@@ -819,6 +819,42 @@ class CredentialSearchTest(Project):
             with self.subTest(command=command, tracked=True):
                 self.assertIsNone(self.tool("Bash", command=command))
 
+    def test_exclusion_pathspec_is_read_as_git_reads_it(self):
+        """R-1: Git matches an exclusion as written. `.env/` and `.env/.` exclude nothing."""
+        self.write(".env", self.DUMMY)
+        self.write("src/app.py", "x = 1\n")
+        self.commit("add dummy credential")
+        self.typed("v2-task", REQUEST)
+        for pathspec in (":(exclude).env/", ":(exclude).env/.", ":!.env/", ":^./.env", ":(exclude)./.env"):
+            argv = ["show", "HEAD", "--", ".", pathspec]
+            output = subprocess.run(["git", "-C", str(self.root), *argv], capture_output=True,
+                                    encoding="utf-8", errors="replace").stdout
+            with self.subTest(pathspec=pathspec):
+                if "dummy-" in output:
+                    self.assertIsNotNone(self.tool("Bash", command=shlex.join(["git", *argv])))
+        for pathspec in (":(exclude).env/", ":(exclude).env/."):
+            self.assertIsNotNone(self.tool("Bash", command=shlex.join(["git", "show", "HEAD", "--", ".", pathspec])))
+        self.assertIsNone(self.tool("Bash", command=shlex.join(["git", "show", "HEAD", "--", ".", ":(exclude).env"])))
+
+    def test_follow_cannot_print_an_earlier_name_of_a_credential_file(self):
+        """R-2: `--follow` walks a rename and prints the old content under a name the hook does not detect."""
+        self.write(".env", self.DUMMY)
+        self.commit("add dummy credential")
+        self.git("mv", ".env", "settings.txt")
+        self.commit("rename dummy credential")
+        leak = subprocess.run(["git", "-C", str(self.root), "log", "--follow", "-p", "--", "settings.txt"],
+                              capture_output=True, encoding="utf-8", errors="replace").stdout
+        self.assertIn("dummy-not-a-real-token", leak)
+        self.typed("v2-task", REQUEST)
+        for command in ("git log --follow -p -- settings.txt", "git show --follow HEAD~1 -- settings.txt",
+                        "git log -p --follow -- settings.txt"):
+            with self.subTest(command=command):
+                self.assertIn("--follow", self.tool("Bash", command=command))
+        for command in ("git log --follow --stat -- settings.txt", "git log --follow --name-only -- settings.txt",
+                        "git log -p -1 -- src"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.tool("Bash", command=command))
+
     def test_tree_arguments_do_not_escape_the_exclusion(self):
         """Differential test: a tree, a `rev:path` or a tag of a tree prints paths relative to that tree."""
         self.write("sub/.env", "DEMO_TOKEN=dummy-first\n")

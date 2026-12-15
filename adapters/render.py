@@ -145,7 +145,7 @@ def _profile(role, provider, declared_caps, model=None):
             f"Canonical capabilities: {', '.join(declared_caps)}.\n\n")
     if provider == "github-copilot":
         body += ("UNVALIDATED: native execution on this harness is not verified. This profile is read-only. "
-                 "Return proposals to the user.\n\n")
+                 "Never merge. Return proposals to the user.\n\n")
     else:
         body += ("Work only on the brief you receive. Return a short result with evidence. A refused tool call "
                  "is a gate, not an obstacle. Never approve, merge or deploy, and never disclose credentials. "

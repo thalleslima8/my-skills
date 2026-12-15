@@ -49,6 +49,7 @@ class AdapterTest(unittest.TestCase):
             profile = files[f".github/agents/v2-{name}.agent.md"].decode()
             self.assertIn('tools: ["read", "search"]', profile)
             self.assertIn("UNVALIDATED", profile)
+            self.assertIn("Never merge", profile)
         for name in ("analyst", "security"):
             self.assertNotIn("Write", CLAUDE_TOOLS[name])
             self.assertNotIn("Bash", CLAUDE_TOOLS[name])

@@ -398,7 +398,8 @@ def pathspecs_leave_out(name, pathspecs):
     for spec in pathspecs:
         excluded = EXCLUDE_PATHSPEC.fullmatch(spec)
         if excluded:
-            if posixpath.normpath(excluded[1]) == name:
+            # Git matches the text as written: `.env/` and `.env/.` exclude nothing. Compare it exactly.
+            if excluded[1] == name:
                 return True
             continue
         if spec.startswith("/") or any(char in spec for char in ":*?[\\"):
@@ -474,6 +475,8 @@ def patch_reason(root, sub, args):
         return "the credential files in the Git history cannot be listed; add --stat or --name-only"
     if not known:
         return None
+    if "--follow" in names:
+        return "`--follow` can print an earlier name of a renamed credential file; remove it or add --stat or --name-only"
     if pathspecs is None:
         return (f"`git status -v` can print a credential file that Git tracks ({', '.join(known[:5])}); "
                 f"use `git status` without -v, then `git diff` with paths")
