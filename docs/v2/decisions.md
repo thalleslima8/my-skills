@@ -51,3 +51,7 @@ exception to a project MUST rule.
 ## Maintainer closure decisions (2026-12-14)
 
 See [specs/decisions.md](../../specs/decisions.md) for the authoritative D1–D6 record. DA-037 is approved only as qualified by D3 (Infra proposes; human applies or authorizes a safe mechanism). DA-039 is historical for multi-epic v1; D2 preserves dependency-aware planning within v2 specs. DA-030–040 do not override G1 or create independent product requirements. DA-033 remains provisional in its historical context. PD-010 remains unchanged; D6 is a one-time closure authorization, not a general change to retry limits.
+
+## Final bounded closure (2026-12-15)
+
+See [D7–D10](../../specs/decisions.md) for the maintainer's explicit one-round authorization limited to R-1/R-2/F5, interactive tests, personal fixture MUST approval and continued D1 tag authority. No general change to PD-010, security requirements or approved scope.

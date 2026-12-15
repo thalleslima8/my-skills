@@ -18,4 +18,4 @@ Technical planning: [plan.md](plan.md). Implementation handoff has occurred; fin
 
 Execution checklist: [tasks.md](tasks.md). Progress and results: [evidence.md](evidence.md) and [legacy-reconciliation.md](legacy-reconciliation.md).
 
-Final closure authority: [decisions.md](decisions.md) (D1–D6, 2026-12-14).
+Final closure authority: [decisions.md](decisions.md) (D1–D10; latest approval 2026-12-15).

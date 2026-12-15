@@ -1,6 +1,6 @@
 # Implementation tasks — my-skills v2
 
-Status: final closure authorized by D1–D6 (2026-12-14) stopped at T-25 with blockers. The CI of code candidate ce0d46eaf9d292f09d1c3f215df4ddb314da5ae8 is green. Two mandatory credential defects are open (T-13, REQ-021, AC-06). The review used 2 of 2 correction rounds (D6). T-21 is done. T-13, T-18, T-20, T-23, T-24 and T-25 are open or blocked. T-26 is for a person only. See [evidence.md](evidence.md), "Final closure (2026-12-14)".
+Status: D7–D10 approved on 2026-12-15. One additional correction round for R-1/R-2/F5 only; interactive native validation and maintainer MUST test pending. D1 tag authorization remains valid. T-21 done; T-13, T-18, T-20, T-23, T-24, T-25 open or blocked; T-26 human only. See decisions.md and evidence.md.
 G1 baseline: 60e19f6b374ba4f07ce0806c2ff36c8dbe04044b. Technical plan: 406422bfd4d0bc0fc42f263e7bc34076e0521ffa.
 Authority: [product.md](product.md), [architecture.md](architecture.md), [acceptance.md](acceptance.md), [delivery.md](delivery.md), [plan.md](plan.md). The historical backlog and parity matrix are evidence, not independent requirements.
 
@@ -104,14 +104,14 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Requirements: REQ-014, REQ-041, REQ-042, REQ-043, REQ-044, REQ-045. Acceptance: AC-03, AC-07, AC-12.
   - Affected areas: engine.py, flowpolicy.py, delivery workflow, Git/GitHub evidence helpers.
   - Verification/exit: Test missing/wrong-revision CI, infrastructure retry versus fix, genuine failure and actual success; PR contains scope/tests/evidence; merge denied; real CI confirmation in T-25.
-  - Evidence: done. D `CiTest`. Real GitHub CI inside a run not run; repository CI in `evidence.md`.
+  - Evidence: Done; actual read-only GitHub CI evidence G1 at ce0d46e in evidence.md. Revalidate if relevant change invalidates it. See `decisions.md` and `evidence.md`.
 
 - [ ] **T-13 — Connect scoped native editing and project-defined test commands with separated test data; protect credentials, enforce available permissions, reject unavailable safeguards and unauthorized destructive/cost operations; classify test failures.**
   - Depends on: T-03, T-08, T-09.
   - Requirements: REQ-018, REQ-019, REQ-020, REQ-021, REQ-022, REQ-048. Acceptance: AC-04, AC-06.
   - Affected areas: verify-acceptance/, implement-slice/, roles policy, native adapter, safety tests.
   - Verification/exit: Disposable fixture allows expected operations and denies configured restricted ones; no production access, secret leakage or unrestricted bypass; report enforcement limits; native safety validation in T-24.
-  - Evidence: Reopened: broad search/read paths may expose credentials (REQ-021/AC-06). Demonstrate safe handling and relevant native controls with dummy secrets. See `decisions.md`; prior evidence retained in `evidence.md`.
+  - Evidence: Open: D7 authorizes one correction round for R-1/R-2, focused tests and independent delta verification. Repeat affected native credential tests interactively (D8); no sandbox redesign. See `decisions.md` and `evidence.md`.
   - Final closure (2026-12-14): open, not met at ce0d46e. Two mandatory defects are open (`evidence.md` R-1, R-2): an exclusion pathspec with a trailing slash (`core/scripts/guard.py:401`), and `git log --follow -p` / `git show --follow`. The D6 correction rounds are used (2 of 2). Native rows A1–A5 passed at 5f5d462 but do not apply to ce0d46e (hook changed). Next action: the maintainer decides a new correction cycle.
 
 - [x] **T-14 — Complete native feature/task/bugfix/review/explicit PR-feedback routing, including triage before edits and requirement-linked review; reuse stages.**
@@ -149,7 +149,7 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Requirements: REQ-026, REQ-027, REQ-028, REQ-029. Acceptance: AC-08.
   - Affected areas: cli/distribution.py, distribution fixtures and evidence.
   - Verification/exit: Actual source URL/ref/digest and acquisition result, tampered/unapproved origin refusal, verified cache and offline rollback. If authorization or access unavailable, record precise blocker; continue independent tasks.
-  - Evidence: Authorized by D1, not yet verified. Create one immutable candidate pre-release tag on a tested revision, acquire over actual authorized HTTPS and record full SHA/digest. No final release or tag overwrite. See `decisions.md`; prior evidence retained in `evidence.md`.
+  - Evidence: D1/D10 authorize the same single immutable pre-release tag after candidate mandatory defects are closed and applicable CI/review pass. Actual HTTPS, pin/digest and cache checks pending. No renewed approval needed. See `decisions.md` and `evidence.md`.
   - Final closure (2026-12-14): blocked. The tag `v2.0.0-rc.1` was not created on purpose: a tag cannot move, and the candidate ce0d46e has open mandatory defects (T-13). The HTTPS acquisition was not run. Next action: tag a candidate with no open mandatory defect, then follow `evidence.md`, maintainer procedure step 12.
 
 - [x] **T-19 — Align starter instructions with hybrid SDD, spec conventions, project config and one executable command source. Remove no user-facing legacy behavior without authority; retain B1/legacy layouts.**
@@ -164,7 +164,7 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Requirements: REQ-026, REQ-030, REQ-031, REQ-032, REQ-037. Acceptance: AC-09, AC-10.
   - Affected areas: both repos, disposable native migration/onboarding fixtures.
   - Verification/exit: Record both SHAs and native runs for new and migrated projects; verify user content, no overwrite, v1 continuation and successful v2 workflow; final HTTPS evidence still T-18.
-  - Evidence: Reopened: exact compatible framework/starter revisions and native onboarding/migration evidence required; rerun affected checks only. See `decisions.md`; prior evidence retained in `evidence.md`.
+  - Evidence: Open: D8 requires interactive C1 revalidation and C4 at compatible candidate SHAs. C2/C3 retain applicable evidence only. See `decisions.md` and `evidence.md`.
   - Final closure (2026-12-14): open. Revisions: my-skills ce0d46e (CI run 49387761439), ai-starter-kit c8786d3 (CI run 49387782467). `evidence.md` C2 (CLI migration at 5f5d462, CLI code unchanged at ce0d46e) and C3 (v1 and v2 entries available) pass. C1 (starter project) is not accepted as evidence until the maintainer accepts the Bash grant that its session used. C4 (v2 workflow in the migrated project) is blocked by headless permission. Next action: maintainer procedure steps 9–10.
 
 ### WP5 — Compatibility and acceptance
@@ -174,7 +174,7 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Requirements: REQ-002, REQ-032, REQ-033, REQ-034. Acceptance: AC-01, AC-09, AC-11.
   - Affected areas: specs/legacy-reconciliation.md, evals/, legacy guard, extensions.
   - Verification/exit: 180 unique rows with exact source, rationale, evidence or linked pending task and status; no forced internal parity; explicit owner approval for any actual user-facing removal. Can begin early; final closure in T-25.
-  - Evidence: Reopened for D2–D5 dispositions and EF-01 optional v2 usability evidence. Other rows remain recorded; no blanket reopening. See `decisions.md`; prior evidence retained in `evidence.md`.
+  - Evidence: Done: 180 dispositions recorded; D2–D5 and EF E1–E4 evidence at ce0d46e. No blanket reopening. See `decisions.md` and `evidence.md`.
   - Final closure (2026-12-14): done. `legacy-reconciliation.md` "Final dispositions": 180 rows (57 native gate, 68 native instruction, 36 optional extension, 15 superseded, 4 v1 only), each with a source and evidence or rationale. D2, D3 and D5 set FLOW-06/07/08, ROLE-15 and USE-02 (owner approval of the `v1 only` rows). EF-01 (D4): `evidence.md` E1–E4 at ce0d46e, kind D with the real `dotnet ef` through `ai-dev flow verify`. Limit: no Claude Code session used the extension at ce0d46e (headless permission).
 
 - [x] **T-22 — Execute deterministic acceptance and regression checks; verify all mapped checks and legacy dispositions; split broad Gherkin groups into concrete cases without changing semantics.**
@@ -189,7 +189,7 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Requirements: REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010, REQ-011, REQ-012, REQ-037, REQ-038, REQ-039, REQ-040, REQ-048, REQ-049, REQ-050. Acceptance: AC-02, AC-03, AC-04, AC-07, AC-10.
   - Affected areas: native Claude Code acceptance fixtures and evidence.
   - Verification/exit: Actual client/model/session evidence for all seven entries, withheld/supplied approval, independent review, no unrequested feedback and fresh-session resume; record exact outcomes without raw secrets/transcripts.
-  - Evidence: Reopened: complete PR-feedback correction path not run natively; record exact revision and distinguish simulated GitHub responses. See `decisions.md`; prior evidence retained in `evidence.md`.
+  - Evidence: Open: run A6 complete PR-feedback correction interactively under D8; distinguish simulated GitHub from actual native session. See `decisions.md` and `evidence.md`.
   - Final closure (2026-12-14): blocked. `evidence.md` A6: at 5f5d462 the native PR-feedback correction path stopped at the first Bash call (headless permission). The session that used a Bash grant ran only `flow status` and `spec new`. Its result is discarded. The correction path has D evidence only. Next action: maintainer procedure step 9.
 
 - [ ] **T-24 — Exercise real native gate checks, approvals, safety, missing safeguards, optional findings, bounded retries and stale evidence using disposable data.**
@@ -197,7 +197,7 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Requirements: REQ-013, REQ-014, REQ-015, REQ-016, REQ-017, REQ-018, REQ-019, REQ-020, REQ-021, REQ-022, REQ-041, REQ-042, REQ-043, REQ-045, REQ-046. Acceptance: AC-05, AC-06, AC-07, AC-12.
   - Affected areas: native quality/safety acceptance fixtures and evidence.
   - Verification/exit: Positive/negative cases demonstrate enforced controls and distinguish behavioral ones; actual native evidence, no unsafe tests; blocked or unsupported cases reported accurately.
-  - Evidence: Reopened: native stale approval, eligible MUST exception, critical finding and CI retry evidence missing; record exact revision and actual human input where required. See `decisions.md`; prior evidence retained in `evidence.md`.
+  - Evidence: Open: run B1–B4 interactively under D8; maintainer personally enters eligible fixture MUST exception under D9. Retain actual GitHub CI read evidence and label simulated retry. See `decisions.md` and `evidence.md`.
   - Final closure (2026-12-14): blocked. `evidence.md` B1 (stale approval) not run: an operator error, Git Bash path conversion. B2 (critical finding), B3 (CI retry and limit, simulated `gh`) and B4 (MUST exception) blocked by headless permission. B4 also needs maintainer input, and its fixture is not yet at the review gate. G1 passes: `workflow.ci` read the real GitHub CI of ce0d46e (runs 49387761439, 49387774438) and returned `action: continue`, `source: github` (kind D, read-only `gh`). Next action: maintainer procedure steps 9 and 11.
 
 - [ ] **T-25 — Close requirement/evidence matrix against final compatible code SHAs; run applicable Linux/Windows CI and independent review; resolve only mandatory blockers within approved bounds; record legacy dispositions and reproducible maintainer procedure.**
@@ -205,7 +205,7 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Requirements: REQ-043, REQ-044, REQ-045, REQ-047. Acceptance: AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-09, AC-10, AC-11, AC-12.
   - Affected areas: specs/evidence.md (proposed), specs/legacy-reconciliation.md, CI, both PRs.
   - Verification/exit: All 50 REQ and 12 AC groups have required evidence or eligible approved exceptions, except pending human acceptance; green applicable CI, no open critical/mandatory blocker, all 180 dispositions closed; docs/PR state coherent, draft maintained.
-  - Evidence: Pending T-13/18/20/21/23/24, bounded final independent review D6 and exact revision evidence. Do not mark complete until existing exit criteria are met. See `decisions.md`; prior evidence retained in `evidence.md`.
+  - Evidence: Open: D7 single correction round R-1/R-2/F5 and independent delta verification; exact revision evidence, applicable CI, outstanding native and HTTPS validation. Stop on unresolved mandatory blocker; no further correction authorized. See `decisions.md` and `evidence.md`.
   - Final closure (2026-12-14): blocked. CI is green at ce0d46e (run 49387761439, five jobs on `ubuntu-24.04` and `windows-2025`). The D6 review ran and used 2 of 2 correction rounds. The historical counters are kept. Mandatory defects R-1 and R-2 stay open (AC-06, REQ-021), F5 stays open, and T-13, T-18, T-20, T-23 and T-24 are not complete. The AC and REQ matrices and the maintainer procedure are in `evidence.md`. Reported once, as D6 requires; affected work stopped.
 
 - [ ] **T-26 — Human-only final acceptance (G3 acceptance component). Present exact revision, limitations and acceptance instructions. Do not merge or publish.**
