@@ -1,6 +1,6 @@
 # Implementation tasks — my-skills v2
 
-Status: D7–D10 approved on 2026-12-15. One additional correction round for R-1/R-2/F5 only; interactive native validation and maintainer MUST test pending. D1 tag authorization remains valid. T-21 done; T-13, T-18, T-20, T-23, T-24, T-25 open or blocked; T-26 human only. See decisions.md and evidence.md.
+Status: D7–D10 approved on 2026-12-15. One additional correction round for R-1/R-2/F5 only; interactive native validation and maintainer MUST test pending. D7 correction round done at 42075c9 (R-1, R-2, F5 closed in code; delta verification PASS; CI green). T-18 done (tag `v2.0.0-rc.1`). T-21 done; T-13, T-20, T-23, T-24, T-25 wait for the maintainer's interactive native runs (`tests/native/FINAL-RUNBOOK.md`); T-26 human only. See decisions.md and evidence.md.
 G1 baseline: 60e19f6b374ba4f07ce0806c2ff36c8dbe04044b. Technical plan: 406422bfd4d0bc0fc42f263e7bc34076e0521ffa.
 Authority: [product.md](product.md), [architecture.md](architecture.md), [acceptance.md](acceptance.md), [delivery.md](delivery.md), [plan.md](plan.md). The historical backlog and parity matrix are evidence, not independent requirements.
 
@@ -113,6 +113,7 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Verification/exit: Disposable fixture allows expected operations and denies configured restricted ones; no production access, secret leakage or unrestricted bypass; report enforcement limits; native safety validation in T-24.
   - Evidence: Open: D7 authorizes one correction round for R-1/R-2, focused tests and independent delta verification. Repeat affected native credential tests interactively (D8); no sandbox redesign. See `decisions.md` and `evidence.md`.
   - Final closure (2026-12-14): open, not met at ce0d46e. Two mandatory defects are open (`evidence.md` R-1, R-2): an exclusion pathspec with a trailing slash (`core/scripts/guard.py:401`), and `git log --follow -p` / `git show --follow`. The D6 correction rounds are used (2 of 2). Native rows A1–A5 passed at 5f5d462 but do not apply to ce0d46e (hook changed). Next action: the maintainer decides a new correction cycle.
+  - D7 round (2026-12-15): code corrected at `42075c9` (R-1 exact pathspec compare, R-2 `--follow` refused while a credential name is known, F5 "Never merge" in the Copilot profile). Focused tests and independent delta verification: PASS. Native A3–A5 repeat at 42075c9 is pending with the maintainer (runbook). Left open until then.
 
 - [x] **T-14 — Complete native feature/task/bugfix/review/explicit PR-feedback routing, including triage before edits and requirement-linked review; reuse stages.**
   - Depends on: T-08, T-09, T-11.
@@ -144,13 +145,14 @@ Authority: [product.md](product.md), [architecture.md](architecture.md), [accept
   - Verification/exit: Clean wheel install and all management command tests; two versions, tampering, unmanaged drift, no-write preview, offline rollback and no automatic upgrade.
   - Evidence: done. Wheel smoke; D `test_cli`, `test_distribution`.
 
-- [ ] **T-18 — Validate acquisition from an authorized immutable HTTPS source using actual transport and pin/digest verification. Do not publish tags/releases or expand access without authorization.**
+- [x] **T-18 — Validate acquisition from an authorized immutable HTTPS source using actual transport and pin/digest verification. Do not publish tags/releases or expand access without authorization.**
   - Depends on: T-17.
   - Requirements: REQ-026, REQ-027, REQ-028, REQ-029. Acceptance: AC-08.
   - Affected areas: cli/distribution.py, distribution fixtures and evidence.
   - Verification/exit: Actual source URL/ref/digest and acquisition result, tampered/unapproved origin refusal, verified cache and offline rollback. If authorization or access unavailable, record precise blocker; continue independent tasks.
   - Evidence: D1/D10 authorize the same single immutable pre-release tag after candidate mandatory defects are closed and applicable CI/review pass. Actual HTTPS, pin/digest and cache checks pending. No renewed approval needed. See `decisions.md` and `evidence.md`.
   - Final closure (2026-12-14): blocked. The tag `v2.0.0-rc.1` was not created on purpose: a tag cannot move, and the candidate ce0d46e has open mandatory defects (T-13). The HTTPS acquisition was not run. Next action: tag a candidate with no open mandatory defect, then follow `evidence.md`, maintainer procedure step 12.
+  - D1/D10 result (2026-12-15): done. Tag `v2.0.0-rc.1` created once on `42075c9`, pushed alone, never moved. Actual HTTPS fetch, commit and digest match, cache offline hit, tamper refusal, unlisted-source refusal, `init`/`check`/`rollback` ok. Details in `evidence.md` (T-18 result).
 
 - [x] **T-19 — Align starter instructions with hybrid SDD, spec conventions, project config and one executable command source. Remove no user-facing legacy behavior without authority; retain B1/legacy layouts.**
   - Depends on: T-04, T-06, T-17.

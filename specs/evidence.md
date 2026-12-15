@@ -245,6 +245,19 @@ the cause is the missing restore.
 - N4 declined: provider command and path names stay in `core/`, because the adapters copy the skill text
   verbatim.
 
+### D7 correction round and T-18 result (2026-12-15)
+
+- Candidate `42075c91d9136f05606bbf2b0f77dba0fcb2c2e8` (code change on top of c9e98c2). The D6 counters (2 of 2, and four before D6) are kept. D7 round: 1 of 1 used.
+- R-1: an exclusion pathspec is compared exactly as written (`core/scripts/guard.py`, `pathspecs_leave_out`). `.env/` and `.env/.` leave the file exposed, so the hook refuses.
+- R-2: `--follow` is refused for patch output while a credential name is known (`patch_reason`). `--follow --stat` and `--name-only` stay allowed.
+- F5: the rendered Copilot profile now says "Never merge", as `adapters/README.md` states.
+- Tests (kind D, dummy values): `test_exclusion_pathspec_is_read_as_git_reads_it`, `test_follow_cannot_print_an_earlier_name_of_a_credential_file` (both fail at c9e98c2 and pass), and the Copilot assertion in `test_adapters`. `python -m unittest discover -s tests/v2`: 386 tests OK (8 skipped); `plugins/workflow/skills/api/tests`: 147 OK (9 skipped).
+- Independent delta verification (read-only sub-agent, 167 command forms against real Git, with a renamed-file history): 0 forms that the hook allows and Git prints a value for; legitimate forms still allowed. Verdict PASS. Not run by the verifier: a hook call from a subdirectory.
+- CI at 42075c9: push run 49593778823 and pull request run 49593802094, success.
+- ai-starter-kit compatible revision: `c8786d35ac51320f501ccfd8528ad4a614d4ebc9`, unchanged (no starter change was needed).
+- T-18: tag `v2.0.0-rc.1` → `42075c9` (`git ls-remote` agrees); content digest `f755a89bd846ae4a9b84a942b1093c03d3e887711dcc13962a149b0a51e4083b`. Real HTTPS fetch of `https://github.com/thalleslima8/my-skills` into a new home: commit and digest as above, network used. Second fetch with network blocked (`url.insteadOf` to an invalid host): cache hit, `network: false`. Tampered cached file: refused ("cached content does not match its digest"). A source that is not in `sources.json`: refused. `init`, `check` (33 files, ok) and `rollback` in a disposable project: ok. Limit: the first-use pin is a terminal confirmation; the non-interactive run accepted it through the library callback with the commit from the independent `git rev-parse` record, as the fixture kit does.
+- Interactive cases A3–A6, B1–B4, C1, C4 are prepared at 42075c9 (`tests/native/final_fixtures.py`, `tests/native/FINAL-RUNBOOK.md`). Results are pending with the maintainer. Until then the REQ-021/AC-06 native rows stay open.
+
 ### Kit findings and observations (not fixed)
 
 - K1: headless sessions cannot run Bash without a grant (see above).
