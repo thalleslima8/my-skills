@@ -200,7 +200,7 @@ This section replaces the preliminary column above. It records the destination o
 Limits that apply to the rows above:
 
 - Extension scripts cannot run while a native run is active, because the shell allows `ai-dev`, `git` and `gh` only. Use them outside a run. Exception: a script that the project sets as a `commands` entry runs through `ai-dev flow verify` (`ef-migrations`).
-- Maintainer decisions D2–D5 in [decisions.md](decisions.md) (G2) set the final rows FLOW-06/07/08 (D2), ROLE-15 (D3), EF-01 (D4) and USE-02 (D5). The native demonstration of EF-01 with the real `dotnet ef` is pending; [evidence.md](evidence.md) does not record it yet.
+- Maintainer decisions D2–D5 in [decisions.md](decisions.md) (G2) set the final rows FLOW-06/07/08 (D2), ROLE-15 (D3), EF-01 (D4) and USE-02 (D5). The EF-01 evidence is in [evidence.md](evidence.md), "Final closure (2026-12-14)", rows E1–E4: a scripted run (kind D) with the real `dotnet ef` through `ai-dev flow verify` at ce0d46e. No Claude Code session used the extension at that revision.
 
 | Legacy ID | Disposition | Evidence or rationale |
 |---|---|---|
@@ -372,7 +372,7 @@ Limits that apply to the rows above:
 | API-11 | optional extension | `local-api-client`; `test_extension_api` |
 | API-12 | optional extension | `local-api-client`; `test_extension_api` |
 | API-13 | optional extension | `local-api-client`; `test_extension_api` |
-| EF-01 | optional extension | `ef-migrations` (D4, DA-042); `test_extension_skills.EfMigrationsTest`. Difference from v1: a person generates each migration outside the run and updates the developer database; `ai-dev flow verify` checks for model changes without a migration and applies the migrations to a disposable SQLite file. No role runs `dotnet ef`. Native demonstration: pending |
+| EF-01 | optional extension | `ef-migrations` (D4, DA-042); `test_extension_skills.EfMigrationsTest`. Difference from v1: a person generates each migration outside the run and updates the developer database; `ai-dev flow verify` checks for model changes without a migration and applies the migrations to a disposable SQLite file. No role runs `dotnet ef`. Evidence at ce0d46e, kind D, .NET SDK 10.0.401 and `dotnet-ef` 10.0.16, through `ai-dev flow verify` ([evidence.md](evidence.md) E1–E4): pass; refusal of a model change with no migration (exit 3, no migration made); refusal without `testing.data`; `dotnet` refused in the role shell. A Claude Code session did not run it (headless permission) |
 | HUM-01 | optional extension | `humanizer`; `test_extension_humanizer` |
 | HUM-02 | optional extension | `humanizer`; `test_extension_humanizer` |
 | HUM-03 | optional extension | `humanizer`; `test_extension_humanizer` |

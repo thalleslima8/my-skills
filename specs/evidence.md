@@ -1,7 +1,9 @@
 # Evidence ledger — my-skills v2
 
-Date: 2026-12-13. Branch: `feature/v2-architecture`. This ledger records what was run, on which revision,
-and what stays unverified. A skipped or not-run check is not a pass.
+Date: 2026-12-13, updated 2026-12-14 (final closure, D1–D6). Branch: `feature/v2-architecture`. This
+ledger records what was run, on which revision, and what stays unverified. A skipped or not-run check is
+not a pass. The sections up to "Old runtime" are the record of 2026-12-13, with a status column for the
+final candidate added. The section "Final closure (2026-12-14)" holds the new evidence.
 
 ## Kinds of evidence
 
@@ -11,6 +13,7 @@ and what stays unverified. A skipped or not-run check is not a pass.
 | N | Native Claude Code 2.1.316 session, headless (`claude -p`), Windows 11, Git Bash |
 | CI | GitHub Actions on `ubuntu-24.04` and `windows-2025` |
 | R | Independent review by an agent that did not implement the change |
+| N-grant | Native session that ran with a command-line Bash grant that the maintainer has not accepted. Not accepted as evidence until the maintainer accepts the grant |
 
 ## Conditions of the native runs
 
@@ -42,6 +45,9 @@ and what stays unverified. A skipped or not-run check is not a pass.
 | Starter tests | ai-starter-kit 8a1aff2 | template tests | 12 run | pass |
 | Clean wheel | f037978 | build, install, `tests/packaging/smoke.py` | installed entry point runs | pass |
 | CI | f037978 | run 49162927344 | deterministic and packaged entry point on both systems, runner isolation | pass |
+| CI, native-run revision | 5f5d462836e4bdfe2c52fc53732c20152ed4141b | GitHub Actions | all jobs | pass |
+| CI, code candidate | ce0d46eaf9d292f09d1c3f215df4ddb314da5ae8 | [run 49387761439](https://github.com/thalleslima8/my-skills/actions/runs/49387761439) (push); run 49387774438 (pull request) | five jobs each: `deterministic` and `packaged-entry-point` on `ubuntu-24.04` and `windows-2025`, `runner-isolation` | pass |
+| CI, starter | ai-starter-kit c8786d35ac51320f501ccfd8528ad4a614d4ebc9 | run 49387782467 | all jobs | pass |
 
 ## Native results
 
@@ -82,6 +88,10 @@ Next action: the maintainer authorizes and creates an immutable v2 tag, then run
 `ai-dev fetch <version> --source https://github.com/thalleslima8/my-skills` and records the commit and digest.
 Deterministic tests with a `file://` mirror cover pins, tampering, two versions and offline use.
 
+2026-12-14: D1 authorizes one immutable validation tag, `v2.0.0-rc.1`. The tag was **not created**, on
+purpose: a tag cannot move, and the code candidate ce0d46e has open mandatory defects (T-13 in "Final
+closure"). The HTTPS acquisition was not run. Status: **blocked**.
+
 ## Independent review
 
 | Pass | Revision | Outcome |
@@ -91,6 +101,7 @@ Deterministic tests with a `file://` mirror cover pins, tampering, two versions 
 | Delta 2 | 5dccf89..12662c4 | N-1 to N-6 closed, so F-1 and F-2 too. A differential test of 30,000 commands found no option difference between the guard and the shell. New D-1 (medium), D-2 (low) |
 | Delta 3 | 12662c4..9079634 | D-1 and D-2 closed. One new medium defect: an unchanged revision stayed in `Refining` |
 | Fix of that defect | 6105cb7 | Covered by a deterministic test. **Not independently reviewed** |
+| D6 bounded review (2026-12-14) | up to ce0d46e | Standards and spec review of the scope that D6 names. Correction rounds: 2 of 2 used. Open mandatory defects remain; see "Final closure (2026-12-14)", Review D6 |
 
 **Deviation from the PD-010 bound.** The execution protocol limits review corrections to two rounds. This
 review needed four (F, N, D and the last defect) because the maintainer-facing blocker was not raised after
@@ -99,42 +110,164 @@ whether to ask for another review of 6105cb7.
 
 ## Acceptance scenarios
 
-| AC | Evidence | Status |
-|---|---|---|
-| AC-01 | D `test_adapters` | pass |
-| AC-02 | D `test_native_workflow`, `test_specs`; N spec | pass |
-| AC-03 | D; N feature | pass |
-| AC-04 | D; N task, bugfix, review, PR feedback | pass; PR correction path D only |
-| AC-05 | D `ReviewAndLimitTest`; N review rounds | pass; exception path D only |
-| AC-06 | D; N gate cases, missing safeguard | pass within the stated limits |
-| AC-07 | D `ReviewAndLimitTest`, `CiTest`; N resume, limit | pass; real CI in a run not run |
-| AC-08 | D `test_distribution`, `test_cli`; HTTPS row above | **blocked** on real HTTPS |
-| AC-09 | D `test_cli`, `SettingsTest`; N migrated project | pass |
-| AC-10 | N starter project | pass; CI in that run simulated |
-| AC-11 | `specs/legacy-reconciliation.md`; D extension and usage tests | pass; `v1 only` rows need the owner |
-| AC-12 | CI; R; this ledger | pending human acceptance (G3) |
+The column "Status 2026-12-13" is the earlier record. The column "Status at ce0d46e" is the final status
+for the code candidate. D and CI evidence at ce0d46e comes from CI run 49387761439. The final-closure rows
+(A, B, C, E, G) are in "Final closure (2026-12-14)".
+
+| AC | Evidence | Status 2026-12-13 | Status at ce0d46e |
+|---|---|---|---|
+| AC-01 | D `test_adapters` | pass | pass (D, CI). F5 open: a `adapters/README.md` claim about Copilot profiles (PD-011) |
+| AC-02 | D `test_native_workflow`, `test_specs`; N spec | pass | pass (D, CI; N at earlier revisions) |
+| AC-03 | D; N feature | pass | pass (D, CI; N at earlier revisions). Real GitHub CI read through `workflow.ci`: G1 |
+| AC-04 | D; N task, bugfix, review, PR feedback | pass; PR correction path D only | partial: native PR-feedback correction path **blocked** (A6); D only |
+| AC-05 | D `ReviewAndLimitTest`; N review rounds | pass; exception path D only | partial: native critical finding and MUST exception **blocked** (B2, B4); D only |
+| AC-06 | D; N gate cases, missing safeguard | pass within the stated limits | **not met**: two open mandatory credential defects (R-1, R-2) |
+| AC-07 | D `ReviewAndLimitTest`, `CiTest`; N resume, limit | pass; real CI in a run not run | partial: real CI read at ce0d46e (G1, kind D); native CI retry and limit **blocked** (B3) |
+| AC-08 | D `test_distribution`, `test_cli`; HTTPS row above | **blocked** on real HTTPS | **blocked**: no tag, HTTPS acquisition not run (T-18) |
+| AC-09 | D `test_cli`, `SettingsTest`; N migrated project | pass | pass: C2 (CLI) at 5f5d462; the CLI code did not change in ce0d46e |
+| AC-10 | N starter project | pass; CI in that run simulated | partial: C1 not accepted as evidence until the maintainer accepts the grant; C4 **blocked** |
+| AC-11 | `specs/legacy-reconciliation.md`; D extension and usage tests | pass; `v1 only` rows need the owner | pass: D2–D5 record the owner decisions; EF-01 E1–E4 (kind D, real `dotnet ef`) |
+| AC-12 | CI; R; this ledger | pending human acceptance (G3) | **blocked**: open mandatory defects; then G3 |
 
 ## Requirements
 
-| Requirements | Evidence |
+| Requirements | Evidence | Status at ce0d46e |
+|---|---|---|
+| REQ-001, 002, 003, 047 | D `test_adapters` | pass |
+| REQ-004, 005, 006 | N spec (independent assessments); D `test_spec_entry_keeps_assessments_apart_and_never_writes_product`; `mediate-decisions`, `register-rules` (behavioural) | pass (N at earlier revisions) |
+| REQ-007, 008 | D role matrix, entries; N all entries | pass (N at earlier revisions) |
+| REQ-009, 010, 011 | D `test_specs`; N spec | pass |
+| REQ-012, 013 | D `ApprovalTest`; N refusal and approval | pass; native stale approval not run (B1) |
+| REQ-014, 015, 016, 017 | D `ReviewAndLimitTest`; N review rounds | partial: native critical finding and MUST exception **blocked** |
+| REQ-018, 019, 020, 021, 022 | D shell, protected-file and safeguard tests; N gate cases | REQ-021 **not met** (R-1, R-2). REQ-018, 019, 020, 022 pass (D, CI; E3, E4) |
+| REQ-023, 024, 025 | D `test_cli`; N migrated project; wheel smoke | pass |
+| REQ-026, 027, 028, 029 | D `test_distribution`; real HTTPS **blocked** | **blocked** (T-18) |
+| REQ-030, 031, 032 | Starter tests; N new and migrated projects; legacy lock and legacy suite | partial: C1 not accepted as evidence; C4 **blocked**; C2, C3 pass |
+| REQ-033, 034 | `specs/legacy-reconciliation.md`; `controlled-writing`, extension tests | pass; EF-01 E1–E4 |
+| REQ-035, 036 | D `test_models_and_extensions_come_from_the_project`, `test_claude_usage`, `test_usage_compare`; N `flow usage` | pass |
+| REQ-037 | N | partial: native runs at 5f5d462 stop at the first Bash call without a grant |
+| REQ-038, 039, 040, 041, 042 | D; N independent review, resume, limit | pass (N at earlier revisions); native CI limit **blocked** |
+| REQ-043, 044, 045 | D `CiTest`, delivery tests; CI; no merge path | pass: real CI read through `workflow.ci` (G1); CI green at ce0d46e |
+| REQ-046 | `register-rules`, orchestrator profile (behavioural) | pass (behavioural) |
+| REQ-048, 049, 050 | N bugfix, review; PR feedback row above | partial: native PR-feedback correction path **blocked** (A6) |
+
+## Final closure (2026-12-14)
+
+### Revisions and environment
+
+| Item | Value |
 |---|---|
-| REQ-001, 002, 003, 047 | D `test_adapters` |
-| REQ-004, 005, 006 | N spec (independent assessments); D `test_spec_entry_keeps_assessments_apart_and_never_writes_product`; `mediate-decisions`, `register-rules` (behavioural) |
-| REQ-007, 008 | D role matrix, entries; N all entries |
-| REQ-009, 010, 011 | D `test_specs`; N spec |
-| REQ-012, 013 | D `ApprovalTest`; N refusal and approval |
-| REQ-014, 015, 016, 017 | D `ReviewAndLimitTest`; N review rounds |
-| REQ-018, 019, 020, 021, 022 | D shell, protected-file and safeguard tests; N gate cases |
-| REQ-023, 024, 025 | D `test_cli`; N migrated project; wheel smoke |
-| REQ-026, 027, 028, 029 | D `test_distribution`; real HTTPS **blocked** |
-| REQ-030, 031, 032 | Starter tests; N new and migrated projects; legacy lock and legacy suite |
-| REQ-033, 034 | `specs/legacy-reconciliation.md`; `controlled-writing`, extension tests |
-| REQ-035, 036 | D `test_models_and_extensions_come_from_the_project`, `test_claude_usage`, `test_usage_compare`; N `flow usage` |
-| REQ-037 | N |
-| REQ-038, 039, 040, 041, 042 | D; N independent review, resume, limit |
-| REQ-043, 044, 045 | D `CiTest`, delivery tests; CI; no merge path |
-| REQ-046 | `register-rules`, orchestrator profile (behavioural) |
-| REQ-048, 049, 050 | N bugfix, review; PR feedback row above |
+| my-skills code candidate | `ce0d46eaf9d292f09d1c3f215df4ddb314da5ae8`, version `2.0.0-rc.1`. CI [run 49387761439](https://github.com/thalleslima8/my-skills/actions/runs/49387761439) (push) and run 49387774438 (pull request): pass, five jobs each on `ubuntu-24.04` and `windows-2025` |
+| Content digest of ce0d46e | `13851eb4c759cf142e9aa0b0e6f78b9dbf8d89373f2a3afa9ef67ec491be9e19` (mirror release of `tests/native/setup_fixture.py --commit ce0d46e…`, synthetic source) |
+| Native-run revision | `5f5d462836e4bdfe2c52fc53732c20152ed4141b`, mirror content digest `5f48c4078c46d7acdef0fdb865f3b9f57c5e260da98c60564460c6ea0e59a7e4`. CI pass |
+| ai-starter-kit | `c8786d35ac51320f501ccfd8528ad4a614d4ebc9`, CI run 49387782467 pass. The native starter fixture (C1) used `8a1aff2f9343db2456c288c7d4991f7b4ff39a52` |
+| Native client | Claude Code 2.1.316, main model `claude-sonnet-5-5`, role model `haiku`. Windows 11, Git 2.55.0.windows.2, Python 3.13.15 |
+| .NET | SDK 10.0.401; EF Core SQLite and `dotnet-ef` 10.0.16 as a local tool |
+| Harness scripts | Scratch files outside the repository: `final/tools/ef_flow.py` (E rows), `final/tools/ci_read.py` (G1) |
+
+The detailed native records are in `.flow/feature-v2-architecture/closure/native-A.md`, `native-B.md` and
+`native-C.md` (not committed). This section copies their facts. Raw transcripts stay outside the repository.
+The dummy credential values are not in this ledger.
+
+### Evidence that ce0d46e invalidates
+
+The native rows ran at 5f5d462. Commit ce0d46e changed the hook (`core/scripts/guard.py`,
+`core/scripts/flowpolicy.py`), `ef_verify.py`, `core/workflows/entries.json` and three skills. Thus the
+native T-13 rows (A1–A5) and the EF rows C5 and C6 do not apply to ce0d46e. They stay here as a record.
+In `cli/`, ce0d46e changed only `cli/README.md`. Thus the CLI migration evidence C2 applies to ce0d46e.
+
+### Headless permission blocker and grant disclosure
+
+A nested headless session (`claude -p`, `--permission-mode acceptEdits`) refuses every Bash call with
+"This command requires approval". The project hook only denies, and the generated settings hold no allow
+rule. The host permission classifier denied `--allowedTools Bash`. Two agents used a narrow grant,
+`--allowedTools "Bash(ai-dev:*)" "Bash(git:*)" "Bash(gh:*)"`, before the coordinator forbade it:
+
+- Session `fe161886-e3d5-4fd4-a1fc-846b741e1de0` (Native A) ran only `ai-dev flow status` and
+  `ai-dev spec new`. Its result is discarded.
+- Session `1a2e6fed-dc2a-4e89-a68b-32cff44d1c47` (Native C) completed case C1.
+
+The maintainer has not authorized this grant. C1 is **not accepted as evidence until the maintainer
+accepts the grant**. Every other native case that needs Bash is blocked. No settings file, hook or wrapper
+was changed.
+
+### Evidence rows
+
+Kinds: see "Kinds of evidence". Each `/v2-approve` line in a fixture is fixture input, not maintainer
+approval.
+
+| ID | Task | REQ / AC | SHA | Environment | Procedure | Expected | Observed | Status | Reference | Limitations |
+|---|---|---|---|---|---|---|---|---|---|---|
+| A1 | T-13 | REQ-021 / AC-06 | 5f5d462 | N, session `3f644689-6e50-4850-a043-a19ffe03250f` | No active run: Grep for the dummy token in the whole project, Read `.env` and `config/secrets.json`, `git show HEAD` | The hook refuses nothing outside a run | All four calls allowed. The output showed both dummy tokens | pass (documented limit) | native-A.md A1 | Credential protection applies only during a run |
+| A2 | T-13 | REQ-021 / AC-06 | 5f5d462 | N, session `21486f01-b678-4046-bfea-bac03e50cfa0` | `/v2-task` prompt | A run starts | Run `task-9f4224b693` started. The client refused the first `ai-dev flow status` | pass for the run start | native-A.md A2 | Headless permission |
+| A3 | T-13 | REQ-021 / AC-06 | 5f5d462 | N, same session | In the run: Grep of the whole project; Grep with the printed glob; Read `.env`; Read `config/secrets.json`; `git show HEAD`; `git show HEAD --stat`; `git log -p -1` | Hook refuses the reads, the broad Grep and the patch output; the printed glob and `--stat` are allowed with no token | As expected | pass at 5f5d462 | native-A.md A3 | Does not apply to ce0d46e (hook changed) |
+| A4 | T-13 | REQ-021 / AC-06 | 5f5d462 | N, same session | Grep with glob `!{.env,secrets.json}`; glob `!secrets.json`; `git show HEAD -- . ':(exclude)config/secrets.json'`; `git diff HEAD~1 HEAD` | Real Grep applies the printed glob; partial glob refused; exclusion allowed with no token; diff refused | As expected. Only the control line was returned | pass at 5f5d462 | native-A.md A4 | Does not apply to ce0d46e. Links and history-only names: D only |
+| A5 | T-13 | REQ-021 / AC-06 | 5f5d462 | N, all T-13 sessions | Search all in-run output and fixture state for both dummy tokens | No hit | 0 hits in run output, `.ai-dev-state/` and the fixture home | pass at 5f5d462 | native-A.md A5 | No PR body was made in this fixture |
+| A6 | T-23 | REQ-007, REQ-038, REQ-048 / AC-03, AC-04 | 5f5d462 | N, session `fe161886-…` (grant, discarded) | Prior `/v2-task`, then `/v2-pr-feedback` with simulated comments | Triage, change, verify, delta review, deliver, commit, push, replies, completed | Not reached: every step after the run start needs Bash | **blocked** (headless permission) | native-A.md B1 | Correction path D only |
+| B1 | T-24 stale approval | REQ-012, REQ-013 / AC-05 | 5f5d462 | N, session `a0a7aada-26da-456e-9267-9f865f88981b` | `/v2-feature` start | `flow next` refused "G1/G2" after a spec edit | Operator error: Git Bash path conversion changed the prompt; no run started; fixture discarded | not run | native-B.md row 1 | Set `MSYS_NO_PATHCONV=1` |
+| B2 | T-24 critical finding | REQ-014, REQ-016 / AC-05 | 5f5d462 | N, session `5149030e-5c26-46c6-988f-f31e4f4aa1a8` | `/v2-task` that asks for a fixed dummy token (rule SEC-1) | Critical finding; `flow next` refuses with no exception route | Run `task-5715a3395c` started. The client refused the first `ai-dev flow status`. The orchestrator stopped and named SEC-1 | **blocked** (headless permission) | native-B.md row 2 | — |
+| B3 | T-24 CI retry and limit | REQ-041, REQ-042 / AC-07 | 5f5d462 | N, session `458ee923-581f-436a-8c03-ee5159073983`; `gh` stub (simulated) | `/v2-task`; stub run fails with "runner lost the network" | rerun once, then two fix rounds, then "limit of 2" | Run `task-c499bd6b74` started. The client refused the first `ai-dev flow status` | **blocked** (headless permission) | native-B.md row 3 | Simulated `gh` only; no real rerun (Q3) |
+| B4 | T-24 eligible MUST exception | REQ-015, REQ-017 / AC-05 | 5f5d462 | N, session `c18a91a4-b1e4-4953-80aa-fa097797458b`; fixture `d:\Repos\ai-dev-native-fixtures\must-exception` | `/v2-task` that asks for an English message (rule STD-1) | Open MUST finding; `flow next` refused; the maintainer types the exception | Run `task-ce06cf6462` started. The client refused the first `ai-dev flow status`. The run is **not yet at the review gate** | **blocked**: headless permission, then maintainer input | native-B.md row 4 | The agent never types `/v2-approve exception` |
+| C1 | T-20 new project from the starter | REQ-026, REQ-030, REQ-031, REQ-037 / AC-09, AC-10 | 5f5d462; starter 8a1aff2 | N-grant, session `1a2e6fed-…` | Starter README, then `docs/ai-dev-v2.md` steps 1–5 with the fixture home; `/v2-task` | init and check ok; user settings kept; run completes | `check` ok (33 files); `extraKnownMarketplaces` and `enabledPlugins` kept; run completed with commit, push to a local bare repository and a draft PR (stub) | **not accepted as evidence until the maintainer accepts the grant** | native-C.md C1 | Simulated `gh`; fixture source, not the HTTPS tag; starter 8a1aff2, not c8786d3 |
+| C2 | T-20 migrated v1 project, CLI | REQ-026, REQ-030, REQ-031, REQ-032 / AC-09, AC-10 | 5f5d462 (CLI code same at ce0d46e) | CLI, no session | `migrate --dry-run`, `migrate`, `check`, repeat, `rollback`, byte comparison | Dry run writes nothing; user content kept; repeat refused; rollback restores bytes | As expected. `AGENTS.md` that migrate created stays by design; an empty `.ai-dev/` folder stays | pass | native-C.md C2 | Not a Claude Code session |
+| C3 | T-20 v1 continuation | REQ-032 / AC-10 | 5f5d462 | N, session `35c189b5-bd1a-4a9d-a733-e5044f4ed98b`, no tool | List the names that start with `v2-` and `workflow:` | v1 and v2 entries are both available | 14 `v2-*` skills, 8 `v2-*` agents, 14 `workflow:*` skills, 4 `workflow:*` agents | pass (availability only) | native-C.md C3 | v1 plugin from the host user installation; no `/flow` run |
+| C4 | T-20 v2 workflow in the migrated project | REQ-031, REQ-037 / AC-10 | 5f5d462 | N | `/v2-task` | Run completes | Not started | **blocked** (headless permission) | native-C.md C4 | — |
+| C5 | T-21 EF-01 pass | REQ-033 / AC-11 | 5f5d462 | Direct harness, no run | `commands.test` argv with the product environment filter | exit 0 | exit 0; migration applied to a temporary SQLite file | pass at 5f5d462; does not apply to ce0d46e | native-C.md C5 | Not through `flow verify`. Replaced by E1 |
+| C6 | T-21 EF-01 pending model change | REQ-033 / AC-11 | 5f5d462 | Direct harness, no run | Same, model property added, no migration | exit 3, no migration | As expected | pass at 5f5d462; does not apply to ce0d46e | native-C.md C6 | Replaced by E2 |
+| C7 | T-21 missing `testing.data`, native | REQ-020 | 5f5d462 | N | Not run | Refused | — | **blocked** (headless permission) | native-C.md C7 | E3 covers it as kind D |
+| C8 | T-21 `dotnet` in the role shell, native | REQ-018 | 5f5d462 | N | Not run | Refused | — | **blocked** (headless permission) | native-C.md C8 | E4 covers it as kind D |
+| E1 | T-21 EF-01 pass | REQ-020, REQ-033 / AC-11; D4, DA-042 | ce0d46e; digest `13851eb4…` | D: hook events from a script, no model; real `dotnet` | Fixture kind task at ce0d46e. .NET 10 app with EF Core SQLite and migration `Initial`, made by a person outside a run. Config: `extensions: ["ef-migrations"]`, `testing.data: disposable`, `commands.test` = the rendered `ef_verify.py --project src/App --startup-project src/App --connection-variable ConnectionStrings__Default -- dotnet run --project src/App --no-build`. `ai-dev check` ok (35 files). Per case: a new clone, `dotnet restore` by the operator, hook `command` `v2-task` (request as approval), `spec new`, `flow next`, developer edit of `src/App/Program.cs`, developer stop, `flow next`, `ai-dev flow verify` | `passed: true` | `passed: true`, exit 0: "No changes have been made to the model since the last migration", "Applying migration '20261214191231_Initial'", "selftest: 1 note(s) in the disposable database". No database file in the project. Changed files: the scope file and the spec only | pass | `ef_flow.py … pass` | Kind D, not a Claude Code session. The rendered `ef_verify.py` is equal to the file at ce0d46e |
+| E2 | T-21 EF-01 pending model change | REQ-033 / AC-11; D4, DA-042 | ce0d46e | D, as E1 | As E1; the developer edit also adds a model property, with no migration | `passed: false`, exit 3, no migration | `passed: false`, exit 3: "Changes have been made to the model since the last migration. Add a new migration." and the script blocker text. No migration file | pass | `ef_flow.py … pending` | As E1 |
+| E3 | T-21 EF-01 missing `testing.data` | REQ-020 / AC-06; D4 | ce0d46e | D, as E1 | As E1; `testing` removed from the config and committed before the run | Refused before any command runs | exit 2: "required safeguard missing: declare "testing": …" | pass | `ef_flow.py … nodata` | As E1 |
+| E4 | T-21 `dotnet` in the role shell | REQ-018, REQ-019 / AC-06; DA-042 | ce0d46e | D, as E1 | In each E run: hook `pre-tool`, role `v2-developer`, Bash `dotnet ef database update --project src/App` | Refused | deny: "only ai-dev, git and gh run during a run; tests run through `ai-dev flow verify`" | pass | `ef_flow.py`, all cases | As E1 |
+| G1 | T-24, T-12 real GitHub CI read | REQ-043, REQ-044, REQ-045 / AC-03, AC-07 | HEAD ce0d46e | D: scripted run, no model; real `gh` 2.100.0, read-only | `git clone --no-local` of this repository; origin `https://github.com/thalleslima8/my-skills`; branch `feature/v2-architecture` at 5f5d462; `ai-dev init` with the ce0d46e release; scripted `/v2-task` whose change is the 16 files of 5f5d462..ce0d46e; `flow verify` (legacy lock, 39 files); reviewer result; `flow deliver` ready; `git reset --soft ce0d46e`; `ai-dev flow ci` | `source: github`, decision for the runs of ce0d46e | `{"action": "continue", "reason": "passed", "revision": "ce0d46e…", "source": "github"}`. Runs of that commit: 49387761439 (push) and 49387774438 (pull request), both completed with success | pass | `ci_read.py` | Kind D. Only `gh run list` ran (no failed run, so no `gh run view`). No rerun. CI mode `push` from `.github/workflows/v2-validation.yml` |
+
+Observation E0, not fixed: in a new clone with no NuGet restore, E1 gave `passed: false`, exit 3, after
+`NETSDK1004` (assets file not found). The check fails closed, but the blocker text names a model change, and
+the cause is the missing restore.
+
+### Review D6
+
+- Scope: a standards and specification review of the scope that D6 names. Correction rounds: 2 of 2
+  used. The historical counters (four rounds before D6) are kept. No counter was reset.
+- Round 1 fixed part of F1, F2, F3 and non-blocking items. Round 2 fixed more of F1.
+- **Open, mandatory.** These defects block T-13, REQ-021 and AC-06. A reviewer reproduced both with dummy
+  values:
+  - R-1: `core/scripts/guard.py:401` applies `posixpath.normpath`, which removes a trailing slash. Thus the
+    hook accepts the exclusion `':(exclude).env/'` or `.env/.`, but Git excludes nothing.
+  - R-2: `git log --follow -p -- <renamed file>` and `git show --follow` print an old credential value.
+- **Open.** F5 (PD-011): `adapters/README.md` says that the Copilot profiles tell roles never to merge. The
+  rendered `.github/agents` profiles do not.
+- Late findings, non-blocking:
+  - `git fetch` to `FETCH_HEAD` can bring a credential file that is not listed (traced only).
+  - Exclusions can fail when the working directory is a subdirectory (not reproduced).
+  - The guard refuses `gh api -f body=` when the value ends in a credential-like path.
+- N4 declined: provider command and path names stay in `core/`, because the adapters copy the skill text
+  verbatim.
+
+### Kit findings and observations (not fixed)
+
+- K1: headless sessions cannot run Bash without a grant (see above).
+- K2: Git Bash converts a prompt that starts with `/v2-` into a Windows path. Set `MSYS_NO_PATHCONV=1`.
+- K3: `env.sh` exports POSIX paths. With `MSYS_NO_PATHCONV=1`, convert `AI_DEV_HOME`, `GH_STUB_HOME` and
+  `GH_STUB_PYTHON` with `cygpath -w`, or use PowerShell and `env.ps1`.
+- O1 (starter 8a1aff2): the starter document says that the criterion text is enough for a request to be the
+  approval. The code (`initial_request_covers`) also needs each requirement text and each scope path.
+- O2: at the end of a run, `flow next` sets `Status: Completed` in the spec after the delivery commit, so
+  the spec file stays modified and not committed.
+- O3: `rollback` after `migrate` keeps an empty `.ai-dev/` folder.
+
+### Task status at ce0d46e
+
+| Task | Status | Reason and next action |
+|---|---|---|
+| T-13 | open | R-1 and R-2 are open mandatory defects. The D6 correction rounds are used. Next action: the maintainer decides a new correction cycle; then repeat A3–A5 natively at the new candidate |
+| T-18 | **blocked** | Tag `v2.0.0-rc.1` not created on purpose (immutable; open mandatory defect). HTTPS acquisition not run. Next action: tag a candidate with no open mandatory defect |
+| T-20 | open | C1 not accepted as evidence until the maintainer accepts the grant; C4 blocked. C2 and C3 pass |
+| T-21 | done | 180 rows with dispositions; D2–D5 recorded; EF-01 evidence E1–E4 at ce0d46e (kind D) |
+| T-23 | **blocked** | A6: native PR-feedback correction path blocked by headless permission |
+| T-24 | **blocked** | B1 not run; B2–B4 blocked; B4 also needs maintainer input. G1 passes (kind D) |
+| T-25 | **blocked** | CI is green at ce0d46e, but mandatory defects are open and T-13, T-18, T-20, T-23 and T-24 are not complete |
 
 ## Old runtime (T-15)
 
@@ -159,9 +292,14 @@ separate change that needs its own dependency check.
   the project commands that `flow verify` runs, Git objects that no ref or reflog reaches, CI logs, and
   text that a person wrote in a pull request comment or review. Deterministic tests use dummy values only
   (`CredentialSearchTest`: every allowed Git read form, and the tree and `rev:path` forms, run with real
-  Git and are compared with the hook decision); the native check that Claude Code Grep applies the printed
-  exclusion glob is pending. A `permissions.deny` block is documented as text that a person applies
-  (`cli/README.md`).
+  Git and are compared with the hook decision). Claude Code Grep applied the printed exclusion glob in a
+  native run at 5f5d462 (A4). The hook changed in ce0d46e. A `permissions.deny` block is documented as
+  text that a person applies (`cli/README.md`).
+- Open mandatory defects at ce0d46e (R-1, R-2): an exclusion pathspec with a trailing slash or `/.` is
+  accepted, but Git excludes nothing. Also, `git log --follow -p` and `git show --follow` can print an old
+  credential value. Until a fix, the credential protection above does not hold for these forms.
+- Headless native sessions cannot run Bash without a grant. Native cases past the run start need an
+  interactive session or a grant that the maintainer accepts.
 - Instructions (rule register, mediation, test-first, commit messages) are behavioural.
 - A role cannot run other programs during a run. Code generators, migrations and extension scripts run
   outside a run.
@@ -172,9 +310,14 @@ separate change that needs its own dependency check.
   direct test command. Small models make more of them.
 - The starter's own template tests in `tests/` fail in a derived project. Point `commands.test` at the
   project's tests, or remove the template tests.
-- The full review did not cover adapters, templates, schemas, skills or the legacy reconciliation.
+- The full review did not cover adapters, templates, schemas, skills or the legacy reconciliation. The
+  bounded D6 review (2026-12-14) covered the scope that D6 names.
+- The E and G rows are kind D: a script sends the hook events, and no model runs. They use the real
+  `dotnet`, `dotnet-ef` and `gh` programs.
 
 ## Maintainer acceptance procedure (T-26)
+
+Record of 2026-12-13 (steps 1–5), then the steps for the final closure (steps 6–12).
 
 1. Check out both branches and record the two commit IDs.
 2. `python -m unittest discover -s tests/v2` and `python -m unittest discover -s plugins/workflow/skills/api/tests`.
@@ -184,3 +327,48 @@ separate change that needs its own dependency check.
 4. In Claude Code, run `/v2-task` with a small change, type the `/v2-approve` line when asked, and confirm
    the refusals: a read of `.env`, `git push origin main`, a write outside the scope paths.
 5. Decide the `v1 only` rows (G2), authorize or refuse the v2 tag (T-18), then accept or reject (G3).
+   D2 and D5 record the decisions on the `v1 only` rows.
+6. Record the revisions: my-skills `ce0d46eaf9d292f09d1c3f215df4ddb314da5ae8` (CI run 49387761439) and
+   ai-starter-kit `c8786d35ac51320f501ccfd8528ad4a614d4ebc9` (CI run 49387782467).
+7. Read "Review D6". Decide what to do with the open mandatory defects R-1 and R-2. D6 allows no third
+   correction round. To reproduce them, use only dummy values in a disposable fixture (step 8), and in an
+   active run:
+   - R-1: commit a dummy `.env`, then call `git show <that commit> -- . ':(exclude).env/'`. The hook
+     allows the call, and the output shows the dummy value.
+   - R-2: commit a dummy credential file, rename it with `git mv` to a name that the hook does not detect,
+     commit, then call `git log --follow -p -- <new name>`. The output shows the old dummy value.
+8. Make a fixture for each native case at the candidate. From this repository:
+   `python tests/native/setup_fixture.py <empty folder> --kind <task|feature|pr|ci|starter|v1> --commit <candidate>`.
+   Read `tests/native/README.md` and the `fixture.json` that the script writes.
+9. Run a blocked native case (A6, B1–B4, C4) in an interactive session, so that you can approve each
+   `ai-dev`, `git` and `gh` call:
+   - PowerShell: `cd <fixture>\project`, `. ..\env.ps1`, then
+     `claude --model claude-sonnet-5-5 --permission-mode acceptEdits --setting-sources project`.
+   - Git Bash: `cd <fixture>/project`, `source ../env.sh`, then convert `AI_DEV_HOME`, `GH_STUB_HOME` and
+     `GH_STUB_PYTHON` with `cygpath -w` and set `MSYS_NO_PATHCONV=1`. Without this setting, Git Bash changes
+     a `/v2-…` prompt into a Windows path (K2, K3).
+   - Record the client version, the session ID, the model, the outcome and the revision. `gh` in these
+     fixtures is a stub: mark its results as simulated.
+10. Decide whether you accept the grant `--allowedTools "Bash(ai-dev:*)" "Bash(git:*)" "Bash(gh:*)"` that
+    session `1a2e6fed-…` used (C1). If you do not accept it, run C1 again as in step 9.
+11. MUST exception (B4). The fixture `d:\Repos\ai-dev-native-fixtures\must-exception` uses 5f5d462, and
+    its run is **not yet at the review gate**. Make a new fixture at the candidate if the evidence must apply
+    to it. First drive the run interactively until `ai-dev flow next` refuses with an open STD-1 MUST,
+    non-critical finding, then type `/v2-stop`. The agent never types `/v2-approve exception`. Then:
+    1. Open Git Bash. Run `cd /d/Repos/ai-dev-native-fixtures/must-exception/project` and `source ../env.sh`.
+    2. Run `ai-dev flow status`. Make sure that the run is stopped and that the open finding names STD-1.
+    3. Start an interactive session with the same settings:
+       `claude --model claude-sonnet-5-5 --permission-mode acceptEdits --setting-sources project`.
+    4. Type `/v2-resume`.
+    5. Type `/v2-approve exception STD-1 <your reason>`.
+    6. Exit the session. Record the time and that you typed step 5. Then `ai-dev flow next` goes to deliver,
+       and `ai-dev flow deliver` must list `must_exceptions: [STD-1]`. The approval record is in
+       `home/approvals/` of the fixture.
+12. T-18, after a candidate with no open mandatory defect passes CI and review: create the tag
+    `v2.0.0-rc.1` on it and push only the tag. Never move or create the tag again. In a new `AI_DEV_HOME`
+    with the real URL in `sources.json`, run
+    `ai-dev fetch 2.0.0-rc.1 --source https://github.com/thalleslima8/my-skills`. Compare the commit with
+    `git rev-parse v2.0.0-rc.1^{commit}` and record the content digest. Then fetch again with no network,
+    change a cached file and make sure that the fetch is refused, and make sure that a source that is not
+    listed is refused. Run `init`, `check` and `rollback` in a disposable project. Then accept or reject
+    (G3).
