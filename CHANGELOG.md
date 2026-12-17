@@ -4,9 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-17
+
 ### Added
 
-- v2 native Claude Code path: `/v2-spec`, `/v2-feature`, `/v2-task`, `/v2-bugfix`, `/v2-review`, `/v2-pr-feedback` and `/v2-resume`, plus `/v2-approve` and `/v2-stop`; project hooks for gates and role results; `ai-dev flow` and `ai-dev spec`; specification templates with EARS and Gherkin checks; typed approvals bound to a content digest; persisted limits and resume; token usage from transcripts. Evidence and limits: `specs/evidence.md`. No v2 release is published.
+- v2 native Claude Code path: `/v2-spec`, `/v2-feature`, `/v2-task`, `/v2-bugfix`, `/v2-review`, `/v2-pr-feedback` and `/v2-resume`, plus `/v2-approve` and `/v2-stop`; project hooks for gates and role results; `ai-dev flow` and `ai-dev spec`; specification templates with EARS and Gherkin checks; typed approvals bound to a content digest; persisted limits and resume; token usage from transcripts. Evidence and limits: `specs/evidence.md`. The stable release `v2.0.0` is not published until the version change is merged and the tag is created.
 - v2 (`core/`): the last four parity obligations that were missing now have code enforcement and tests (`evals/parity/obligations.txt`; `docs/v2/open-obligations.md` states the limits).
   - ROLE-04: the `record-decision` stage validates the new `decision-register` schema (`core/schemas/decision-register.json`). It refuses an empty register, duplicate decision IDs, a blank `settled_by` and a technical decision without a `test_strategy` (what is tested, the contract, the minimum mocks, the prevented behavior) (DA-019).
   - ROLE-10: a fifth composition, `task` (plan, implement-slice, review-full, delivery), started with `engine.begin_task_run` from a task text without an epic (DA-018). The run stores the task text and gives it to every stage as the `question` context, also after a resumed session. A stored run whose task text does not match its composition is refused. The `specify` stage must give acceptance criteria that validate as `requirements`; the run stores them, cannot leave `plan` without them, and every gate, a CI round included, must judge those same criteria.
@@ -20,7 +22,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- v2 version: `core/manifest.json` is `2.0.0-rc.1` and the `ai-dev` package is `2.0.0rc1` (the same version in Python package form). This revision line is the candidate for the validation pre-release tag `v2.0.0-rc.1` (D1). This change does not create the tag.
+- v2 version: `core/manifest.json` and the `ai-dev` package are `2.0.0`. Decision D11 accepted the validation pre-release `v2.0.0-rc.1` (commit `42075c9`) only; it did not authorize a final release, a merge or a further tag. The stable release needs a separate maintainer decision. The maintainer asked for the definitive tag and release notes in a session request on 2026-12-17; that request is not yet recorded as a decision in `specs/decisions.md`, and this changelog does not claim authorization beyond it. The `v2.0.0-rc.1` tag stays unchanged. The code is the same as that candidate; only the version metadata changes. Accepted limitations U-1 to U-5 (D11), v1 compatibility and the deferred GitHub Copilot validation stay unchanged.
 - v2 (`core/skills/prepare-test-infra`, D3): Infra writes a settings or permission change as a proposal for a person to apply.
 - v2 (`specs/legacy-reconciliation.md`, T-21): final rows for FLOW-06/07/08 (D2), ROLE-15 (D3, now `native gate`), EF-01 (D4, now `optional extension`) and USE-02 (D5); counts 57 native gate, 68 native instruction, 36 optional extension, 15 superseded, 4 v1 only.
 - v2 (`core/`): `ReferenceHost.start_fix_round(actor, "ci")` needs a stored `fix-round` CI decision for the run revision, and the round consumes it (legacy CI-03, flow-execution E3.6). Before, a CI round opened with no CI result. `flowpolicy.git_errors` allows `git remote get-url origin`. `ReferenceHost.begin_composition` is for tests only.
