@@ -1,0 +1,8 @@
+{
+  "source": "docker.io/library/python",
+  "tag": "3.13-slim-bookworm",
+  "platform": "linux/amd64",
+  "digest": "sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
+  "resolved_by": "GitHub Actions run 47666571818 (ubuntu-24.04): docker buildx imagetools inspect, linux/amd64 manifest; re-verified on every isolation job run",
+  "note": "The digest is resolved from the official registry by the isolation CI job and recorded here. The tag is never used at runtime."
+}

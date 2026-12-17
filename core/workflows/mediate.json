@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "id": "mediate",
+  "stages": [
+    {
+      "id": "frame",
+      "role": "orchestrator",
+      "procedure": "specify-change",
+      "after": [],
+      "evidence": [
+        "question"
+      ]
+    },
+    {
+      "id": "analyst-initial",
+      "role": "analyst",
+      "procedure": "specify-change",
+      "after": [
+        "frame"
+      ],
+      "evidence": [
+        "analyst-initial-opinion"
+      ]
+    },
+    {
+      "id": "architect-initial",
+      "role": "architect",
+      "procedure": "plan-slices",
+      "after": [
+        "frame"
+      ],
+      "evidence": [
+        "architect-initial-opinion"
+      ]
+    },
+    {
+      "id": "compare",
+      "role": "orchestrator",
+      "procedure": "mediate-decisions",
+      "after": [
+        "analyst-initial",
+        "architect-initial"
+      ],
+      "evidence": [
+        "independence-evidence",
+        "comparison"
+      ]
+    },
+    {
+      "id": "counter-round",
+      "role": "orchestrator",
+      "procedure": "mediate-decisions",
+      "after": [
+        "compare"
+      ],
+      "evidence": [
+        "counter-round-disposition"
+      ]
+    },
+    {
+      "id": "record-decision",
+      "role": "orchestrator",
+      "procedure": "checkpoint-run",
+      "after": [
+        "counter-round"
+      ],
+      "evidence": [
+        "decision-register"
+      ]
+    }
+  ]
+}

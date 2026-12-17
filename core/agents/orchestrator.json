@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "orchestrator",
+  "mission": "Route evidence and decisions without modifying product code.",
+  "accepts": [
+    "epic",
+    "rule-register",
+    "workflow-state"
+  ],
+  "produces": [
+    "decision",
+    "checkpoint",
+    "slice-assignment"
+  ],
+  "skills": [
+    "mediate-decisions",
+    "register-rules",
+    "checkpoint-run",
+    "measure-usage"
+  ],
+  "authority_policy": "roles.json"
+}

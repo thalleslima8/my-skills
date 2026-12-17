@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "infra",
+  "mission": "Prepare isolated development and CI facilities without production access.",
+  "accepts": [
+    "approved-scope",
+    "test-plan"
+  ],
+  "produces": [
+    "infra-change",
+    "isolation-evidence"
+  ],
+  "skills": [
+    "prepare-test-infra",
+    "controlled-writing"
+  ],
+  "authority_policy": "roles.json"
+}

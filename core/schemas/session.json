@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Checkpoint of one native workflow run (.ai-dev-state/session.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "run_id", "entry", "status", "phase", "request", "branch", "base_revision",
+               "start_files", "counters", "roles", "selected"],
+  "properties": {
+    "version": {"type": "integer", "const": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "entry": {"type": "string", "enum": ["spec", "feature", "task", "bugfix", "review", "pr-feedback"]},
+    "status": {"type": "string", "enum": ["active", "suspended", "completed", "aborted"]},
+    "phase": {"type": "string", "minLength": 1},
+    "request": {"type": "string"},
+    "spec_id": {"type": "string", "pattern": "^[0-9]{3}-[a-z0-9-]+$"},
+    "branch": {"type": "string"},
+    "base_revision": {"type": "string", "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"},
+    "start_files": {"type": "object"},
+    "blocker": {"type": "string", "minLength": 1},
+    "counters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mediation", "review_fix", "ci_fix", "polish", "ci_reruns"],
+      "properties": {
+        "mediation": {"type": "integer", "minimum": 0},
+        "review_fix": {"type": "integer", "minimum": 0},
+        "ci_fix": {"type": "integer", "minimum": 0},
+        "polish": {"type": "integer", "minimum": 0},
+        "ci_reruns": {"type": "object"}
+      }
+    },
+    "roles": {"type": "array", "items": {"type": "object"}},
+    "selected": {"type": "object"},
+    "assessments": {"type": "object"},
+    "diagnosis": {"type": "object"},
+    "triage": {"type": "array", "items": {"type": "object"}},
+    "verification": {"type": "object"},
+    "failure": {"type": "object"},
+    "review": {"type": "object"},
+    "delivery": {"type": "object"},
+    "ci": {"type": "object"},
+    "transcripts": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "resume",
+  "stages": [
+    {
+      "id": "validate-checkpoint",
+      "role": "orchestrator",
+      "procedure": "checkpoint-run",
+      "after": [],
+      "evidence": [
+        "checkpoint-verification"
+      ]
+    },
+    {
+      "id": "restore-context",
+      "role": "orchestrator",
+      "procedure": "checkpoint-run",
+      "after": [
+        "validate-checkpoint"
+      ],
+      "evidence": [
+        "next-action"
+      ]
+    }
+  ]
+}

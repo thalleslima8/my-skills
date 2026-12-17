@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "review-delta",
+  "stages": [
+    {
+      "id": "review-fix",
+      "role": "reviewer",
+      "procedure": "review-change",
+      "after": [],
+      "evidence": [
+        "delta-review",
+        "open-finding-dispositions"
+      ]
+    },
+    {
+      "id": "delta-gate",
+      "role": "orchestrator",
+      "procedure": "review-change",
+      "after": [
+        "review-fix"
+      ],
+      "evidence": [
+        "gate-result"
+      ]
+    }
+  ]
+}

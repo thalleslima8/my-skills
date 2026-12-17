@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "tiers": {
+    "planner": "strongest",
+    "spike": "strongest",
+    "register-builder": "efficient",
+    "architect": "efficient",
+    "analyst": "efficient",
+    "review-subagent": "efficient",
+    "session": "efficient"
+  },
+  "note": "A tier names a class of model. The provider adapter maps a tier to a model id. Code-producing calls use the strongest tier. A call uses another tier only when the user asked for it in the request."
+}

@@ -5,12 +5,12 @@ description: Use when the user asks to migrate an existing project (one that alr
 
 # Migrate a legacy `.claude/` to the my-skills plugins
 
-A legacy project carries its own `.claude/commands/` — copies of the workflow (analyst, architect, spike, QA…) with project rules mixed into the process text. The goal is to replace those copies with the `workflow` plugin **without losing anything that is specific to the project**: that knowledge moves to the project's `CLAUDE.md`, which is where the plugin's commands read it from.
+A legacy project carries its own `.claude/commands/` — copies of the workflow (analyst, architect, spike, QA…) with project rules mixed into the process text. The goal is to replace those copies with the `workflow` plugin **without losing anything that is specific to the project**: that knowledge moves to the project's instruction file, which the plugin's commands read through `CLAUDE.md`. The instruction file is `CLAUDE.md`, or `AGENTS.md` when `CLAUDE.md` imports it with an `@AGENTS.md` line. Below, **instruction file** means the one that step 1 resolves, and every extracted rule goes into that file.
 
 ## Ground rules
 
-1. **Never remove a command until every project-specific piece of information inside it lives somewhere else** — the project's `CLAUDE.md`, or a preserved category C command.
-2. **When in doubt, keep.** Unsure whether a passage is generic process or a project rule → treat it as a project rule (duplicating it in `CLAUDE.md` is cheap, losing it is not). Unsure between A and B → B. Unsure whether an equivalent exists → C.
+1. **Never remove a command until every project-specific piece of information inside it lives somewhere else** — the project's instruction file, or a preserved category C command.
+2. **When in doubt, keep.** Unsure whether a passage is generic process or a project rule → treat it as a project rule (duplicating it in the instruction file is cheap, losing it is not). Unsure between A and B → B. Unsure whether an equivalent exists → C.
 3. **Dry-run first.** Steps 1–3 are read-only. Show the report and get the user's explicit confirmation before writing or deleting anything.
 4. **Never delete without a backup**, and never touch category C commands, `settings.local.json`, hooks, or local agents/skills.
 5. **Cannot classify something with confidence → stop before step 4 and ask.** Do not decide alone.
@@ -23,7 +23,14 @@ Do not assume file names — use Glob/Read on the real project.
 1. Glob every `.claude/` directory in the project (skip `node_modules`, `.git`, build output). Monorepos and legacy setups often have more than one (e.g. a canonical copy plus a mirror in a subfolder). Each one is migrated separately; if two contain a command with the same name, diff them — if they diverge, that is an ambiguity to ask about.
 2. In each, list what exists: `commands/`, `agents/`, `skills/`, `settings.json`, `settings.local.json`, `hooks/`, and any other file you find.
 3. **Read every local command completely** (all of it, in chunks if needed — project rules are often buried mid-file).
-4. Read the project's `CLAUDE.md` if it exists (also `.claude/CLAUDE.md` / `CLAUDE.local.md` if present); note its existing sections and language.
+4. Read the project's `CLAUDE.md` and `AGENTS.md` if they exist (also `.claude/CLAUDE.md` / `CLAUDE.local.md` if present); note their existing sections and language. Then resolve the instruction layout with `scripts/instruction_layout.py <directory>` from this skill's base directory. If the script exits with an error, stop and ask; never override it. Without Python, apply the same table by hand, ignoring text in comments, code blocks and code spans, and stop on any doubt:
+
+   | Project state | Instruction file |
+   |---|---|
+   | No `CLAUDE.md`, no `AGENTS.md` | none yet: the template decides (see Step 3) |
+   | `CLAUDE.md` without an `@AGENTS.md` line, no `AGENTS.md` | `CLAUDE.md` |
+   | `CLAUDE.md` with a line that is exactly `@AGENTS.md` or `@./AGENTS.md`, and `AGENTS.md` present | `AGENTS.md` |
+   | `AGENTS.md` only, or both files without the import, the import without `AGENTS.md`, another form of the import, an unclosed fence or comment, or either file is a link, a folder or unreadable | **stop and ask** |
 5. Read `settings.json`. Note which hooks or permission entries reference files or commands inside `.claude/`.
 6. Read the plugin's own commands to compare against. They sit at `../../commands/` relative to this skill's base directory (shown when the skill loads); the agents are at `../../agents/`. If that path is not readable, fetch `plugins/workflow/commands/` from `thalleslima8/my-skills` on GitHub. Use the actual directory listing, not a remembered list (today: analyst, arquiteto, flow, spike, qa, infra).
 
@@ -53,24 +60,32 @@ For every **B** command, take each specific passage — verbatim. Keep identifie
 
 | What it is | Where it goes |
 |---|---|
-| Security rules, migration conventions, layers, stack, entity naming | Project `CLAUDE.md`, in the section the plugin reads it from: **Stack e camadas específicas do projeto** (security, migrations and layers as subsections, as the template's own comment prescribes) |
+| Security rules, migration conventions, layers, stack, entity naming | Instruction file, in the section the plugin reads it from: **Stack e camadas específicas do projeto** (security, migrations and layers as subsections, as the template's own comment prescribes) |
 | Test stack, mocks/fixtures, test patterns | **Testes** (subsection under the stack section if the file has none) |
 | Epic folders, states, ID/decision conventions | **Task management** |
 | Commit format and rules | **Convenções de commit** |
 | Code naming and formatting | **Convenções de código** |
-| Test credentials, environment URLs, page map (typical in a local `qa.md`) | A QA section of `CLAUDE.md`, labelled with the placeholder names the plugin's `qa.md` expects to read |
+| Test credentials, environment URLs, page map (typical in a local `qa.md`) | A QA section of the instruction file, labelled with the placeholder names the plugin's `qa.md` expects to read |
 
-Section names above are the headings of the ai-starter-kit template (`thalleslima8/ai-starter-kit`, `CLAUDE.md`). If the project already has a `CLAUDE.md`, use its own headings and language where they exist, and add the missing ones.
+Section names above are the headings of the ai-starter-kit template (`thalleslima8/ai-starter-kit`, `CLAUDE.md`). If the project already has an instruction file, use its own headings and language where they exist, and add the missing ones.
 
-**QA values.** The plugin's `qa.md` reads its values from `CLAUDE.md` under these names: `LOCAL_URL`, `PRODUCTION_URL`, `TEST_LOGIN`, `TEST_PASSWORD`, `LOGIN_ROUTE`, `DB_ENGINE`, `ProductDb`, plus the backend/frontend process names, start commands and local URLs, and the "App map" (Main pages table `Page | Route | Authentication`, Main flows). Write each extracted value labelled with the name it fills, e.g. `LOCAL_URL: http://localhost:5173`, and reproduce the app-map table format. Read the plugin's `qa.md` to get the current list.
+**QA values.** The plugin's `qa.md` reads its values from the project instructions (`CLAUDE.md` and what it imports) under these names: `LOCAL_URL`, `PRODUCTION_URL`, `TEST_LOGIN`, `TEST_PASSWORD`, `LOGIN_ROUTE`, `DB_ENGINE`, `ProductDb`, plus the backend/frontend process names, start commands and local URLs, and the "App map" (Main pages table `Page | Route | Authentication`, Main flows). Write each extracted value labelled with the name it fills, e.g. `LOCAL_URL: http://localhost:5173`, and reproduce the app-map table format. Read the plugin's `qa.md` to get the current list.
 
-**Secrets.** `CLAUDE.md` is committed. Copy only local/test-environment credentials that were already sitting in a tracked command file. Anything that looks like a production secret, token or connection string with a password is **not** copied — reference the environment variable name instead and list it under manual action pending (it may also need rotation, since it is in git history).
+**Secrets.** The instruction file is committed. Never copy a credential value into it: no password, token, key or connection string with a password, test accounts included. Keep an existing environment-variable reference as it is. Where a command held a literal value, write the label with a variable name (for example `TEST_PASSWORD: $TEST_PASSWORD`) and list under manual action pending that the user must set the variable, and may need to rotate a value that is in git history.
 
-**No `CLAUDE.md` yet.** Create it from the ai-starter-kit template. Fetch it with `gh api repos/thalleslima8/ai-starter-kit/contents/CLAUDE.md --jq .content | base64 -d` (or the raw file); keep its headings verbatim, replace the placeholders and instructional comments with the extracted content, and leave `{preencher}` where you have nothing real to write — never invent content. If the template cannot be fetched, ask the user; do not reconstruct it from memory.
+**No instruction file yet.** Create the files from the ai-starter-kit template. Make an empty temporary directory and run:
 
-**Existing `CLAUDE.md`.** Add under the matching heading. Do not rewrite, reorder or deduplicate what is there. If the same rule is already present with the same content, record "already covered at <section>" instead of duplicating. If it is present with a *different* value or wording, that is a conflict — ask.
+```
+python <skill base directory>/scripts/instruction_layout.py --template <empty directory>
+```
 
-Build the extraction table: `Source (file › passage)` · `Kind` · `Destination (CLAUDE.md § section)` · `Action (add / already covered at… / conflict)`.
+It resolves one commit, fetches `CLAUDE.md` and `AGENTS.md` from that same commit, and prints `<commit> <instruction file>`. A missing `AGENTS.md` counts only when GitHub answers 404; a network or access error, or a conflicting layout (for example `AGENTS.md` without the import), exits with an error: ask the user. This needs `gh` and Python; without them, ask the user for the template files and do not reconstruct them from memory.
+
+The dry run only reads the fetched copies. In step 4, with the two-file layout, write both files: `CLAUDE.md` stays as fetched (the thin import) and the extracted content goes into `AGENTS.md` only. With the single-file layout, write `CLAUDE.md` only. Keep headings verbatim, replace the placeholders and instructional comments with the extracted content, and leave `{preencher}` where you have nothing real to write — never invent content. Record the commit in the final report.
+
+**Existing instruction file.** Add under the matching heading in that file only; never write the same rule in both `CLAUDE.md` and `AGENTS.md`, and never move or restructure what the project already has. Do not rewrite, reorder or deduplicate what is there. If the same rule is already present with the same content, record "already covered at <section>" instead of duplicating. If it is present with a *different* value or wording, that is a conflict — ask.
+
+Build the extraction table: `Source (file › passage)` · `Kind` · `Destination (instruction file § section)` · `Action (add / already covered at… / conflict)`.
 
 ## Checkpoint — dry-run report and confirmation
 
@@ -85,8 +100,8 @@ Then wait for explicit confirmation of *that* plan. If the answers change the pl
 
 ## Step 4 — Replace (only after confirmation)
 
-1. **Backup.** Recursively copy each `.claude/` being migrated, everything included (`settings.local.json`, hooks), to `.claude.bak-<YYYY-MM-DD>/` next to it. Never overwrite an existing backup — add a `-2` suffix. If `CLAUDE.md` will be modified, copy its original into the backup too. Compare the file lists of original and backup before going on. Do not stage or commit the backup.
-2. **Write the extraction** into `CLAUDE.md`, then **verify it**: re-read the file and tick every row of the extraction table. A row not found in `CLAUDE.md` (or its "already covered" location) blocks the removal — fix it first.
+1. **Backup.** Recursively copy each `.claude/` being migrated, everything included (`settings.local.json`, hooks), to `.claude.bak-<YYYY-MM-DD>/` next to it. Never overwrite an existing backup — add a `-2` suffix. If `CLAUDE.md` or `AGENTS.md` will be modified, copy the originals into the backup too. For each file that this migration will create (instruction files, `settings.json`), add a line `created: <path>` to `CREATED.txt` in the backup: it did not exist before. Compare the file lists of original and backup before going on. Do not stage or commit the backup.
+2. **Write the extraction** into the instruction file, skipping any row already present there, then **verify it**: re-read the file and tick every row of the extraction table. A row not found in the instruction file (or its "already covered" location) blocks the removal — fix it first.
 3. **Merge `.claude/settings.json`** — never overwrite:
    ```json
    {
@@ -98,7 +113,7 @@ Then wait for explicit confirmation of *that* plan. If the answers change the pl
    ```
    Parse the existing file and add only these keys; keep `permissions` (`allow`/`deny`/`ask`), `hooks`, `env` and everything else as is, plus any other marketplaces/plugins already listed. If `my-skills` is already declared with a different source, ask. If the file is not plain JSON (comments, trailing commas), stop and ask rather than rewrite it. If it does not exist, create it with just these keys. If the project is .NET/EF Core (`.sln`/`.csproj`, EF migrations), also add `"dotnet@my-skills": true`. Preserve the file's indentation and confirm the result parses. Never edit `settings.local.json`.
 4. **Remove** exactly the A and B command files listed in the confirmed plan. Leave every C file byte-identical, and do not delete anything else — files a removed command used (scripts, templates) are only listed as possibly orphaned.
-5. **Check dangling references.** Grep the remaining `.claude/` files, `CLAUDE.md`, docs, hooks and settings for the removed command names (renamed ones especially, e.g. `/dev` → `/spike`). Fix the ones in files you already edit; report the rest.
+5. **Check dangling references.** Grep the remaining `.claude/` files, `CLAUDE.md`, `AGENTS.md`, docs, hooks and settings for the removed command names (renamed ones especially, e.g. `/dev` → `/spike`). Fix the ones in files you already edit; report the rest.
 
 ## Step 5 — Final report (mandatory)
 
@@ -109,16 +124,18 @@ Deliver this before considering the migration done. The dry-run at the checkpoin
 
 ### Commands replaced (A/B)
 - analyst.md → direct equivalent, no project-specific content lost
-- dev.md (now /spike) → partial: security checklist and migration command moved to CLAUDE.md § Stack e camadas específicas do projeto
+- dev.md (now /spike) → partial: security checklist and migration command moved to the instruction file § Stack e camadas específicas do projeto
 
 ### Commands kept (C)
 - deploy-staging.md → project's own automation, no equivalent
 
-### What went into CLAUDE.md
+### What went into the instruction file (name it)
 [each extracted item and the section it went to]
 
 ### Backup
-.claude.bak-<date>/ holds the complete original state
+.claude.bak-<date>/ holds the original state of what changed.
+This skill has no rollback command. To recover by hand: copy the backed-up
+files back to their places and delete the files listed in CREATED.txt.
 
 ### Manual action pending
 [anything not confidently classified, conflicts, possibly orphaned files, dangling references,

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "plan",
+  "stages": [
+    {
+      "id": "register",
+      "role": "orchestrator",
+      "procedure": "register-rules",
+      "after": [],
+      "evidence": [
+        "rule-register"
+      ]
+    },
+    {
+      "id": "specify",
+      "role": "analyst",
+      "procedure": "specify-change",
+      "after": [
+        "register"
+      ],
+      "evidence": [
+        "acceptance-spec"
+      ]
+    },
+    {
+      "id": "scope-slices",
+      "role": "architect",
+      "procedure": "plan-slices",
+      "after": [
+        "specify"
+      ],
+      "evidence": [
+        "slice-plan"
+      ]
+    },
+    {
+      "id": "approve-readiness",
+      "role": "orchestrator",
+      "procedure": "checkpoint-run",
+      "after": [
+        "scope-slices"
+      ],
+      "evidence": [
+        "readiness-record"
+      ]
+    }
+  ]
+}

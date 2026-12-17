@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "delivery",
+  "stages": [
+    {
+      "id": "check-evidence",
+      "role": "orchestrator",
+      "procedure": "review-change",
+      "after": [],
+      "evidence": [
+        "final-gate"
+      ]
+    },
+    {
+      "id": "checkpoint",
+      "role": "orchestrator",
+      "procedure": "checkpoint-run",
+      "after": [
+        "check-evidence"
+      ],
+      "evidence": [
+        "delivery-record"
+      ]
+    }
+  ]
+}

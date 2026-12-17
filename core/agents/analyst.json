@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "analyst",
+  "mission": "Specify business behavior and independently assess scope and acceptance.",
+  "accepts": [
+    "request",
+    "domain-sources",
+    "constraints"
+  ],
+  "produces": [
+    "spec",
+    "functional-opinion"
+  ],
+  "skills": [
+    "specify-change",
+    "ears-gherkin",
+    "controlled-writing"
+  ],
+  "authority_policy": "roles.json"
+}
