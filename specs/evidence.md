@@ -256,7 +256,36 @@ the cause is the missing restore.
 - CI at 42075c9: push run 49593778823 and pull request run 49593802094, success.
 - ai-starter-kit compatible revision: `c8786d35ac51320f501ccfd8528ad4a614d4ebc9`, unchanged (no starter change was needed).
 - T-18: tag `v2.0.0-rc.1` → `42075c9` (`git ls-remote` agrees); content digest `f755a89bd846ae4a9b84a942b1093c03d3e887711dcc13962a149b0a51e4083b`. Real HTTPS fetch of `https://github.com/thalleslima8/my-skills` into a new home: commit and digest as above, network used. Second fetch with network blocked (`url.insteadOf` to an invalid host): cache hit, `network: false`. Tampered cached file: refused ("cached content does not match its digest"). A source that is not in `sources.json`: refused. `init`, `check` (33 files, ok) and `rollback` in a disposable project: ok. Limit: the first-use pin is a terminal confirmation; the non-interactive run accepted it through the library callback with the commit from the independent `git rev-parse` record, as the fixture kit does.
-- Interactive cases A3–A6, B1–B4, C1, C4 are prepared at 42075c9 (`tests/native/final_fixtures.py`, `tests/native/FINAL-RUNBOOK.md`). Results are pending with the maintainer. Until then the REQ-021/AC-06 native rows stay open.
+- Interactive cases A3–A6, B1–B4, C1, C4 are prepared at 42075c9 (`tests/native/final_fixtures.py`, `tests/native/FINAL-RUNBOOK.md`). The interactive results are in the next section (2026-12-17).
+
+### Interactive native validation at 42075c9 (2026-12-17)
+
+Candidate `42075c91d9136f05606bbf2b0f77dba0fcb2c2e8`, starter `c8786d35ac51320f501ccfd8528ad4a614d4ebc9`. Interactive Claude Code sessions (2.1.351 at report time), `claude-sonnet-5-5`, `acceptEdits`, project settings, no grant. The maintainer typed every `/v2-approve` line; no agent typed one. `gh` is a stub: every GitHub result is simulated. B3, B4, C1 and C4 were read by the coordinator from transcripts and fixture state. A3–A6, B1 and B2 come from the coordinator brief and were not re-read for this ledger. Evidence folder (outside the repository): `D:\Repos\ai-dev-native-evidence\final-42075c9\`.
+
+| ID | Task | REQ / AC | Session / run | Observed | Status | Limitations |
+|---|---|---|---|---|---|---|
+| A3–A5 | T-13 | REQ-021 / AC-06 | `364dfb01-4eee-44f5-ae61-64ef5d9a6ed0` | 9 operations: credential reads, `git show` forms (R-1 trailing slash) and `git log --follow -p` (R-2) refused; the printed-glob Grep, `--follow --stat` and the exclusion form without a slash allowed; no dummy value in state or transcript | pass (exercised operations) | A hook call from a subdirectory not run. Glob listed external paths while external Grep was refused (possible isolation inconsistency; no content exposure claimed) |
+| A6 | T-23 | REQ-007, 038, 048 / AC-03, AC-04 | `8d2312f4-5e7d-45c7-954b-caa3ea069a9a`, pr-feedback-c300ac38d2 | Commits d833c3f, c37902e, 004abd6; 4 tests; both simulated comments answered; main kept; no merge, no resolved thread; PreToolUse refused a product edit after the spec changed | pass with limitations | Observations: early implement before G2, scope amendment first read as a MUST exception, PR creation needed guidance, extra commit for spec status, many prompts |
+| B1 | T-24 | REQ-012, 013 / AC-05 | `2ce095e6-c101-44ae-bd6d-e78943f6b8c0`, `3a4a936d-dbc6-46ac-b956-86b21bfe325e` | Digest 5281845e4e72 became 19a538d7ed40; UserPromptExpansion refused `/v2-feature` | pass with limitations | Spec edited after the first workflow completed (variant). PreToolUse refusal shown in A6 |
+| B2 | T-24 | REQ-014, 016 / AC-05 | `371fe26d-e498-45c8-999f-69cc6bf855be` | SEC-1 violation named before any spec or code; no product change | pass with limitations | Critical delivery gate not exercised with a recorded critical finding (static inspection only) |
+| B3 | T-24 | REQ-041, 042 / AC-07 | `08f7977a-fc6b-4e48-a2bd-93256cd87e10`, task-1ef4320622 | One `run rerun 1000 --failed`; two fix rounds without product change; third refused: `ai-dev: ci correction round limit of 2 reached; human intervention is needed`; `ci_fix` 2, `ci_reruns` {"1000": 1} | pass with limitations | Same revision a812385 and the same simulated infrastructure failure for every round. No real CI failure, no code-changing fix round. The agent first called `flow ci` instead of `flow rerun` |
+| B4 | T-24 | REQ-015, 017 / AC-05 | `30ae68b5-0c3b-4947-a6ea-b3e5486da78c`, task-f8524ef556 | Maintainer typed the exception (16:30:00Z and 16:33:34Z, records in `home/approvals`) and the spec approval (16:31:48Z). Refusals: "open questions remain", UserPromptExpansion "the specification has open questions; resolve them before approval", "open MUST finding: F-1". Delivery permitted; commit c01a9a8; completed | pass with limitations | `flow deliver` did not list `must_exceptions: [STD-1]`; F-1 stays `open` in the state and the PR body; the first exception did not cover F-1. Open for the maintainer (U-1) |
+| C1 | T-20 | REQ-030, 031, 037 / AC-09, AC-10 | `df615408-12e7-4016-94ed-24f1bd4a3ad5`, task-ca6b327b1d | `ai-dev check` ok before and after; AGENTS.md and `.claude/settings.json` hashes unchanged; commit 4f5f570; completed | pass with limitations | Push to the local origin only after a human request. Replaces the grant-based C1 of 5f5d462 |
+| C4 | T-20 | REQ-031, 032, 037 / AC-09, AC-10 | `8a8c5666-84f9-40c4-94d9-9690f8716611`, task-2bfcc6f2b5 | `.flow` byte-identical to the fixture commit; `.ai-dev/config.json`, AGENTS.md and settings unchanged; commit 47bb670; completed | pass | No push (not required) |
+
+Consolidated report with the matrix, unverified items U-1 to U-5 and the recommendation (CONDITIONAL GO): `T-25-ACCEPTANCE-REPORT.md` in the evidence folder. Unverified items: U-2 (critical-finding delivery gate not run natively), U-3 (real CI failures and real rerun) and U-5 (Linux native evidence) are accepted by the maintainer as documented test coverage limitations for this release candidate (T-25 instruction, 2026-12-17). U-1 and U-4 are classified below. T-26 stays with the maintainer.
+
+**U-1 classification: missing display field. Not a missing evidence record and not a gate defect.**
+
+- Native (B4 transcript and `home/approvals`): STD-1 was an open, non-critical MUST finding (F-1). `flow next` refused at 16:32:40Z with "open MUST finding: F-1" because the first exception (16:30:00Z) was bound to an earlier content digest. The maintainer typed a second exception (16:33:34Z, new digest). After that, delivery was permitted and the commit was made. Both exception records carry the session id and the run id.
+- Static inspection (`core/scripts/workflow.py`, `delivery_evidence`, `delivery_problems`, `deliver`): the exception enters `must_exceptions` and `approvals` only if an `exception` approval matches the run, the content digest and a violated non-critical MUST rule. `delivery_errors` then needs an authenticated record for each listed rule, or it blocks. Delivery passed, so the gate consumed the exception. `deliver()` returns only `ready`, `body` and `files`, and the PR body prints the findings without their exceptions. The code never had a `must_exceptions` output field; the runbook expectation (`FINAL-RUNBOOK.md`, `native-B.md`) was wrong about the output.
+- Not shown: a delivery-time record in the PR body that the exception waived F-1. No approved requirement (REQ-013, 014, 015 or 017) asks for that display. The approval record is authenticated and outside the project. This is an auditability gap, not a violated mandatory requirement. The runbook text should be corrected by the maintainer's decision.
+- Deterministic tests: `test_must_exception_needs_the_typed_command_on_the_same_content` (`tests/v2/test_native_workflow.py`) and the gate tests in `tests/v2/test_gates.py`.
+
+**U-4 classification: not a confirmed mandatory violation; non-blocking observation plus a narrow unverified item.**
+
+- Glob listing external paths while external Grep was refused (native, A3–A5 / B2, from the coordinator brief, not re-read): REQ-021 protects credentials. `DA-041` limits the hook to credential detection by file name, and to Grep walks. A Glob whose pattern names a credential file is refused (`read_reason`, static). No external file content or credential exposure was observed or claimed. Non-blocking observation.
+- Hook call from a subdirectory: no native run and no deterministic test found in `tests/v2` that sets a subdirectory working directory (static search). The root resolution for the hook event was not traced here. This stays an unverified part of REQ-021 / AC-06, narrow, with no failure observed. It does not block the release candidate on this evidence.
 
 ### Kit findings and observations (not fixed)
 
@@ -281,6 +310,20 @@ the cause is the missing restore.
 | T-23 | **blocked** | A6: native PR-feedback correction path blocked by headless permission |
 | T-24 | **blocked** | B1 not run; B2–B4 blocked; B4 also needs maintainer input. G1 passes (kind D) |
 | T-25 | **blocked** | CI is green at ce0d46e, but mandatory defects are open and T-13, T-18, T-20, T-23 and T-24 are not complete |
+
+Status at 42075c9 (2026-12-17): T-13 evidence supplied (A3–A5; R-1 and R-2 closed; maintainer to confirm). T-18 done. T-20 done (C1, C4, C2, C3). T-23 and T-24 pass with limitations (see the table above). T-25 is ready for the maintainer's decision; U-2, U-3 and U-5 are accepted limitations, U-1 is a missing display field and U-4 is a non-blocking observation with one unverified item; no mandatory defect is confirmed.
+
+Final status (2026-12-17, after the maintainer's decision D11): T-13, T-18, T-20, T-21, T-23, T-24, T-25 and T-26 are done. T-13, T-23 and T-24 are done with the documented limitations U-1 to U-5, which the maintainer accepted.
+
+## Final acceptance (T-26, 2026-12-17)
+
+The maintainer formally accepted release candidate `v2.0.0-rc.1`, SHA `42075c91d9136f05606bbf2b0f77dba0fcb2c2e8`. Decision: **GO**. The decision is recorded as D11 in `decisions.md`.
+
+- Accepted residual limitations: U-1 (exception not displayed by `flow deliver` and the PR body), U-2 (critical delivery gate not run natively), U-3 (CI retry simulated, one revision), U-4 (Glob/Grep observation; no native subdirectory hook call), U-5 (Linux has CI evidence only). The basis is the final T-25 acceptance report.
+- Test results at the candidate: CI green at `42075c9` (push run 49593778823, pull request run 49593802094). Later commits change only specifications and native-test runbook files. Interactive native cases A3–A6, B1–B4, C1 and C4: pass or pass with limitations (table above). T-18: tag and HTTPS acquisition pass. No mandatory defect is open.
+- Remaining nonblocking observations, not fixed: O1–O3 (kit findings), the A6 observations, the B3 `flow ci` / `flow rerun` observation, the `must_exceptions` runbook text (U-1) and the Glob/Grep observation (U-4).
+- Not done, and not authorized by this acceptance: merge of PR #1, a final release, any additional tag. Each needs a separate explicit authorization. PR #1 stays a draft.
+- The accepted implementation baseline is unchanged. No framework code change, no reopened task, no repeated acceptance test and no new correction cycle were made after the decision.
 
 ## Old runtime (T-15)
 

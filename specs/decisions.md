@@ -38,3 +38,27 @@ Recorded 2026-12-15. The maintainer explicitly approved D7–D10 after reviewing
 ### Execution and stop
 
 T-21 remains done on the available D4 and legacy evidence; no reopening without concrete regression. T-12 actual GitHub CI read evidence is retained. Complete the single D7 correction round, focused regression tests and independent delta verification; record candidate SHA and CI. Prepare the interactive fixtures and exact instructions for the maintainer under D8/D9. Where human input is required, stop that test at the handoff and continue independent work; do not count an unrun test as passed. After interactive evidence is supplied, verify it and complete the already authorized T-18 and T-25 work when prerequisites are met. T-26 is human only. Do not seek renewed D1 authorization, introduce requirements, or reopen unrelated accepted tasks. No final release or merge authorization. If D7 fails, report the concrete mandatory blocker once; do not start another correction round.
+
+## Final acceptance — D11
+
+Recorded 2026-12-17. The maintainer formally accepted release candidate `v2.0.0-rc.1`, SHA `42075c91d9136f05606bbf2b0f77dba0fcb2c2e8`, in their own words, after reading the final T-25 acceptance report (`T-25-ACCEPTANCE-REPORT.md`, outside the repository). The maintainer entered this decision directly. No agent entered it.
+
+| ID | Decision | Scope |
+|---|---|---|
+| D11 | Final acceptance: **GO**. The maintainer explicitly accepts the documented residual limitations U-1 to U-5. | T-25 and T-26 / G3 acceptance component / AC-12 / REQ-044, REQ-045. The accepted baseline is `42075c9`. The later commits change only specifications and native-test runbook files. |
+
+Accepted residual limitations:
+
+| ID | Limitation |
+|---|---|
+| U-1 | The MUST exception is enforced and consumed by the delivery gate, but `flow deliver` and the pull request body do not display it. This is a missing display field, not a gate defect. |
+| U-2 | The critical-finding delivery gate was not run in a native session (static inspection and deterministic tests only). |
+| U-3 | CI retry was exercised with simulated infrastructure failures on one revision. No real CI failure and no code-changing fix round. |
+| U-4 | A Glob call listed external paths while an external Grep was refused (non-blocking observation). A hook call from a subdirectory was not run natively. |
+| U-5 | Linux has CI evidence only. There is no native Linux session evidence. |
+
+Closure rules in force:
+
+- The development and acceptance phase is closed. No framework code change, no reopened task, no repeated acceptance test, no redesign and no new correction cycle.
+- D11 does not authorize a merge of PR #1, a final release or any further tag. Each needs a separate explicit authorization. The pull request stays a draft until then.
+- The remaining nonblocking observations stay recorded and are not fixed: O1–O3, the A6 observations, the B3 observation about `flow ci` and `flow rerun`, and the runbook text about `must_exceptions` (U-1).
