@@ -125,7 +125,7 @@ See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for what to compare.
 
 Before adding something new, read [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — it explains when something should be a command, an agent or a skill. All content in this repository is written in English.
 
-## Portable v2 (draft)
+## Portable v2
 
 v2 runs inside native Claude Code. `ai-dev init` installs seven workflow commands, eight role profiles,
 their skills and three project hooks:
@@ -145,5 +145,6 @@ See the [ai-dev command guide](cli/README.md) for setup and for the limits of th
 [specification](specs/README.md) for the approved scope and the
 [evidence ledger](specs/evidence.md) for what is verified and what is not.
 
-The v2 commands do not replace the v1 marketplace plugins, which stay supported. No v2 release is
-published. The GitHub Copilot adapter is not validated natively. Merge always needs a person.
+The v2 commands do not replace the v1 marketplace plugins, which stay supported. The repository version is
+`2.0.0`. The stable release is not published until a person merges the version change, tags it and publishes it.
+The GitHub Copilot adapter is not validated natively (deferred). Merge always needs a person.
