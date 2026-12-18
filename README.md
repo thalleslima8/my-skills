@@ -146,5 +146,7 @@ See the [ai-dev command guide](cli/README.md) for setup and for the limits of th
 [evidence ledger](specs/evidence.md) for what is verified and what is not.
 
 The v2 commands do not replace the v1 marketplace plugins, which stay supported. The repository version is
-`2.0.0`. The stable release is not published until a person merges the version change, tags it and publishes it.
+`2.0.1`. A version is published only when a person tags it and publishes the release; see the
+[releases](https://github.com/thalleslima8/my-skills/releases). To move a 2.0.0 project, follow
+[Upgrade from 2.0.0](cli/README.md#upgrade-from-200).
 The GitHub Copilot adapter is not validated natively (deferred). Merge always needs a person.

@@ -19,6 +19,19 @@ the network.
 
 The contract of the configuration and lock files is in `docs/v2/e15-contracts.md`.
 
+## Upgrade from 2.0.0
+
+These steps need the published tag `v2.0.1`.
+
+1. Install the `ai-dev` of 2.0.1. An `ai-dev` 2.0.0 does not know the new hook events.
+2. In the project, run `ai-dev upgrade --to 2.0.1 --dry-run`, then `ai-dev upgrade --to 2.0.1`.
+3. Run `ai-dev doctor` and `ai-dev check`, then commit the changed files.
+4. In an open run, launch each role again: a role result of 2.0.0 does not satisfy a gate.
+5. In an open specification run that is past mediation, run `ai-dev flow reassess`.
+
+`ai-dev rollback` returns the project files to the previous version. It does not change the run state in
+`.ai-dev-state/`: end an open run with `/v2-stop abort` before you go back.
+
 ## Native workflows
 
 `init` also writes the project hooks in `.claude/settings.json`. The CLI manages only the hook entries
