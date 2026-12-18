@@ -30,7 +30,10 @@ These steps need the published tag `v2.0.1`.
 5. In an open specification run that is past mediation, run `ai-dev flow reassess`.
 
 `ai-dev rollback` returns the project files to the previous version. It does not change the run state in
-`.ai-dev-state/`: end an open run with `/v2-stop abort` before you go back.
+`.ai-dev-state/`. An `ai-dev` 2.0.0 cannot read a run state that 2.0.1 wrote: it reports
+`$: unexpected field` and its hooks block. `/v2-stop abort` does not change this. After the rollback, move
+`.ai-dev-state/session.json` out of that folder, keep the copy as the record of the run, and start a new
+run. Approvals stay, because they are outside the project.
 
 ## Native workflows
 

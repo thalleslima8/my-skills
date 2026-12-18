@@ -35,6 +35,8 @@ Specification and evidence: `specs/001-spec-review-integrity/`.
 - A role result counts only from a role that the run launched.
 - Install the `ai-dev` of the same release before you use an upgraded project: an older `ai-dev` does not
   know the new hook events.
+- To go back to 2.0.0, move `.ai-dev-state/session.json` aside: 2.0.0 cannot read a run state that 2.0.1
+  wrote ([steps](cli/README.md#upgrade-from-200)).
 
 ## [2.0.0] - 2026-12-17
 
