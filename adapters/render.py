@@ -27,6 +27,9 @@ CLAUDE_TOOLS = {
 _FINDING = ('{"id": "F-1", "severity": "critical|high|medium|low", "level": "must|should|may|advisory", '
             '"rule": "REQ-001 or project rule ID", "location": "path:line", "evidence": "...", '
             '"correction": "...", "status": "open|closed"}')
+_ASSESSMENT = ("In a specification assessment, end with one fenced `json` block. A report without it does not "
+               "count:\n\n```json\n{\"assessment\": {\"outcome\": \"findings\", \"items\": [\"...\"]}}\n```\n\n"
+               "With nothing to report, use `\"outcome\": \"no-findings\"` and a `reason`.")
 CONTRACTS = {
     "reviewer": ("End with one fenced `json` block. It is recorded from your message; nobody else writes it. "
                  "List every earlier open finding again with status open or closed, and each mandatory "
@@ -35,7 +38,9 @@ CONTRACTS = {
                  "path:line\"}]}}\n```"),
     "security": ("End with one fenced `json` block:\n\n```json\n{\"review\": {\"findings\": [" + _FINDING
                  + "]}}\n```"),
-    "architect": ("To accept a justified SHOULD deviation of a recorded finding, end with:\n\n```json\n"
+    "analyst": _ASSESSMENT,
+    "architect": (_ASSESSMENT + "\n\nTo accept a justified SHOULD deviation of a recorded finding, end with:"
+                  "\n\n```json\n"
                   "{\"deviations\": [{\"finding\": \"F-1\", \"reason\": \"...\"}]}\n```"),
 }
 # Every command of this hook starts with `ai-dev hook`: the CLI owns exactly those entries.

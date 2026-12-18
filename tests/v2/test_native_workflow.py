@@ -73,6 +73,12 @@ def finding(name="F-1", level="must", severity="high", status="open", location="
             "evidence": "observed", "correction": "fix it", "status": status}
 
 
+def assessment(text="The greeting returns hi."):
+    """A report that meets the assessment contract. `text` is kept for the independence check."""
+    value = {"assessment": {"outcome": "findings", "items": [text]}}
+    return text + "\n\n```json\n" + json.dumps(value) + "\n```"
+
+
 class Project(unittest.TestCase):
     CHECK = "import sys; sys.path.insert(0, 'src'); import greet; assert greet.hello() == 'hi'"
 
@@ -189,7 +195,9 @@ class Project(unittest.TestCase):
         with self.transcript.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps({"type": "user", "isSidechain": False, "origin": origin}) + "\n")
 
-    def stop(self, role, message="done"):
+    def stop(self, role, message=None):
+        if message is None:
+            message = assessment() if role in {"analyst", "architect"} else "done"
         ids = self.launch(role)
         if ids is None:
             return None
@@ -491,13 +499,13 @@ class OtherEntriesTest(Project):
         self.typed("v2-spec", "Greet the caller")
         self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
         secret = "The analyst expects a polite greeting that names the caller in the reply text."
-        self.stop("analyst", secret)
+        self.stop("analyst", assessment(secret))
         self.assertIn("independent", self.tool("Agent", subagent_type="v2-architect", prompt="See:\n" + secret))
         self.assertIsNone(self.tool("Agent", subagent_type="v2-architect", prompt="Greet the caller"))
         self.assertIn("G1", self.tool("Write", role="v2-developer", file_path="src/greet.py"))
         self.assertIsNone(self.tool("Write", file_path="specs/001-greeting/spec.md"))
         self.assertIn("v2-architect", self.flow_refused("next"))
-        self.stop("architect", "One function.")
+        self.stop("architect", assessment("One function."))
         self.assertEqual(self.flow("next")["phase"], "mediate")
         self.assertEqual(self.flow("round", "mediation")["counters"]["mediation"], 1)
         self.flow("round", "mediation")

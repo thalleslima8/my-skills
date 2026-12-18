@@ -543,6 +543,10 @@ def _apply(root, state, ticket):
 def _record(root, state, ticket, role, message):
     content = ticket["inputs"].get("content")
     content = snapshot(root, state) if content is None else content
+    assessing = role in {"analyst", "architect"} and ticket["phase"] == "assess"
+    outcome = assessment_of(message) if assessing else None
+    if assessing and outcome is None:
+        return "it is not a valid assessment; end with " + ASSESSMENT_SHAPE
     for value in _blocks(message):
         if role in {"reviewer", "security"} and "review" in value:
             try:
@@ -557,10 +561,34 @@ def _record(root, state, ticket, role, message):
     state["roles"] = state["roles"] + [{"role": role, "phase": ticket["phase"], "agent_id": ticket["agent"],
                                         "ticket": ticket["call"], "at": now(),
                                         "content": sha(json.dumps(content, sort_keys=True).encode())}]
-    if role in {"analyst", "architect"} and ticket["phase"] == "assess":
-        state.setdefault("assessments", {})[role] = {"agent_id": ticket["agent"],
+    if assessing:
+        state.setdefault("assessments", {})[role] = {"agent_id": ticket["agent"], "outcome": outcome,
                                                     "lines": sorted(_lines(message))[:200],
                                                     "digest": sha(message.encode())}
+    return None
+
+
+ASSESSMENT_SHAPE = ('a fenced json block {"assessment": {"outcome": "findings", "items": [...]}} or '
+                    '{"assessment": {"outcome": "no-findings", "reason": "..."}}')
+
+
+def _filled(value):
+    if isinstance(value, dict):
+        value = value.get("text")
+    return isinstance(value, str) and bool(value.strip())
+
+
+def assessment_of(message):
+    """The outcome of a valid assessment, or None. Length is never a criterion."""
+    for value in _blocks(message):
+        body = value.get("assessment")
+        if not isinstance(body, dict):
+            continue
+        items = body.get("items")
+        if body.get("outcome") == "findings" and isinstance(items, list) and items and all(map(_filled, items)):
+            return "findings"
+        if body.get("outcome") == "no-findings" and isinstance(body.get("reason"), str) and body["reason"].strip():
+            return "no-findings"
     return None
 
 
@@ -968,8 +996,8 @@ def missing(root, state):
     if phase in {"verify", "review", "deliver"} and state.get("failure", {}).get("unclassified"):
         need.append("classify the failed test run: ai-dev flow classify <new|A|B|C> <note>")
     if phase == "assess":
-        need += [f"launch v2-{r} and let it finish" for r in ("analyst", "architect")
-                 if r not in state.get("assessments", {})]
+        need += [f"launch v2-{r} and let it finish{_last_reason(state, r)}" for r in ("analyst", "architect")
+                 if not valid_assessment(state, r)]
         if not state.get("spec_id"):
             need.append("create the specification folder with `ai-dev spec new`")
     elif phase == "mediate":
@@ -1042,6 +1070,18 @@ def missing(root, state):
         elif state.get("ci", {}).get("action") != "continue" or state["ci"].get("revision") != head(root):
             need.append("`ai-dev flow ci` must report success for the committed revision")
     return need
+
+
+def valid_assessment(state, role):
+    record = state.get("assessments", {}).get(role)
+    return record if record and record.get("outcome") else None
+
+
+def _last_reason(state, role):
+    rows = [t for t in state.get("tickets", []) if t["role"] == role and t["phase"] == state["phase"]]
+    if rows and rows[-1]["status"] == "rejected":
+        return f" (the last report did not count: {rows[-1]['reason']})"
+    return ""
 
 
 def _approve_line(root, state):

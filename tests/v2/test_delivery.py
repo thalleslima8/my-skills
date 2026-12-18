@@ -138,7 +138,7 @@ class ConfirmationTest(DeliveryCase):
         analyst = self.launch("analyst", background=True)
         architect = self.launch("architect", background=True)
         self.assertIsNotNone(analyst and architect)
-        for ids, text in ((architect, "architect view"), (analyst, "analyst view")):
+        for ids, text in ((architect, native.assessment("architect view")), (analyst, native.assessment("analyst view"))):
             self.assertIsNone(self.hand_back(ids, text))
             self.delivered(ids)
         self.flow("status")
