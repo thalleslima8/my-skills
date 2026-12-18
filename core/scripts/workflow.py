@@ -762,13 +762,23 @@ def compare(root, relative):
 
 @transaction
 def reassess(root):
-    """Return to the assessment with no evidence. Draft, counters, approvals and history stay."""
+    """Return a specification run to the assessment with no evidence. Draft, counters, approvals and history stay."""
     state, digest = require(root)
-    if state["entry"] != "spec" or state["phase"] not in {"assess", "mediate"}:
-        raise Refused("reassess returns a specification run from assess or mediate to assess")
+    if state["entry"] != "spec":
+        raise Refused("reassess belongs to a specification run")
     note(state, "reassess", "orchestrator", "", "assessments and comparison are discarded")
     state = {k: v for k, v in state.items() if k not in {"assessments", "comparison", "tickets"}}
     save(root, {**state, "phase": "assess"}, digest)
+
+
+def _missing_evidence(state):
+    """Past mediation the draft changes, so only the existence and the link of the records are checked."""
+    records = state.get("assessments", {})
+    bound = all(records.get(r, {}).get("inputs") and records[r].get("outcome") for r in ("analyst", "architect"))
+    if bound and not _missing_comparison(state):
+        return []
+    return ["the run has no compared assessments, as with a run of an earlier release: run `ai-dev flow "
+            "reassess`; the draft, counters and approvals stay"]
 
 
 def _missing_comparison(state):
@@ -1130,6 +1140,7 @@ def missing(root, state):
             if missing_reports:
                 need.append("return to the assessment with `ai-dev flow reassess`; the draft and counters stay")
     elif phase in {"draft", "specify"}:
+        need += _missing_evidence(state) if entry == "spec" and phase == "draft" else []
         if not state.get("spec_id"):
             return need + [NO_SPEC]
         result = specs.check(root, state["spec_id"])
@@ -1140,6 +1151,7 @@ def missing(root, state):
             if not (entry == "task" and initial_request_covers(state["request"], result)):
                 need.append(_approve_line(root, state))
     elif phase == "approval":
+        need += _missing_evidence(state) if entry == "spec" else []
         if not is_approved(root, state["spec_id"]):
             need.append(_approve_line(root, state))
     elif phase == "diagnose":

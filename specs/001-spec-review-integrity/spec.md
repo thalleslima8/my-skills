@@ -109,7 +109,7 @@ The pasted command warning ignores commands inside code blocks, quotations and o
 - AC-006 [MUST] (REQ-004): Given a linked comparison recording consensus or resolved disagreements, when next runs, then drafting can begin without automatic approval.
 - AC-007 [MUST] (REQ-005): Given a handback that does not succeed, when the role stops, then diagnostics identify the failed stage without printing reports, prompts or credentials, and the report does not count.
 - AC-008 [MUST] (REQ-006): Given an unattached run, when status or next provides instructions, then both spec new and flow attach are discoverable.
-- AC-009 [MUST] (REQ-007): Given a legacy checkpoint in mediate without valid reports, when resumed, then advancement is refused and a documented recovery returns the run to assess and preserves the draft and counters.
+- AC-009 [MUST] (REQ-007): Given a legacy checkpoint in mediate, draft or approval without compared assessments, when resumed, then advancement is refused and a documented recovery returns the run to assess and preserves the draft and counters.
 - AC-010 [MUST] (REQ-001, REQ-008): Given a disposable native Claude Code project in default and in auto permission mode, when both specialists return independent reports, then the orchestrator receives both and the gates evaluate the same content.
 - AC-011 [MUST] (REQ-008): Given an active run of any workflow, when a role subagent hands back a review, security or deviation result, then the engine records it, and the same call from the orchestrator is refused.
 - AC-012 [MUST] (REQ-005, REQ-008): Given an initialized 2.0.0 project, when it is upgraded, then the new hook is installed, user settings are kept and doctor reports a missing hook.

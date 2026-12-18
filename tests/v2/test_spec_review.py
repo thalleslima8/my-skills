@@ -285,6 +285,32 @@ class MediationTest(delivery.DeliveryCase):
         self.assertEqual((self.root / SPEC).read_bytes(), draft)
         self.assertIn("v2-analyst", self.flow_refused("next"))
 
+    def test_an_old_checkpoint_past_mediation_cannot_advance(self):
+        for phase in ("draft", "approval"):
+            with self.subTest(phase=phase):
+                self.typed("v2-spec", "Greet the caller")
+                if not self.state().get("spec_id"):
+                    if (self.root / SPEC).exists():
+                        self.flow("attach", "001-greeting")
+                    else:
+                        self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
+                self.write(SPEC, native.reduced_spec("001-greeting"))
+                state = self.state()
+                state["assessments"] = {r: {"agent_id": "old", "lines": [], "digest": "0" * 64}
+                                        for r in ("analyst", "architect")}
+                state["phase"] = phase
+                (self.root / ".ai-dev-state/session.json").write_text(json.dumps(state), encoding="utf-8")
+                self.assertIn("reassess", self.flow_refused("next"))
+                self.assertEqual(self.flow("reassess")["phase"], "assess")
+                self.typed("v2-stop", "abort")
+
+    def test_drafting_after_mediation_keeps_the_records(self):
+        self.mediate()
+        self.flow("compare", self.comparison())
+        self.flow("next")
+        self.write(SPEC, native.reduced_spec("001-greeting", criterion="Given x, when y, then z."))
+        self.assertEqual(self.flow("next")["phase"], "approval")
+
     def test_reassess_is_only_for_the_assessment_phases(self):
         self.typed("v2-task", native.REQUEST)
         self.assertIn("specification", self.flow_refused("reassess"))
