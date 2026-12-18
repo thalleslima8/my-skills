@@ -122,3 +122,12 @@ cached version are offline and verify the content.
 
 `init`, `check`, `adapter add`, `rollback` and `upgrade` without `--to` never use
 the network. Only `fetch` and `upgrade --to` do.
+
+## When a v2 command does not start a run
+
+If `/v2-spec` produces a normal reply and `ai-dev flow status` shows `"run": null`, stop before writing the specification. Claude Code can treat a pasted command as ordinary text.
+
+1. Start on the first line of an empty prompt. Type `/v2-spec`, select it, then paste only the arguments after a space.
+2. Check `ai-dev flow status` again. If no run started, run `ai-dev check` and verify that Claude Code loaded the project's `UserPromptExpansion` hook. Do not invoke the hook manually.
+
+[Issue #3](https://github.com/thalleslima8/my-skills/issues/3) tracks a proposed warning.
