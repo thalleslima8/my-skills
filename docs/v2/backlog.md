@@ -137,12 +137,16 @@ and review rules, marketplace metadata, usage reporting, and starter conventions
 Architecture and backlog are documentation-only. Implementation and runtime
 tests do not count as executed in E01.
 
+## Required before the 2.0.1 release
+
+- [ ] Parallel reviewers: the criterion result of the last delivery wins, so a later `pass` can replace a `fail`.
+  Keep the worst result. Add a regression test that delivers `fail` and then `pass`.
+
 ## Optional follow-ups of specification 001
 
 Not required for its acceptance.
 
 - Reject a background ticket from the task notification that says no report was delivered, so that a relaunch in the same prompt is possible.
-- Parallel reviewers: the criterion result of the last delivery wins. Keep the worst result instead.
 - Mark a finding as raised by security when security reports again a finding of the reviewer.
 - Close a finding whose location text changed: today the closure needs the original ID, rule and location.
 
