@@ -96,6 +96,8 @@ A comparison is valid only while both report digests that it names are the curre
 
 A finding is identified by its ID, rule and location. A row with a used ID and another rule or location is a different finding: it gets the ID with the role as suffix, and as a closure it changes nothing. This applies to every role, also to the role that raised the first finding.
 
+Reviews are parallel when one is launched before the result of the other is recorded. A report replaces only the results recorded before its launch. Between parallel reports of one content, the worst criterion result stays (`fail`, then `missing` or a `pass` without reference, then `pass`), a finding that one of them reports open stays open, and its highest severity and level stay. The delivery order does not change the result. A review of corrected content starts from no criterion result. Every recorded result stays in the history.
+
 A protected finding is open and is critical, MUST or raised by the security role. A later report that omits it, lowers its severity or level, or reuses its ID does not remove it. Only the role that the current rules authorize closes it, with an explicit status for that ID, rule and location in an accepted report for the current content. A user exception keeps its current rules.
 
 ### Other rules
@@ -141,6 +143,7 @@ The pasted command warning ignores commands inside code blocks, quotations and o
 - AC-029 [MUST] (REQ-005, REQ-008): Given a confirmation whose delivered text is absent, truncated or different from the report, when a flow command runs, then the report does not count.
 - AC-030 [MUST] (REQ-002, REQ-011): Given accepted reviewer or security evidence, when another relevant invocation of that role is pending or did not count, then the review and delivery gates stay blocked and the earlier evidence is kept.
 - AC-031 [MUST] (REQ-011): Given a finding, when any role reports its ID with another rule or location, open or closed, then the first finding does not change.
+- AC-032 [MUST] (REQ-011): Given parallel reviewer or security invocations on the same content, when they deliver in any order, then the recorded criterion results and findings are the same and the worst one stays; a later review of corrected content can resolve a failure.
 
 ## Dependencies
 
@@ -157,3 +160,5 @@ Preserve v1 compatibility, existing denial rules and independent review. Use syn
 ## Approval
 
 Pending human review. Only the maintainer may invoke /v2-approve.
+
+The independent technical review of the implementation and the merge authorization are recorded in [decisions](decisions.md). They are not a workflow approval of this specification.

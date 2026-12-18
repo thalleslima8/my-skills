@@ -190,7 +190,7 @@ These results are for the code of e4d3dea. CI runs the final commit.
 
 ## Acceptance coverage
 
-Simulated tests are in `tests/v2`. "Native" refers to the table above. Each criterion has at least one test or native case; none has the independent review yet.
+Simulated tests are in `tests/v2`. "Native" refers to the table above. Each criterion has at least one test or native case. The independent review of 6aa4b21 covers AC-001 to AC-031; it does not cover AC-032.
 
 | Criteria | Simulated tests | Native |
 |---|---|---|
@@ -208,5 +208,57 @@ Simulated tests are in `tests/v2`. "Native" refers to the table above. Each crit
 | AC-029 | test_delivery: divergent, absent, truncated, extended and neutralized text on both handback paths; foreground stop result | successful confirmation; neutralization probes |
 | AC-030 | test_spec_review: InvocationGateTest, reviewer and security | not run |
 | AC-031 | test_spec_review: FindingIdentityTest | not run |
+| AC-032 | test_spec_review: ParallelReviewTest | two reviewers in parallel, findings only; see "Version 2.0.1" |
 | AC-022, AC-026 | test_state_concurrency, test_delivery: parallel roles and order of binding | two assessors in parallel |
 | AC-027 | test_delivery: no run | background agent with no run state |
+
+## Independent review and integration
+
+| Fact | Record |
+|---|---|
+| Independent final review | GO for merge on 6aa4b21ff815a50ee6503beaf4072a47433806ee, reported by the maintainer on 2026-12-18. The report is not in this repository. |
+| R4, R5, R6 | Resolved in that revision: AC-029, AC-030 and AC-031. |
+| CI of 6aa4b21 | 5 of 5 jobs passed, run 50319713025. |
+| Merge | PR #5, squash, 2026-12-18, 5e0d3e3f3e4969fe720572db8d8b9978e69ef0db. Same tree as 6aa4b21. |
+| Workflow approval | None. No `/v2-approve` was given. |
+
+## AC-032: parallel reviews
+
+Before the fix, the 11 new tests of `ParallelReviewTest` gave 19 failures and 1 error. They showed that the delivery order decided the criterion result, a closure, the severity, the level, the late mark and the reference of a `pass`.
+
+## Version 2.0.1
+
+2026-12-18, Windows 11, Python 3.13, disposable projects, synthetic data. This work has no independent review.
+
+### Suites
+
+Code of 6a01312. The later commits change documentation only.
+
+| Suite | Result |
+|---|---|
+| `tests/v2` | 450 run, OK, 8 skipped |
+| `plugins/workflow/skills/api/tests` | 147 run, OK, 9 skipped |
+| `tests/isolation` | 7 skipped: not run on this host |
+| `scripts/legacy_guard.py check` | legacy surface matches the lock (39 files) |
+
+### Packages, upgrade and rollback
+
+Wheels of the tag `v2.0.0` and of 6a01312, installed in separate environments. Release source: a local mirror with a fixture-only tag `v2.0.1` on 6a01312. No tag was created in the repository.
+
+| Case | Outcome |
+|---|---|
+| `ai-dev` 2.0.1 on a 2.0.0 project with an open run | `check` ok; `flow status` reads the run |
+| Upgrade dry run, then upgrade | The dry run writes nothing. `check` ok, project hooks ok, user settings and user hook kept, run state unchanged, `flow reassess` works |
+| Rollback | No file differs from the 2.0.0 project; `check` ok with both versions |
+| Fresh installation of 2.0.1 | `check` and `doctor` ok |
+| `ai-dev` 2.0.0 after rollback, run state written by 2.0.1 | Fails: `$: unexpected field`, hooks block, also after `/v2-stop abort`. A new run starts after `session.json` is moved aside. Documented in `cli/README.md` |
+| `ai-dev` 2.0.0 `check` on the upgraded project | Reports ok: it does not warn that it is too old |
+| Wheel | 18 modules equal to the commit, line endings aside (built from a CRLF export); version 2.0.1 |
+| Release cache | 118 of 118 files equal to the commit, no extra file; a changed file is refused |
+
+### Native run
+
+Claude Code 2.1.352, `claude -p`, auto mode, installed candidate dc8c9e2, model Sonnet 5.5, session e5675dc8. A fixture instruction asked for two reviewers in one message.
+
+`/v2-review main` completed. Both reviewer launches existed before a result was recorded, both reports were accepted, and two findings with the ID `F-1` and different rules stayed separate. The run has no specification, so no criterion result was combined natively.
+

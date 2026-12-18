@@ -4,8 +4,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-Intended for 2.0.1. Run `ai-dev upgrade` to install the new hooks. Specification and evidence:
-`specs/001-spec-review-integrity/`.
+## [2.0.1] - 2026-12-18
+
+Run `ai-dev upgrade --to 2.0.1` to install the new hooks ([steps](cli/README.md#upgrade-from-200)).
+Specification and evidence: `specs/001-spec-review-integrity/`.
 
 ### Fixed
 
@@ -18,6 +20,8 @@ Intended for 2.0.1. Run `ai-dev upgrade` to install the new hooks. Specification
 - v2: a later review could lower or overwrite an open finding. A finding is now its ID, rule and location.
 - v2: a delivery confirmation was accepted without a comparison of the delivered text.
 - v2: an earlier reviewer result satisfied the gate while a later or parallel one was pending or withheld.
+- v2: with parallel reviewers the last delivery decided the result, so a `pass` replaced a `fail`. The worst
+  criterion result and an open finding now stay, in any delivery order.
 - v2: `ai-dev doctor` did not report a missing or changed project hook (`project_hooks`).
 
 ### Added
@@ -31,6 +35,8 @@ Intended for 2.0.1. Run `ai-dev upgrade` to install the new hooks. Specification
 - A role result counts only from a role that the run launched.
 - Install the `ai-dev` of the same release before you use an upgraded project: an older `ai-dev` does not
   know the new hook events.
+- To go back to 2.0.0, move `.ai-dev-state/session.json` aside: 2.0.0 cannot read a run state that 2.0.1
+  wrote ([steps](cli/README.md#upgrade-from-200)).
 
 ## [2.0.0] - 2026-12-17
 

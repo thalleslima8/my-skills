@@ -1,5 +1,6 @@
 """Valid, current and compared assessments in /v2-spec (F-01 to F-03, F-05)."""
 from pathlib import Path
+import itertools
 import json
 import sys
 import unittest
@@ -364,6 +365,175 @@ class FindingIdentityTest(delivery.DeliveryCase):
         self.assertEqual(self.rows()["F1-reviewer"][2], "open")
         self.report("reviewer", self.row("F1-reviewer", rule="R2", location="y.py:2", status="closed"))
         self.assertEqual(self.rows()["F1-reviewer"][2], "closed")
+
+
+class ParallelReviewTest(delivery.DeliveryCase):
+    """AC-032: between parallel evaluations of one content the worst result stays, in any delivery order."""
+    RANK = {"pass": 0, "missing": 1, "fail": 2}
+
+    def answer(self, criteria=(), findings=()):
+        rows = [{"id": name, "status": status, "reference": reference} for name, status, reference in criteria]
+        return "Reviewed.\n\n```json\n" + json.dumps(
+            {"review": {"findings": list(findings), "criteria": rows}}) + "\n```"
+
+    def deliver_parallel(self, reports, order, *, turn="p1", roles=None):
+        """Launch all first, then deliver in `order`: every launch overlaps every other one."""
+        roles = roles or ["reviewer"] * len(reports)
+        launched = [self.launch(role, turn=turn) for role in roles]
+        for index in order:
+            self.stopped(launched[index], reports[index])
+            self.result(launched[index])
+
+    def criterion(self, name="AC-001"):
+        return self.state()["review"]["criteria"][name]["status"]
+
+    def fresh(self):
+        self.typed("v2-stop", "abort")
+        (self.root / ".ai-dev-state/session.json").unlink()
+        self.typed("v2-review", "main")
+
+    def test_every_pair_and_order_keeps_the_worst_result(self):
+        self.review_run()
+        for first, second in itertools.product(self.RANK, repeat=2):
+            for order in ((0, 1), (1, 0)):
+                with self.subTest(first=first, second=second, order=order):
+                    self.fresh()
+                    self.deliver_parallel([self.answer([("AC-001", s, "src/greet.py:1")]) for s in (first, second)],
+                                          order)
+                    self.assertEqual(self.criterion(), max(first, second, key=self.RANK.get))
+
+    def test_three_reviewers_in_every_order(self):
+        self.review_run()
+        reports = [self.answer([("AC-001", s, "src/greet.py:1")]) for s in ("pass", "fail", "missing")]
+        for order in itertools.permutations(range(3)):
+            with self.subTest(order=order):
+                self.fresh()
+                self.deliver_parallel(reports, order)
+                self.assertEqual(self.criterion(), "fail")
+
+    def test_each_criterion_is_combined_alone_and_an_omitted_one_is_not_erased(self):
+        self.review_run()
+        reports = [self.answer([("AC-001", "fail", "a"), ("AC-002", "pass", "a")]),
+                   self.answer([("AC-002", "missing", "b")])]
+        for order in ((0, 1), (1, 0)):
+            with self.subTest(order=order):
+                self.fresh()
+                self.deliver_parallel(reports, order)
+                self.assertEqual((self.criterion("AC-001"), self.criterion("AC-002")), ("fail", "missing"))
+
+    def test_a_pass_without_a_reference_is_weaker_than_a_pass_with_one(self):
+        """The delivery gate reads it as missing."""
+        self.review_run()
+        reports = [self.answer([("AC-001", "pass", "")]), self.answer([("AC-001", "pass", "src/greet.py:1")])]
+        for order in ((0, 1), (1, 0)):
+            with self.subTest(order=order):
+                self.fresh()
+                self.deliver_parallel(reports, order)
+                self.assertEqual(self.state()["review"]["criteria"]["AC-001"]["reference"], "")
+
+    def test_duplicate_rows_of_one_report_keep_the_worst(self):
+        self.review_run()
+        for rows in (("fail", "pass"), ("pass", "fail")):
+            with self.subTest(rows=rows):
+                self.fresh()
+                self.stop("reviewer", self.answer([("AC-001", s, "a") for s in rows]))
+                self.assertEqual(self.criterion(), "fail")
+
+    def test_every_result_stays_in_the_history(self):
+        self.review_run()
+        self.deliver_parallel([self.answer([("AC-001", s, "a")]) for s in ("fail", "pass")], (0, 1))
+        rows = [row["reason"] for row in self.state()["history"] if row["event"] == "criteria"]
+        self.assertEqual(rows, ["AC-001=fail", "AC-001=pass"])
+
+    def test_a_parallel_review_closes_nothing_that_another_one_keeps_open(self):
+        self.review_run()
+        reports = [self.answer(findings=[native.finding("F-1", level="should", severity=s, status=status)])
+                   for s, status in (("high", "open"), ("low", "closed"))]
+        for order in ((0, 1), (1, 0)):
+            with self.subTest(order=order):
+                self.fresh()
+                self.deliver_parallel(reports, order)
+                row = self.state()["review"]["findings"][0]
+                self.assertEqual((row["status"], row["severity"]), ("open", "high"))
+
+    def test_parallel_reviews_do_not_lower_one_another(self):
+        self.review_run()
+        reports = [self.answer(findings=[native.finding("F-1", level=level, severity=severity)])
+                   for level, severity in (("should", "low"), ("may", "high"))]
+        for order in ((0, 1), (1, 0)):
+            with self.subTest(order=order):
+                self.fresh()
+                self.deliver_parallel(reports, order)
+                row = self.state()["review"]["findings"][0]
+                self.assertEqual((row["level"], row["severity"]), ("should", "high"))
+
+    def test_the_second_delivery_does_not_make_a_finding_late(self):
+        """Both reviews look at the same delta, so the order does not decide what blocks."""
+        self.review_run()
+        self.flow("select", "security", "handles input")
+        reports = [self.answer(findings=[native.finding(name, level="should")]) for name in ("F-1", "F-2")]
+        for round_, roles in enumerate((["reviewer", "reviewer"], ["reviewer", "security"])):
+            for order in ((0, 1), (1, 0)):
+                with self.subTest(roles=roles, order=order):
+                    self.fresh()
+                    self.flow("select", "security", "handles input")
+                    self.stop("reviewer", self.answer())
+                    self.stop("security", self.answer())
+                    self.write("src/greet.py", f"def hello():\n    return 'hi'  # {round_}{order}\n")
+                    self.deliver_parallel(reports, order, turn="p2", roles=roles)
+                    self.assertEqual([f["late"] for f in self.state()["review"]["findings"]], [False, False])
+
+    def test_a_review_of_corrected_content_resolves_the_failure(self):
+        self.review_run()
+        failed = [self.answer([("AC-001", s, "a")], [native.finding("F-1")] if s == "fail" else [])
+                  for s in ("fail", "pass")]
+        for turn in ("p1", "p2"):
+            with self.subTest(turn=turn):
+                self.fresh()
+                self.deliver_parallel(failed, (0, 1))
+                self.write("src/greet.py", f"def hello():\n    return 'hi'  # fixed {turn}\n")
+                self.stop_in(turn, self.answer([("AC-001", "pass", "a")], [native.finding("F-1", status="closed")]))
+                self.assertEqual(self.criterion(), "pass")
+                self.assertEqual(self.state()["review"]["findings"][0]["status"], "closed")
+
+    def test_a_review_launched_after_a_result_replaces_it(self):
+        """It is not parallel: the orchestrator had the earlier result when it launched this one."""
+        self.review_run()
+        finding = native.finding("F-1", level="should", severity="low")
+        self.stop("reviewer", self.answer([("AC-001", "missing", "a")], [finding]))
+        self.stop("reviewer", self.answer([("AC-001", "pass", "a")], [{**finding, "status": "closed"}]))
+        self.assertEqual(self.criterion(), "pass")
+        self.assertEqual(self.state()["review"]["findings"][0]["status"], "closed")
+
+    def test_a_mixed_chain_gives_one_result_in_both_orders(self):
+        """C starts after A was recorded and while B still runs: C replaces A, never B."""
+        self.review_run()
+        for order in ("B then C", "C then B"):
+            with self.subTest(order=order):
+                self.fresh()
+                first, second = self.launch("reviewer"), self.launch("reviewer")
+                self.finish(first, self.answer([("AC-001", "fail", "a")], [native.finding("F-1", level="should")]))
+                third = self.launch("reviewer")
+                rows = {"B": (second, self.answer([("AC-001", "missing", "a")],
+                                                  [native.finding("F-1", level="should", severity="medium")])),
+                        "C": (third, self.answer([("AC-001", "pass", "a")],
+                                                 [native.finding("F-1", level="may", severity="low",
+                                                                 status="closed")]))}
+                for name in order.split(" then "):
+                    self.finish(*rows[name])
+                finding = self.state()["review"]["findings"][0]
+                self.assertEqual(self.criterion(), "missing")
+                self.assertEqual((finding["status"], finding["level"], finding["severity"]),
+                                 ("open", "should", "medium"))
+
+    def finish(self, ids, message):
+        self.stopped(ids, message)
+        self.result(ids)
+
+    def stop_in(self, turn, message):
+        ids = self.launch("reviewer", turn=turn)
+        self.stopped(ids, message)
+        self.result(ids)
 
 
 class MediationTest(delivery.DeliveryCase):
