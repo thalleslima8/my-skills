@@ -715,6 +715,67 @@ def mediation_round(root):
     return state["counters"]["mediation"]
 
 
+# Mediation -------------------------------------------------------------------
+
+COMPARISON_SHAPE = ('{"version": 1, "reports": {"analyst": "<digest>", "architect": "<digest>"}, "questions": '
+                    '[{"id": "Q1", "result": "consensus|resolved", "decision": "..."}]}. `ai-dev flow status` '
+                    'prints the digests')
+
+
+@transaction
+def compare(root, relative):
+    """Record the comparison of the two accepted assessments (REQ-004)."""
+    state, digest = require(root)
+    if state["entry"] != "spec" or state["phase"] != "mediate":
+        raise Refused("a comparison is recorded in the mediate phase of /v2-spec")
+    need = _missing_assessments(root, state)
+    if need:
+        raise Refused("; ".join(need))
+    folder = "specs/" + state["spec_id"] + "/"
+    if not relative.startswith(folder):
+        raise Refused("the comparison is a file in " + folder)
+    value = json.loads(migration_safe_path(root, relative).read_text(encoding="utf-8"))
+    refusal = Refused("the comparison is not complete. The file is " + COMPARISON_SHAPE)
+    if not isinstance(value, dict) or value.get("version") != 1:
+        raise refusal
+    reports, rows = value.get("reports"), value.get("questions")
+    if not isinstance(reports, dict) or not isinstance(rows, list) or not rows:
+        raise refusal
+    linked = {}
+    for role in ("analyst", "architect"):
+        current, named = state["assessments"][role]["digest"], str(reports.get(role) or "")
+        if len(named) < 12 or not current.startswith(named):
+            raise Refused(f"the comparison does not name the current {role} report ({current[:12]})")
+        linked[role] = current
+    for row in rows:
+        if not (isinstance(row, dict) and _filled(row.get("id")) and _filled(row.get("decision"))
+                and row.get("result") in {"consensus", "resolved"}):
+            raise Refused("every question needs an id, a decision and the result consensus or resolved; "
+                          "an open conflict is not recorded")
+    save(root, {**state, "comparison": {"reports": linked, "questions": [
+        {"id": str(r["id"]), "result": r["result"], "decision": str(r["decision"])} for r in rows]}}, digest)
+
+
+@transaction
+def reassess(root):
+    """Return to the assessment with no evidence. Draft, counters, approvals and history stay."""
+    state, digest = require(root)
+    if state["entry"] != "spec" or state["phase"] not in {"assess", "mediate"}:
+        raise Refused("reassess returns a specification run from assess or mediate to assess")
+    note(state, "reassess", "orchestrator", "", "assessments and comparison are discarded")
+    state = {k: v for k, v in state.items() if k not in {"assessments", "comparison", "tickets"}}
+    save(root, {**state, "phase": "assess"}, digest)
+
+
+def _missing_comparison(state):
+    record = state.get("comparison")
+    current = {role: row.get("digest") for role, row in state.get("assessments", {}).items()}
+    if record and all(record["reports"].get(r) == current.get(r) for r in ("analyst", "architect")):
+        return []
+    return ["record the comparison of the two current assessments: write specs/<id>/mediation.json and run "
+            "`ai-dev flow compare <file>`"]
+
+
 def open_findings(state, *, blocking_only=True):
     rows = []
     for finding in state.get("review", {}).get("findings", []):
@@ -1060,7 +1121,10 @@ def missing(root, state):
         if not state.get("spec_id"):
             need.append("the run needs a specification")
         else:
-            need += _missing_assessments(root, state)
+            missing_reports = _missing_assessments(root, state)
+            need += missing_reports or _missing_comparison(state)
+            if missing_reports:
+                need.append("return to the assessment with `ai-dev flow reassess`; the draft and counters stay")
     elif phase in {"draft", "specify"}:
         if not state.get("spec_id"):
             return need + ["create the specification folder with `ai-dev spec new`"]
@@ -1224,6 +1288,9 @@ def status(root):
               "roles_run": sorted({r["role"] for r in state["roles"]})}
     if "blocker" in state:
         result["blocker"] = state["blocker"]
+    if state["entry"] == "spec" and state["status"] == "active":
+        result["assessments"] = {role: state["assessments"][role]["digest"][:12]
+                                 for role in ("analyst", "architect") if valid_assessment(root, state, role)}
     verification = state.get("verification")
     if verification:
         result["verification"] = {"passed": verification["passed"], "revision": verification["revision"],

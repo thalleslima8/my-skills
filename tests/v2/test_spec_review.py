@@ -214,3 +214,86 @@ class ReviewIntegrityTest(delivery.DeliveryCase):
         self.flow("select", "security", "handles input")
         self.launch("security", background=True)
         self.assertIn("v2-security", self.flow_refused("next"))
+
+
+class MediationTest(delivery.DeliveryCase):
+    """F-02, REQ-004, REQ-007."""
+    def spec_run(self):
+        super().spec_run()
+        self.write(SPEC, native.reduced_spec("001-greeting"))
+
+    def mediate(self):
+        self.spec_run()
+        self.stop("analyst")
+        self.stop("architect")
+        self.assertEqual(self.flow("next")["phase"], "mediate")
+
+    def comparison(self, *, result="consensus", decision="Keep one greeting.", reports=None, questions=None):
+        value = {"version": 1, "reports": reports or self.flow("status")["assessments"],
+                 "questions": questions if questions is not None else
+                 [{"id": "Q1", "result": result, "decision": decision}]}
+        self.write("specs/001-greeting/mediation.json", json.dumps(value))
+        return "specs/001-greeting/mediation.json"
+
+    def test_mediation_needs_a_linked_and_resolved_comparison(self):
+        self.mediate()
+        self.assertIn("compare", self.flow_refused("next"))
+        for case in ({"result": "open"}, {"decision": " "}, {"questions": []},
+                     {"reports": {"analyst": "0" * 12, "architect": "0" * 12}}):
+            with self.subTest(case=case):
+                self.flow_refused("compare", self.comparison(**case))
+                self.assertIn("compare", self.flow_refused("next"))
+        self.flow("compare", self.comparison(result="resolved"))
+        state = self.flow("next")
+        self.assertEqual((state["phase"], self.state()["counters"]["mediation"]), ("draft", 0))
+        self.assertNotIn("approve", json.dumps(self.state().get("comparison")))
+
+    def test_a_comparison_of_other_reports_no_longer_counts(self):
+        self.mediate()
+        self.flow("compare", self.comparison())
+        self.flow("reassess")
+        self.stop("analyst", native.assessment("another view"))
+        self.stop("architect")
+        self.flow("next")
+        self.assertIn("compare", self.flow_refused("next"))
+        self.flow("compare", self.comparison())
+        state = self.state()
+        state["assessments"]["analyst"]["digest"] = "f" * 64  # the named report was replaced
+        (self.root / ".ai-dev-state/session.json").write_text(json.dumps(state), encoding="utf-8")
+        self.assertIn("compare", self.flow_refused("next"))
+
+    def test_the_orchestrator_may_run_compare_and_reassess(self):
+        self.mediate()
+        for action in ("compare specs/001-greeting/mediation.json", "reassess"):
+            self.assertIsNone(self.tool("Bash", command="ai-dev flow " + action))
+            self.assertIsNotNone(self.tool("Bash", role="v2-analyst", command="ai-dev flow " + action))
+
+    def test_an_old_checkpoint_in_mediate_recovers_and_keeps_draft_and_counters(self):
+        self.mediate()
+        self.flow("round", "mediation")
+        draft = (self.root / SPEC).read_bytes()
+        state = self.state()
+        state["assessments"] = {r: {"agent_id": "old", "lines": [], "digest": "0" * 64}
+                                for r in ("analyst", "architect")}
+        del state["tickets"]
+        (self.root / ".ai-dev-state/session.json").write_text(json.dumps(state), encoding="utf-8")
+        self.typed("v2-stop")
+        self.typed("v2-resume")
+        self.assertIn("reassess", self.flow_refused("next"))
+        status = self.flow("reassess")
+        self.assertEqual((status["phase"], self.state()["counters"]["mediation"]), ("assess", 1))
+        self.assertEqual((self.root / SPEC).read_bytes(), draft)
+        self.assertIn("v2-analyst", self.flow_refused("next"))
+
+    def test_reassess_is_only_for_the_assessment_phases(self):
+        self.typed("v2-task", native.REQUEST)
+        self.assertIn("specification", self.flow_refused("reassess"))
+
+
+class GuidanceTest(delivery.DeliveryCase):
+    def test_an_unattached_run_names_creation_and_attachment(self):
+        self.typed("v2-spec", "Greet the caller")
+        status = self.flow("status")
+        for text in (" | ".join(status["needs"]), status["next"], self.flow_refused("next")):
+            self.assertIn("spec new", text)
+            self.assertIn("flow attach", text)

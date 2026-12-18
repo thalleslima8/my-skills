@@ -599,6 +599,10 @@ def flow_command(args):
         workflow.select(root, rest[0], " ".join(rest[1:]))
     elif action == "attach":
         workflow.attach(root, one())
+    elif action == "compare":
+        workflow.compare(root, one())
+    elif action == "reassess" and not rest:
+        workflow.reassess(root)
     elif action == "block" and text:
         workflow.block(root, text)
     elif action == "diagnose" and len(rest) >= 2:

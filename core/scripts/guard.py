@@ -44,7 +44,7 @@ READ_GH = {("pr", "view"), ("pr", "checks"), ("pr", "diff"), ("run", "list"), ("
            ("auth", "status"), ("repo", "view"),
            ("api",)}
 MAIN_FLOW = {"status", "next", "diff", "select", "attach", "round", "fix", "block", "diagnose", "triage",
-             "verify", "classify", "deliver", "ci", "rerun", "branch", "usage"}
+             "verify", "classify", "deliver", "ci", "rerun", "branch", "usage", "compare", "reassess"}
 SUB_FLOW = {"status", "diff", "verify", "classify"}
 WALK_LIMIT = 20000
 # Grep `type` values whose file patterns are known. Another type leaves the scope unknown.

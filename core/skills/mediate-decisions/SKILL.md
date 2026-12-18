@@ -19,3 +19,6 @@ A mediation round sends the counter-arguments of the open conflicts. Before each
 A question is critical when no answer lets the work continue, only the user can decide it, or it is hard to reverse. A critical question without agreement blocks its dependent work; record it in the specification as pending. For a non-critical one, the specialist of the area decides it as provisional, with the other view and how to revert.
 
 Record each decision as `DA-###` with rationale and how it was settled. For each technical decision, the Architect states the test strategy: what is tested, the contract, the minimum mocks and the behavior that the tests prevent. A technical decision without a test strategy is incomplete. A specialist cannot approve a MUST exception. Offer an ADR only for a decision that is hard to reverse, surprising and a real trade-off.
+
+## Record the comparison
+In `/v2-spec`, write `specs/<id>/mediation.json` before drafting: the two report digests that `ai-dev flow status` prints, and one row for each question with `id`, `result` (`consensus` or `resolved`) and `decision`. Run `ai-dev flow compare <file>`. An open conflict is not recorded; resolve it or ask the user. If an assessment no longer counts, run `ai-dev flow reassess` and launch both roles again.
