@@ -10,6 +10,8 @@ Baseline [my-skills v2.0.0](https://github.com/thalleslima8/my-skills/tree/00c29
 | Native probe | Real Claude Code; probe hooks only, framework not installed | Which events and fields the harness sends | The behaviour of the installed framework |
 | Native with framework | Not performed | | |
 
+The T-03 and F-06 sections below use the same classes.
+
 No result in this record is a validation of the installed framework.
 
 ## Operator report, anonymized
@@ -51,6 +53,48 @@ Consequences:
 - The brief leak check uses lines of the recorded assessment. With a null message it cannot detect a leak.
 - One subagent can produce more than one SubagentStop event.
 
+## T-03 probes: metadata and delivery cases
+
+2026-12-18, Claude Code 2.1.352, Windows 11, `claude -p`, disposable project, probe hooks only, synthetic v2-analyst and v2-architect agents, model Sonnet 5.5. Framework not installed.
+
+| Event | Identifiers observed |
+|---|---|
+| PreToolUse of Agent | tool_use_id, session_id, prompt_id, tool_input.subagent_type, run_in_background |
+| SubagentStart | agent_id, agent_type, session_id, prompt_id. No tool_use_id. No permission_mode. |
+| PreToolUse and PostToolUse of SubagentHandback | agent_id, agent_type, session_id, tool_use_id of the handback call |
+| SubagentStop | agent_id, agent_type, permission_mode |
+| PostToolUse of Agent, foreground | tool_use_id of the launch; response agentId, agentType; in auto also handback and handbackReport (text, toolUseId) |
+| PostToolUse of Agent, background | tool_use_id and response agentId at launch, before the report |
+
+| Case | Observed |
+|---|---|
+| auto, foreground | Handback hooks, success true, stop message null, launch result handback `send`. |
+| auto, two background roles | Events of the two agents interleave. Each handback carries its own agent_id. |
+| default, two background roles | No handback. The stop event holds the report. |
+| default, acceptEdits, dontAsk, plan, foreground | No handback. The stop event holds the report. No handback field. |
+| auto, agent told not to call the handback | A stop event with text came first. The harness then required the call. A second stop had no text. |
+| auto, agent told to call twice | One hook pair. Whether a second call was attempted is not known. |
+| auto, handback refused by PreToolUse | Two refused calls, no PostToolUse and no failure event, several stop events with text, launch result handback `withheld`. |
+
+| auto, two background requests, project setting env CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 | run_in_background absent from the tool input. Both launches completed in the foreground, at the same time, each with launch result handback `send`. |
+
+Conclusions:
+
+- A launch can be correlated with an agent, but not by one event before the report. SubagentStart lacks the launch tool_use_id. The spec therefore permits one unbound ticket for each role and confirms the binding with the launch result.
+- In auto mode a stop message can exist for a report that was not delivered.
+- In background launches the handback outcome `withheld` or `flagged` of the launch result is not available.
+
+Not verified:
+
+- A handback flagged or withheld by the auto mode review. It was not provoked. The observed `withheld` value came from a hook refusal.
+- Interactive sessions and the VS Code extension.
+- Resumption of an agent. The guard refuses SendMessage during a run.
+- bypassPermissions is refused by the framework and was not probed.
+
+## F-06: concurrent writes
+
+2026-12-18, simulated hooks, real `record_role` in two processes started at the same instant, 20 trials, Windows 11. 20 of 40 writes were lost: 19 FileExistsError from the state lock and 1 stale digest refusal. F-06 P1 is confirmed for simultaneous writes. The frequency with real harness timing is not measured. Linux was not run.
+
 ## Issue 3 probe
 
 Same date and version, prompt on standard input of `claude -p`, project command `v2-probe`.
@@ -69,4 +113,4 @@ The VS Code text box was not tested.
 
 ## Future evidence
 
-All AC-001 through AC-013 remain unverified against a fix. Record each case, revision, platform, harness version, permission mode, test type, expected and actual outcomes, and a sanitized evidence link. Separate simulated events, CI and real native results.
+All AC-001 through AC-022 remain unverified against a fix. Record each case, revision, platform, harness version, permission mode, test type, expected and actual outcomes, and a sanitized evidence link. Separate simulated events, CI and real native results.

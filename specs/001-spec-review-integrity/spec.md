@@ -6,7 +6,7 @@ Status: Draft
 
 ## Context
 
-In 2.0.0 a specification run reached mediation without two usable reports. Investigation showed two causes. The engine does not check report content or review inputs (F-01 to F-03). On Claude Code, the guard refuses the `SubagentHandback` tool that delivers a subagent report in auto permission mode (F-04). When that delivery succeeds, `SubagentStop` carries no message, so the engine also loses review results in every workflow. See [evidence](evidence.md). This draft was authored outside a managed run. No review or approval is implied.
+In 2.0.0 a specification run reached mediation without two usable reports. Investigation showed two causes. The engine does not check report content or review inputs (F-01 to F-03). On Claude Code, the guard refuses the `SubagentHandback` tool that delivers a subagent report in auto permission mode (F-04). When that delivery succeeds, `SubagentStop` carries no message, so the engine also loses review results in every workflow. Concurrent hook events can also lose records (F-06). See [evidence](evidence.md). This draft was authored outside a managed run. No review or approval is implied.
 
 ## Objectives
 
@@ -14,7 +14,7 @@ Deliver each role report to its caller and to the engine. Require usable indepen
 
 ## Scope
 
-In: F-01 to F-05, report capture for all roles in all workflows, diagnostics, regression tests, documented recovery for interrupted runs, and the pasted command warning of [issue 3](https://github.com/thalleslima8/my-skills/issues/3) as a lower priority slice.
+In: F-01 to F-06, report capture for all roles in all workflows, diagnostics, regression tests, documented recovery for interrupted runs, and the pasted command warning of [issue 3](https://github.com/thalleslima8/my-skills/issues/3) as a lower priority slice.
 
 Out: product changes, legacy plugin changes, automatic approvals, release publication and execution of commands found in pasted text.
 
@@ -42,24 +42,53 @@ Out: product changes, legacy plugin changes, automatic approvals, release public
 - REQ-007 [MUST]: When an incomplete run resumes, the system shall prevent further advancement on missing evidence and provide a safe recovery instruction.
 - REQ-008 [MUST]: When a role subagent delivers its report through the harness handback tool, the system shall permit that delivery and record the delivered report as the result of that role.
 - REQ-009 [SHOULD]: When a submitted prompt contains a `/v2-` command that the harness did not expand, the system shall show a recovery hint and change no state.
+- REQ-010 [MUST]: When hook events of one run arrive concurrently, the system shall keep every record or report the failure and block the gate that needs it.
+- REQ-011 [MUST]: When a role delivers more than once, the system shall keep accepted evidence and protected findings unless a later accepted report changes them explicitly.
 
 ## Business rules
 
-Count one independent result for each required role (analyst and architect).
+Count one independent result for each required role (analyst and architect). A role counts as run only when a delivery of an authorized invocation is accepted.
 
 A valid assessment has one fenced `json` block with an `assessment` object. `outcome` is `findings` with at least one non-blank item, or `no-findings` with a non-blank reason. Do not use length thresholds. A completion event, placeholder, delivery notice or digest alone is not a report.
 
-Reviewed inputs are the run, the request, the specification ID and the baseline digest of the specification when the report arrives. Status and other lifecycle metadata are excluded. The inputs are compared when `next` leaves assess and when it leaves mediate. Later drafting does not invalidate accepted records.
+### Invocation correlation
 
-The report source is the message of a successful handback call. Without a handback call, the source is the final message of the subagent. A handback call that did not succeed is a delivery failure, and the final message does not replace it.
+1. When the guard permits a role launch, it opens a ticket: tool use ID, role, run, phase, session ID, prompt ID and reviewed inputs.
+2. `SubagentStart` binds the agent ID to the unbound ticket with the same role, session ID and prompt ID. The guard permits at most one unbound ticket for each role. A later prompt supersedes an unbound ticket.
+3. The `PostToolUse` event of the launch tool confirms the binding: the tool use ID and the agent ID must match the ticket.
+4. A record satisfies a gate only when its binding is confirmed.
 
-The handback permission applies to subagents only. It permits no other tool.
+Missing or different identifiers reject the delivery. The orchestrator, the brief and the report text are never a source of identity.
 
-An absent, empty or invalid report does not count. A repeated delivery from the same agent in the same phase keeps one result for the role: a later successful and valid delivery replaces it, and a failed, empty or invalid one does not erase it. Repeated stop events do not change the result. The same capture rules apply to foreground and background subagents.
+The handback is permitted only when the agent ID is bound to an open ticket, the agent type is the ticket role, the role takes part in the workflow, and the run, session and phase are those of the ticket. The permission applies to subagents only and permits no other tool.
 
-Runs created by 2.0.0 stay readable. A record without validity and input data does not satisfy a new gate.
+### Reviewed inputs
 
-Keep the first briefs independent. Record the comparison before drafting. Preserve human approval of the final digest and the existing round limits. Recovery does not reset counters.
+Reviewed inputs are captured at launch: the run, the request, the specification ID, the baseline digest and, for a role that reviews product content, the content snapshot. Status and other lifecycle metadata are excluded. The same inputs are compared at delivery, when a gate reads the record and when `next` leaves assess or mediate. A report for other inputs is recorded as rejected and never counts for the current inputs. Its findings stay open. Drafting after mediation does not invalidate accepted records.
+
+### Report source
+
+| Permission mode | Accepted source |
+|---|---|
+| auto | The message of a successful handback call. The stop message is never accepted. |
+| default, acceptEdits, dontAsk, plan | The stop message, when the agent made no handback call. Otherwise the handback rule applies. |
+| any other | None until a probe records its delivery path. |
+
+A handback call without success is a delivery failure. When the launch result reports the handback as `withheld` or `flagged`, the report is rejected.
+
+### Repeated delivery and evidence integrity
+
+A repeated event with the same tool use ID and content changes nothing. A later accepted report of the same role and phase replaces the earlier one. A failed, empty, invalid, stale or unauthorized delivery does not erase it. Each rejected attempt and each replacement stays in an auditable history with identifiers, digests and reason, without report text.
+
+A comparison is valid only while both report digests that it names are the current accepted ones.
+
+A protected finding is open and is critical, MUST or raised by the security role. A later report that omits it, lowers its severity or level, or reuses its ID does not remove it. Only the role that the current rules authorize closes it, with an explicit status in an accepted report for the current content. A user exception keeps its current rules.
+
+### Other rules
+
+Runs created by 2.0.0 stay readable. A record without validity, binding and input data does not satisfy a new gate.
+
+Keep the first briefs independent. Record the comparison before drafting. Preserve human approval of the final digest, existing approvals and the existing round limits. Recovery does not reset counters.
 
 The pasted command warning ignores commands inside code blocks, quotations and ordinary sentences. It never starts, approves, stops or resumes a run and never logs prompt content.
 
@@ -78,10 +107,19 @@ The pasted command warning ignores commands inside code blocks, quotations and o
 - AC-011 [MUST] (REQ-008): Given an active run of any workflow, when a role subagent hands back a review, security or deviation result, then the engine records it, and the same call from the orchestrator is refused.
 - AC-012 [MUST] (REQ-005, REQ-008): Given an initialized 2.0.0 project, when it is upgraded, then the new hook is installed, user settings are kept and doctor reports a missing hook.
 - AC-013 [SHOULD] (REQ-009): Given typed, pasted, leading-blank-line, quoted and code block inputs, when submitted, then only unexpanded command attempts show the hint and workflow and approval state do not change.
+- AC-014 [MUST] (REQ-003): Given an assessor launched against baseline A, when the specification changes to baseline B while it runs, then its report is rejected for B and the role stays required.
+- AC-015 [MUST] (REQ-003): Given a reviewer or security role launched on content A, when the content changes before delivery, then the report cannot satisfy the review gate and its findings stay open.
+- AC-016 [MUST] (REQ-008): Given a handback from an unknown role, an unbound agent ID, another run or session, a superseded ticket or another phase, when it is called, then it is refused and nothing counts.
+- AC-017 [MUST] (REQ-001, REQ-008): Given auto mode, when a subagent stops with text before the harness asks for the handback, then that text does not count and the later handback does.
+- AC-018 [MUST] (REQ-011): Given an accepted report, when an empty, invalid or failed delivery follows, then the report stays and the history records the attempt.
+- AC-019 [MUST] (REQ-011): Given duplicate hook events, when they are processed, then records, history and counters do not change.
+- AC-020 [MUST] (REQ-004, REQ-011): Given a comparison, when an accepted report that it names is replaced, then the history records the replacement and the comparison no longer satisfies mediation.
+- AC-021 [MUST] (REQ-011): Given an open critical, MUST or security finding, when a later report omits it, lowers it or reuses its ID, then the finding stays open at its level.
+- AC-022 [MUST] (REQ-010): Given two roles that deliver at the same time, when both hooks write, then both records exist.
 
 ## Dependencies
 
-Claude Code adapter, `PreToolUse`, `PostToolUse`, `SubagentStop` and `UserPromptSubmit` hooks, workflow state and CLI. See [plan](plan.md).
+Claude Code adapter, `PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop` and `UserPromptSubmit` hooks, workflow state and CLI. See [plan](plan.md).
 
 ## Constraints
 
@@ -89,7 +127,7 @@ Preserve v1 compatibility, existing denial rules and independent review. Use syn
 
 ## Open questions
 
-- none
+- Background launches give no handback outcome (D-12). Accept that residual risk, or require foreground launches with `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` in initialized projects?
 
 ## Approval
 
