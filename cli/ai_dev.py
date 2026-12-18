@@ -353,7 +353,7 @@ def terminal_confirmation():
 def pinned_modules(scripts, names):
     """Import host modules from the verified cache, apart from the CLI's own copies."""
     related = {"runtime", "engine", "reference_host", "simulator", "approvals", "runner", "usage",
-               "flowpolicy", "epics", "specs", "workflow", "guard"}
+               "flowpolicy", "epics", "specs", "workflow", "guard", "delivery"}
     saved = {n: sys.modules.pop(n) for n in list(sys.modules) if n in related}
     sys.path.insert(0, str(scripts))
     try:
@@ -454,16 +454,12 @@ def run_hook(args):
     guard, workflow = pinned_modules(cache / "core/scripts", ("guard", "workflow"))
     if args.event == "pre-tool":
         return guard.pre_tool(root, event)
-    if args.event == "subagent-stop":
-        role = str(event.get("agent_type") or "")
-        if role.startswith("v2-"):
-            problem = workflow.record_role(root, role[3:], event.get("last_assistant_message"),
-                                           agent_id=event.get("agent_id"),
-                                           transcript=event.get("agent_transcript_path"),
-                                           main_transcript=event.get("transcript_path"))
-            if problem:
-                return {"systemMessage": "my-skills v2: " + problem}
-        return None
+    if args.event in {"subagent-start", "subagent-stop", "post-tool"}:
+        adapter = delivery_adapter(cache)
+        if adapter is None:
+            return None
+        problem = delivery_event(args.event, adapter, workflow, root, event)
+        return {"systemMessage": "my-skills v2: " + problem} if problem else None
     try:
         context = guard.command(root, event)
     except (OSError, ValueError, KeyError) as error:
@@ -471,6 +467,52 @@ def run_hook(args):
     if context is None:
         return None
     return {"hookSpecificOutput": {"hookEventName": "UserPromptExpansion", "additionalContext": context}}
+
+
+def delivery_adapter(cache):
+    """The Claude Code delivery reader of the pinned release, or None for a release without it."""
+    path = cache / "adapters/claude_delivery.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("ai_dev_claude_delivery", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def delivery_event(name, adapter, workflow, root, event):
+    """Translate one harness event into the neutral calls of the workflow. Return a problem or None."""
+    role = str(event.get("agent_type") or "")
+    agent = event.get("agent_id")
+    if name == "post-tool":
+        tool = event.get("tool_name")
+        if tool in adapter.LAUNCH_TOOLS:
+            result = adapter.launch_result(event.get("tool_response"))
+            if result:
+                return workflow.agent_launched(root, call_id=event.get("tool_use_id"), **result)
+        elif tool == adapter.HANDBACK_TOOL and role.startswith("v2-"):
+            response = event.get("tool_response")
+            if isinstance(response, dict) and response.get("success") is True:
+                return workflow.handback_delivered(root, agent_id=agent, call_id=event.get("tool_use_id"))
+        return None
+    if not role.startswith("v2-"):
+        return None
+    if name == "subagent-start":
+        return workflow.agent_started(root, agent_id=agent, role=role[3:], session_id=event.get("session_id"),
+                                      turn_id=event.get("prompt_id"))
+    return workflow.record_role(root, role[3:], event.get("last_assistant_message"), agent_id=agent,
+                                stop_is_report=adapter.stop_is_report(event.get("permission_mode")),
+                                transcript=event.get("agent_transcript_path"),
+                                main_transcript=event.get("transcript_path"))
+
+
+def confirm_deliveries(cache, workflow, root):
+    """Before a flow command, read the delivery records that the harness wrote since the last event."""
+    adapter = delivery_adapter(cache)
+    if adapter is None:
+        return
+    for path in workflow.waiting_transcripts(root):
+        workflow.confirm(root, adapter.receipts(path))
 
 
 def usage_report(cache, workflow, root):
@@ -495,6 +537,7 @@ def flow_command(args):
     workflow, specs = pinned_modules(cache / "core/scripts", ("workflow", "specs"))
     action, rest = args.action, args.values
     text = " ".join(rest)
+    confirm_deliveries(cache, workflow, root)
 
     def one():
         if len(rest) != 1:
@@ -638,7 +681,7 @@ def parser():
     sp.add_argument("--simulate", type=Path, help="scripted stage results; no model is used")
     sp.add_argument("--dry-run", action="store_true", help="print the native launch plan only")
     sp = sub.add_parser("hook", help="harness hook entry (reads one JSON event)")
-    sp.add_argument("event", choices=["pre-tool", "command", "subagent-stop"])
+    sp.add_argument("event", choices=["pre-tool", "post-tool", "command", "subagent-start", "subagent-stop"])
     sp.add_argument("--root", type=Path)
     for name, help_text in (("flow", "gates and state of the active native run"),
                             ("spec", "specification folders")):

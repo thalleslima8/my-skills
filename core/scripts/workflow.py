@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 
+import delivery
 import flowpolicy
 import specs
 from runtime import (CORE, atomic_write, delivery_errors, locked, migration_safe_path, schema_check,
@@ -392,10 +393,13 @@ def _lines(text):
 def leaks_assessment(state, role, prompt):
     """True when a brief for one first assessor carries text of the other one."""
     other = {"analyst": "architect", "architect": "analyst"}.get(role)
-    seen = state.get("assessments", {}).get(other)
-    if not seen or state["entry"] != "spec" or state["phase"] != "assess":
+    if not other or state["entry"] != "spec" or state["phase"] != "assess":
         return False
-    return bool(_lines(prompt) & set(seen["lines"]))
+    seen = set(state.get("assessments", {}).get(other, {}).get("lines", []))
+    for ticket in state.get("tickets", []):  # a report that is not settled yet also counts
+        if ticket["role"] == other and ticket["report"]:
+            seen |= _lines(ticket["report"]["text"])
+    return bool(_lines(prompt) & seen)
 
 
 def _blocks(message):
@@ -408,36 +412,156 @@ def _blocks(message):
             yield value
 
 
-@transaction
-def record_role(root, role, message, *, agent_id, transcript=None, main_transcript=None):
-    """SubagentStop: the role ran in its own context. Its structured result is taken from it."""
+# Delivery events. The harness adapter gives the identifiers; delivery.py decides what counts.
+
+def launch_inputs(root, state, role):
+    """What the role is asked to judge, taken when it is launched."""
+    inputs = {"run": state["run_id"], "request": sha(state["request"].encode()), "spec": state.get("spec_id"),
+              "baseline": specs.baseline_digest(specs.read_spec(root, state["spec_id"]))
+              if state.get("spec_id") else None}
+    if role in {"reviewer", "security"}:
+        inputs["content"] = snapshot(root, state)
+    return inputs
+
+
+def _active(root):
     state, digest = load(root)
-    if not state or state["status"] != "active":
+    return (state, digest) if state and state["status"] == "active" else (None, None)
+
+
+def _commit(root, state, digest):
+    """Apply every report that is complete now, then save once."""
+    problems = [_apply(root, state, t) for t in delivery.tickets(state) if delivery.ready(t)]
+    save(root, state, digest)
+    return "; ".join(p for p in problems if p) or None
+
+
+@transaction
+def open_launch(root, *, call_id, role, session_id, turn_id, transcript):
+    state, digest = _active(root)
+    if state:
+        delivery.open_ticket(state, call_id=call_id, role=role, session_id=session_id, turn_id=turn_id,
+                             transcript=transcript, inputs=launch_inputs(root, state, role))
+        save(root, state, digest)
+
+
+@transaction
+def agent_started(root, *, agent_id, role, session_id, turn_id):
+    state, digest = _active(root)
+    if state:
+        delivery.bind(state, agent_id=agent_id, role=role, session_id=session_id, turn_id=turn_id)
+        save(root, state, digest)
+
+
+@transaction
+def agent_launched(root, *, call_id, agent_id, rejected, receipt):
+    """The result of the launch tool: the authoritative link between the call and the agent."""
+    state, digest = _active(root)
+    if not state:
         return None
-    content = snapshot(root, state)
-    state["roles"] = state["roles"] + [{"role": role, "phase": state["phase"], "agent_id": agent_id,
-                                        "at": now(), "content": sha(json.dumps(content, sort_keys=True).encode())}]
+    ticket = delivery.launched(state, call_id, agent_id)
+    if ticket and rejected:
+        delivery.reject_delivery(state, ticket, rejected)
+    elif ticket and receipt:
+        delivery.confirm(state, **receipt)
+    return _commit(root, state, digest)
+
+
+@transaction
+def handback(root, *, agent_id, role, session_id, call_id, text):
+    """PreToolUse of the handback: permit it only for the launch it belongs to, and keep the report."""
+    state, digest = _active(root)
+    if not state:
+        return None
+    reason = delivery.handback_refusal(state, agent_id=agent_id, role=role.removeprefix("v2-"),
+                                       session_id=session_id)
+    if reason is None:
+        delivery.attempted(state, agent_id, call_id, text)
+        save(root, state, digest)
+    return reason
+
+
+@transaction
+def handback_delivered(root, *, agent_id, call_id):
+    state, digest = _active(root)
+    if not state:
+        return None
+    delivery.sent(state, agent_id, call_id)
+    return _commit(root, state, digest)
+
+
+@transaction
+def record_role(root, role, message, *, agent_id, stop_is_report, transcript=None, main_transcript=None):
+    """SubagentStop. The message is a report only in a permission mode without handback."""
+    state, digest = _active(root)
+    if not state:
+        return None
     for name, phase, path in ((role, state["phase"], transcript), ("orchestrator", "run", main_transcript)):
         entry = f"{name}|{phase}|{path}"
         if path and not any(t.endswith("|" + path) for t in state.get("transcripts", [])):
             state["transcripts"] = state.get("transcripts", []) + [entry]
-    if role in {"analyst", "architect"} and state["phase"] == "assess":
-        state.setdefault("assessments", {})[role] = {"agent_id": agent_id, "lines": sorted(_lines(message or ""))[:200],
-                                                    "digest": sha((message or "").encode())}
-    problem = None
+    if stop_is_report:
+        delivery.stopped(state, agent_id, message)
+    return _commit(root, state, digest)
+
+
+def waiting_transcripts(root):
+    """Transcripts that can still confirm a delivery."""
+    state, _ = _active(root)
+    return sorted({t["transcript"] for t in (state or {}).get("tickets", [])
+                   if t["transcript"] and t["status"] == "open" and t["report"]
+                   and t["report"]["source"] == "handback" and not t["report"]["confirmed"]})
+
+
+@transaction
+def confirm(root, receipts):
+    state, digest = _active(root)
+    if not state or not receipts:
+        return None
+    for receipt in receipts:
+        delivery.confirm(state, **receipt)
+    return _commit(root, state, digest)
+
+
+def _apply(root, state, ticket):
+    """Record the result of one confirmed report. Return a problem text, or None."""
+    report = ticket["report"]
+    message, role = report["text"], ticket["role"]
+    report["used"], report["text"] = True, ""
+    if not (message or "").strip() or len(message) > delivery.REPORT_LIMIT:
+        problem = "the report is empty or too large"
+    else:
+        problem = _record(root, state, ticket, role, message)
+    if problem is None:
+        ticket["status"], ticket["reason"] = "accepted", ""
+        return None
+    if ticket["status"] != "accepted":
+        ticket["status"], ticket["reason"] = "rejected", problem
+    return f"the {role} result was not recorded: {problem}"
+
+
+def _record(root, state, ticket, role, message):
+    content = ticket["inputs"].get("content")
+    content = snapshot(root, state) if content is None else content
     for value in _blocks(message):
         if role in {"reviewer", "security"} and "review" in value:
             try:
                 state["review"] = merge_review(root, state, value["review"], role, content)
             except (Refused, KeyError, TypeError, AttributeError) as error:
-                problem = f"the {role} result was not recorded: {error}"
+                return str(error)
         if role == "architect" and "deviations" in value and state.get("review"):
             reasons = {d.get("finding"): d.get("reason") for d in value["deviations"] if isinstance(d, dict)}
             for finding in state["review"]["findings"]:
                 if finding.get("level") == "should" and str(reasons.get(finding["id"]) or "").strip():
                     finding["deviation"] = {"accepted_by": "architect", "reason": reasons[finding["id"]].strip()}
-    save(root, state, digest)
-    return problem
+    state["roles"] = state["roles"] + [{"role": role, "phase": ticket["phase"], "agent_id": ticket["agent"],
+                                        "ticket": ticket["call"], "at": now(),
+                                        "content": sha(json.dumps(content, sort_keys=True).encode())}]
+    if role in {"analyst", "architect"} and ticket["phase"] == "assess":
+        state.setdefault("assessments", {})[role] = {"agent_id": ticket["agent"],
+                                                    "lines": sorted(_lines(message))[:200],
+                                                    "digest": sha(message.encode())}
+    return None
 
 
 def merge_review(root, state, review, role, content):
@@ -839,6 +963,8 @@ def missing(root, state):
     if "blocker" in state:
         return ["blocked: " + state["blocker"]]
     phase, entry, need = state["phase"], state["entry"], []
+    need += [f"the delivery of v2-{t['role']} is not confirmed; wait for its report, or launch it again"
+             for t in delivery.pending(state)]
     if phase in {"verify", "review", "deliver"} and state.get("failure", {}).get("unclassified"):
         need.append("classify the failed test run: ai-dev flow classify <new|A|B|C> <note>")
     if phase == "assess":
@@ -851,7 +977,7 @@ def missing(root, state):
             need.append("the run needs a specification")
     elif phase in {"draft", "specify"}:
         if not state.get("spec_id"):
-            return ["create the specification folder with `ai-dev spec new`"]
+            return need + ["create the specification folder with `ai-dev spec new`"]
         result = specs.check(root, state["spec_id"])
         need += result["errors"]
         if result["open_questions"]:

@@ -33,6 +33,7 @@ FREE_TOOLS = {"TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList", "T
 READ_TOOLS = {"Read", "Grep", "Glob", "LS", "NotebookRead"}
 WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 AGENT_TOOLS = {"Agent", "Task"}
+HANDBACK_TOOL = "SubagentHandback"
 SECRET_FILE = re.compile(r"(?i)(^|/)(\.env(\.(?!example$|sample$|template$)[^/]*)?|id_(rsa|ed25519|ecdsa)|"
                          r"[^/]*\.(pem|key|pfx|p12)|credentials(\.json)?|secrets?\.(json|ya?ml)|\.netrc|\.npmrc)$")
 PROTECTED = re.compile(r"(?i)(^|/)((\.git|\.ai-dev|\.ai-dev-state|\.claude|\.vscode|\.devcontainer)(/|$)|\.mcp\.json$)")
@@ -121,6 +122,16 @@ def pre_tool(root, event):
             reason = shell_reason(root, state, role, str(data.get("command") or ""))
         elif tool in AGENT_TOOLS:
             reason = agent_reason(state, role, data)
+            if reason is None:
+                workflow.open_launch(root, call_id=event.get("tool_use_id"),
+                                     role=str(data.get("subagent_type")).removeprefix("v2-"),
+                                     session_id=event.get("session_id"), turn_id=event.get("prompt_id"),
+                                     transcript=event.get("transcript_path"))
+        elif tool == HANDBACK_TOOL and role:
+            # Returns text to the caller of a role that this run launched. It grants nothing else.
+            reason = workflow.handback(root, agent_id=event.get("agent_id"), role=role,
+                                       session_id=event.get("session_id"), call_id=event.get("tool_use_id"),
+                                       text=str(data.get("message") or ""))
         else:
             reason = f"the tool {tool} is not available during a run (deny by default)"
     except (ValueError, OSError) as error:
