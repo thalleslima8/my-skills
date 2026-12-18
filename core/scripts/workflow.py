@@ -416,12 +416,25 @@ def _blocks(message):
 
 def launch_inputs(root, state, role):
     """What the role is asked to judge, taken when it is launched."""
-    inputs = {"run": state["run_id"], "request": sha(state["request"].encode()), "spec": state.get("spec_id"),
-              "baseline": specs.baseline_digest(specs.read_spec(root, state["spec_id"]))
-              if state.get("spec_id") else None}
+    inputs = reviewed_inputs(root, state)
     if role in {"reviewer", "security"}:
         inputs["content"] = snapshot(root, state)
     return inputs
+
+
+def reviewed_inputs(root, state):
+    """Lifecycle status and other metadata are outside the baseline digest."""
+    return {"run": state["run_id"], "request": sha(state["request"].encode()), "spec": state.get("spec_id"),
+            "baseline": specs.baseline_digest(specs.read_spec(root, state["spec_id"]))
+            if state.get("spec_id") else None}
+
+
+def note(state, event, role, ticket, reason="", value=None):
+    """Auditable history: identifiers, digests and reasons. Never report text."""
+    row = {"at": now(), "event": event, "role": role, "phase": state["phase"], "ticket": ticket, "reason": reason}
+    if value:
+        row["digest"] = value
+    state.setdefault("history", []).append(row)
 
 
 def _active(root):
@@ -432,6 +445,11 @@ def _active(root):
 def _commit(root, state, digest):
     """Apply every report that is complete now, then save once."""
     problems = [_apply(root, state, t) for t in delivery.tickets(state) if delivery.ready(t)]
+    for ticket in delivery.tickets(state):
+        key = [ticket["reason"], (ticket["report"] or {}).get("digest")]
+        if ticket["reason"] and ticket.get("noted") != key:
+            ticket["noted"] = key
+            note(state, "rejected", ticket["role"], ticket["call"], ticket["reason"], key[1])
     save(root, state, digest)
     return "; ".join(p for p in problems if p) or None
 
@@ -535,22 +553,32 @@ def _apply(root, state, ticket):
     if problem is None:
         ticket["status"], ticket["reason"] = "accepted", ""
         return None
+    ticket["reason"] = problem
     if ticket["status"] != "accepted":
-        ticket["status"], ticket["reason"] = "rejected", problem
+        ticket["status"] = "rejected"
     return f"the {role} result was not recorded: {problem}"
 
 
 def _record(root, state, ticket, role, message):
-    content = ticket["inputs"].get("content")
-    content = snapshot(root, state) if content is None else content
+    launched_on = ticket["inputs"].get("content")
+    content = snapshot(root, state) if launched_on is None else launched_on
+    stale = launched_on is not None and launched_on != snapshot(root, state)
     assessing = role in {"analyst", "architect"} and ticket["phase"] == "assess"
     outcome = assessment_of(message) if assessing else None
     if assessing and outcome is None:
         return "it is not a valid assessment; end with " + ASSESSMENT_SHAPE
+    if assessing:
+        current = reviewed_inputs(root, state)
+        if current["spec"] is None or any(ticket["inputs"].get(k) != v for k, v in current.items()):
+            return "the reviewed inputs changed, or no specification was attached when the role was launched"
+    reviewing = role in {"reviewer", "security"}
+    if reviewing and not any("review" in value for value in _blocks(message)):
+        return "it has no json block with a review result"
     for value in _blocks(message):
         if role in {"reviewer", "security"} and "review" in value:
             try:
-                state["review"] = merge_review(root, state, value["review"], role, content)
+                state["review"] = merge_review(root, state, value["review"], role, content,
+                                               ticket=ticket["call"], stale=stale)
             except (Refused, KeyError, TypeError, AttributeError) as error:
                 return str(error)
         if role == "architect" and "deviations" in value and state.get("review"):
@@ -558,13 +586,18 @@ def _record(root, state, ticket, role, message):
             for finding in state["review"]["findings"]:
                 if finding.get("level") == "should" and str(reasons.get(finding["id"]) or "").strip():
                     finding["deviation"] = {"accepted_by": "architect", "reason": reasons[finding["id"]].strip()}
+    if stale and reviewing:
+        return "the content changed after the launch; its findings stay open and nothing is approved"
     state["roles"] = state["roles"] + [{"role": role, "phase": ticket["phase"], "agent_id": ticket["agent"],
                                         "ticket": ticket["call"], "at": now(),
                                         "content": sha(json.dumps(content, sort_keys=True).encode())}]
     if assessing:
-        state.setdefault("assessments", {})[role] = {"agent_id": ticket["agent"], "outcome": outcome,
-                                                    "lines": sorted(_lines(message))[:200],
-                                                    "digest": sha(message.encode())}
+        old = state.get("assessments", {}).get(role)
+        if old and old.get("digest") != sha(message.encode()):
+            note(state, "replaced", role, ticket["call"], "a later accepted assessment", old.get("digest"))
+        state.setdefault("assessments", {})[role] = {
+            "agent_id": ticket["agent"], "outcome": outcome, "inputs": ticket["inputs"],
+            "lines": sorted(_lines(message))[:200], "digest": sha(message.encode())}
     return None
 
 
@@ -592,8 +625,16 @@ def assessment_of(message):
     return None
 
 
-def merge_review(root, state, review, role, content):
-    """Full review first, then delta: open findings stay open until a review closes them."""
+def _protected(finding):
+    return finding["status"] == "open" and (finding["severity"] == "critical" or finding["level"] == "must"
+                                            or finding.get("raised_by") == "security")
+
+
+def merge_review(root, state, review, role, content, *, ticket="", stale=False):
+    """Full review first, then delta: open findings stay open until a review closes them.
+
+    A `stale` result, for content that changed after the launch, only adds findings.
+    """
     previous = state.get("review")
     seen = dict((previous or {}).get("seen", {}))
     base = seen.get(role)
@@ -610,27 +651,43 @@ def merge_review(root, state, review, role, content):
         status = row.get("status", "open")
         if status not in {"open", "closed"}:
             raise Refused("a finding status is open or closed")
-        old = known.get(row["id"])
-        if role != "reviewer" and status == "closed":
+        name = str(row["id"])
+        old = known.get(name)
+        # Another role does not take over the ID of a different protected finding: both are kept.
+        if (old and _protected(old) and role != "reviewer" and old.get("raised_by") != role
+                and (str(row["rule"]), str(row["location"])) != (old["rule"], old["location"])):
+            note(state, "finding id reused", role, ticket, f"{name} is kept; the new finding is {name}-{role}")
+            name = f"{name}-{role}"
+            old = known.get(name)
+        if status == "closed" and (stale or role != "reviewer"):
             status = old["status"] if old else "open"
         # A new finding outside the delta of a later review is late: critical and MUST still block.
         late = old["late"] if old else base is not None and row["location"].split(":")[0] not in touched
-        known[row["id"]] = {**(old or {}), **{k: str(row[k]) for k in
-                                             ("id", "severity", "level", "rule", "location", "evidence",
-                                              "correction")}, "status": status, "late": late}
+        new = {k: str(row[k]) for k in ("severity", "level", "rule", "location", "evidence", "correction")}
+        if old and _protected(old):
+            for field, order in (("severity", SEVERITIES), ("level", LEVELS)):
+                if order.index(new[field]) > order.index(old[field]):
+                    note(state, "lowering refused", role, ticket, f"{name} keeps {field} {old[field]}")
+                    new[field] = old[field]
+        known[name] = {**(old or {"raised_by": role}), **new, "id": name, "status": status, "late": late}
+    if stale:
+        kept = previous or {"kind": "full", "snapshot": None, "criteria": {}, "reviewed": None, "baseline": content}
+        return {**kept, "seen": dict((previous or {}).get("seen", {})), "findings": list(known.values()),
+                "by": sorted(set((previous or {}).get("by", []))), "bound": kept.get("bound", False)}
     criteria = dict(previous["criteria"]) if previous and previous["snapshot"] == content else {}
     for row in review.get("criteria", []) if role == "reviewer" else []:
         if row.get("status") not in {"pass", "fail", "missing"}:
             raise Refused("a criterion status is pass, fail or missing")
         criteria[str(row["id"])] = {"status": row["status"], "reference": str(row.get("reference", ""))}
     return {"seen": seen, "kind": "delta" if base is not None else "full", "snapshot": content, "findings": list(known.values()),
-            "criteria": criteria, "by": sorted(set((previous or {}).get("by", [])) | {role}),
+            "criteria": criteria, "by": sorted(set((previous or {}).get("by", [])) | {role}), "bound": True,
             "reviewed": content if role == "reviewer" else (previous or {}).get("reviewed"),
             "baseline": previous["baseline"] if previous else content}
 
 
 def ran(state, role, *, phase=None):
-    return any(r["role"] == role and (phase is None or r["phase"] == phase) for r in state["roles"])
+    return any(r["role"] == role and r.get("ticket") and (phase is None or r["phase"] == phase)
+               for r in state["roles"])
 
 
 # Bounded cycles --------------------------------------------------------------
@@ -815,7 +872,7 @@ def delivery_evidence(root, state, spec):
     review = state.get("review", {})
     verification = state.get("verification", {})
     current = verification.get("passed") is True and verification.get("snapshot") == content
-    reviewed = review.get("reviewed") == content
+    reviewed = bool(review.get("bound")) and review.get("reviewed") == content
     mandatory = [name for name, row in spec["acceptance"].items() if row["level"] == "MUST"]
     criteria = []
     for name in mandatory:
@@ -996,13 +1053,14 @@ def missing(root, state):
     if phase in {"verify", "review", "deliver"} and state.get("failure", {}).get("unclassified"):
         need.append("classify the failed test run: ai-dev flow classify <new|A|B|C> <note>")
     if phase == "assess":
-        need += [f"launch v2-{r} and let it finish{_last_reason(state, r)}" for r in ("analyst", "architect")
-                 if not valid_assessment(state, r)]
+        need += _missing_assessments(root, state)
         if not state.get("spec_id"):
             need.append("create the specification folder with `ai-dev spec new`")
     elif phase == "mediate":
         if not state.get("spec_id"):
             need.append("the run needs a specification")
+        else:
+            need += _missing_assessments(root, state)
     elif phase in {"draft", "specify"}:
         if not state.get("spec_id"):
             return need + ["create the specification folder with `ai-dev spec new`"]
@@ -1050,7 +1108,12 @@ def missing(root, state):
             need.append("launch v2-tester")
     elif phase == "review":
         review = state.get("review", {})
-        if "reviewer" not in review.get("by", []) or review.get("reviewed") != snapshot(root, state):
+        latest = {t["role"]: t for t in state.get("tickets", [])
+                  if t["run"] == state["run_id"] and t["phase"] == "review"}
+        if "security" in latest and latest["security"]["status"] != "accepted":
+            need.append("launch v2-security again; its last result did not count" + _last_reason(state, "security"))
+        if ("reviewer" not in review.get("by", []) or not review.get("bound")
+                or review.get("reviewed") != snapshot(root, state)):
             need.append("launch v2-reviewer; its JSON result must describe the current content")
         elif entry != "review":
             need += [f"open finding {f['id']} ({f['level']}/{f['severity']}): `ai-dev flow fix review`"
@@ -1072,9 +1135,25 @@ def missing(root, state):
     return need
 
 
-def valid_assessment(state, role):
+def valid_assessment(root, state, role):
+    """The accepted assessment of `role` for the current inputs, or None."""
     record = state.get("assessments", {}).get(role)
-    return record if record and record.get("outcome") else None
+    if not record or not record.get("outcome") or not state.get("spec_id"):
+        return None
+    current = reviewed_inputs(root, state)
+    return record if all(record.get("inputs", {}).get(k) == v for k, v in current.items()) else None
+
+
+def _missing_assessments(root, state):
+    need = []
+    for role in ("analyst", "architect"):
+        if valid_assessment(root, state, role):
+            continue
+        why = _last_reason(state, role)
+        if not why and role in state.get("assessments", {}):
+            why = " (its assessment is for inputs that changed, or is from an earlier release)"
+        need.append(f"launch v2-{role} and let it finish{why}")
+    return need
 
 
 def _last_reason(state, role):

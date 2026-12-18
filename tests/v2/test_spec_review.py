@@ -51,3 +51,166 @@ class ValidityTest(delivery.DeliveryCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InputBindingTest(delivery.DeliveryCase):
+    """REQ-003, REQ-011: evidence belongs to the inputs of its launch and is not lost silently."""
+
+    def edit_spec(self, old, new):
+        path = self.root / SPEC
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+    def spec_run(self):
+        super().spec_run()
+        self.write(SPEC, native.reduced_spec("001-greeting"))
+
+    def history(self):
+        return [row["event"] for row in self.state().get("history", [])]
+
+    def assessed(self):
+        self.spec_run()
+        self.stop("analyst")
+        self.stop("architect")
+
+    def test_attach_after_both_assessments_counts_neither(self):
+        self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
+        self.typed("v2-spec", "Greet the caller")
+        self.stop("analyst")
+        self.stop("architect")
+        self.flow("attach", "001-greeting")
+        self.assertIn("v2-analyst", self.needs())
+        self.assertIn("v2-architect", self.flow_refused("next"))
+        self.assertEqual([p.name for p in (self.root / "specs").iterdir()], ["001-greeting"])
+
+    def test_a_changed_baseline_invalidates_the_assessments(self):
+        self.assessed()
+        self.edit_spec("Status: Draft", "Status: Draft")
+        self.assertNotIn("v2-analyst", self.needs())
+        self.edit_spec("One function.", "Two functions.")
+        self.assertIn("v2-analyst", self.flow_refused("next"))
+        self.assertIn("changed", self.needs())
+
+    def test_a_change_while_an_assessor_runs_rejects_its_report(self):
+        self.spec_run()
+        self.stop("architect")
+        ids = self.launch("analyst", background=True)
+        self.edit_spec("One function.", "Two functions.")
+        self.hand_back(ids, native.assessment("about one function"))
+        self.delivered(ids)
+        self.assertIn("v2-analyst", self.flow_refused("next"))
+        self.assertIn("rejected", self.history())
+        self.assertNotIn("analyst", self.state().get("assessments", {}))
+
+    def test_results_of_an_earlier_run_do_not_count(self):
+        self.assessed()
+        self.typed("v2-stop", "abort")
+        self.typed("v2-spec", "Greet the caller")
+        self.flow("attach", "001-greeting")
+        self.assertIn("v2-analyst", self.flow_refused("next"))
+
+    def test_an_invalid_later_report_keeps_the_accepted_one(self):
+        self.assessed()
+        before = self.state()["assessments"]["analyst"]["digest"]
+        ids = self.launch("analyst", turn="p2")
+        self.stopped(ids, "")
+        self.result(ids)
+        self.assertEqual(self.state()["assessments"]["analyst"]["digest"], before)
+        self.assertIn("rejected", self.history())
+        self.assertEqual(self.flow("next")["phase"], "mediate")
+
+    def test_duplicate_events_change_nothing(self):
+        self.spec_run()
+        ids = self.launch("analyst", background=True)
+        text = native.assessment()
+        for _ in range(2):
+            self.hand_back(ids, text)
+            self.delivered(ids)
+            self.flow("status")
+            self.stopped(ids, None, mode="auto")
+        first = self.state()
+        self.stopped(ids, None, mode="auto")
+        self.result(ids, status="async_launched")
+        self.flow("status")
+        self.assertEqual(self.state(), first)
+        self.assertEqual([r["role"] for r in first["roles"]], ["analyst"])
+
+    def test_a_replacement_is_recorded(self):
+        self.assessed()
+        self.stop("analyst", native.assessment("a second view"))
+        self.assertIn("replaced", self.history())
+        self.assertNotIn("a second view", json.dumps(self.state()["history"]))  # no report text
+
+    def test_a_record_of_2_0_0_does_not_satisfy_a_gate(self):
+        self.assessed()
+        state = self.state()
+        state["assessments"] = {r: {"agent_id": "old", "lines": [], "digest": "0" * 64}
+                                for r in ("analyst", "architect")}
+        state["phase"] = "mediate"
+        (self.root / ".ai-dev-state/session.json").write_text(json.dumps(state), encoding="utf-8")
+        self.assertIn("v2-analyst", self.flow_refused("next"))
+
+
+class ReviewIntegrityTest(delivery.DeliveryCase):
+    def change(self):
+        self.write("src/greet.py", "def hello():\n    return 'hi'  # changed\n")
+
+    def test_a_change_during_review_keeps_findings_and_no_approval(self):
+        for role in ("reviewer", "security"):
+            with self.subTest(role=role):
+                self.review_run()
+                if role == "security":
+                    self.flow("select", "security", "handles input")
+                ids = self.launch(role, background=True)
+                self.change()
+                report = native.review([native.finding("F-9")]) if role == "reviewer" else native.review(
+                    [native.finding("S-9")])
+                self.hand_back(ids, report)
+                self.delivered(ids)
+                self.assertIn("open", [f["status"] for f in json.loads(json.dumps(
+                    self.flow("diff")["open_findings"]))])
+                self.assertIn("v2-reviewer", self.flow_refused("next"))
+                self.typed("v2-stop", "abort")
+
+    def test_protected_findings_survive_later_reports(self):
+        self.review_run()
+        self.flow("select", "security", "handles input")
+        self.stop("reviewer", native.review([native.finding("F-1", level="must", severity="high")]))
+        self.stop("security", native.review([native.finding("S-1", level="should", severity="low")]))
+        self.stop("reviewer", native.review([]))  # omits both
+        self.stop("reviewer", native.review([native.finding("F-1", level="may", severity="low"),
+                                             native.finding("S-1", level="may", severity="low")]))  # lowers
+        self.stop("security", native.review([native.finding("F-1", level="advisory", severity="low",
+                                                            status="closed")]))  # reuses the id
+        rows = {f["id"]: f for f in self.state()["review"]["findings"]}
+        self.assertEqual((rows["F-1"]["status"], rows["F-1"]["level"], rows["F-1"]["severity"]),
+                         ("open", "must", "high"))
+        self.assertEqual((rows["S-1"]["status"], rows["S-1"]["level"]), ("open", "should"))
+        self.assertIn("lowering refused", self.history_text())
+        # The reviewer still closes a finding with an explicit status.
+        self.stop("reviewer", native.review([native.finding("F-1", status="closed")]))
+        self.assertEqual(self.state()["review"]["findings"][0]["status"], "closed")
+
+    def history_text(self):
+        return json.dumps(self.state().get("history", []))
+
+    def test_an_undelivered_security_result_blocks_the_review_gate(self):
+        self.review_run()
+        self.stop("reviewer", native.review())
+        self.flow("select", "security", "handles input")
+        ids = self.launch("security")
+        self.hand_back(ids, native.review([native.finding("S-1")]))
+        self.result(ids, handback="withheld")
+        self.assertIn("v2-security", self.flow_refused("next"))
+        again = self.launch("security", turn="p2")
+        self.stopped(again, native.review([]))
+        self.result(again)
+        self.assertEqual(self.flow("next")["status"], "completed")
+
+    def test_a_pending_security_invocation_blocks(self):
+        self.review_run()
+        self.stop("reviewer", native.review())
+        self.flow("select", "security", "handles input")
+        self.launch("security", background=True)
+        self.assertIn("v2-security", self.flow_refused("next"))
