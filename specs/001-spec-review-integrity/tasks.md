@@ -1,9 +1,11 @@
 # Work remaining
 
-- [ ] T-01 Reproduce empty results and duplicate roles (AC-001–002).
-- [ ] T-02 Reproduce attachment and stale inputs (AC-003–004).
-- [ ] T-03 Diagnose delivery with synthetic native fixtures (AC-007, AC-010).
-- [ ] T-04 Implement report validation and input binding (AC-001–004).
-- [ ] T-05 Require traceable mediation and safe checkpoint recovery (AC-005–006, AC-009).
-- [ ] T-06 Update CLI and orchestration guidance (AC-008).
-- [ ] T-07 Run regression and native checks, record evidence and request independent review (AC-001–010).
+- [x] T-01 Reproduce empty results, attachment, stale inputs and missing comparison on the engine (F-01 to F-03, F-05).
+- [x] T-02 Diagnose delivery with a synthetic native probe (F-04).
+- [ ] T-03 Verify the open delivery cases listed in plan.md.
+- [ ] T-04 Permit and capture the handback; install and check the hook (AC-007, AC-010 to AC-012).
+- [ ] T-05 Implement report validation and input binding (AC-001 to AC-004).
+- [ ] T-06 Require traceable comparison and safe recovery (AC-005, AC-006, AC-009).
+- [ ] T-07 Update CLI and orchestration guidance (AC-008).
+- [ ] T-08 Add the pasted command warning and test it in the CLI and VS Code (AC-013).
+- [ ] T-09 Run regression and native checks, record evidence and request independent review.
