@@ -136,3 +136,7 @@ E01 evidence: inspected both tracked layouts and default heads, legacy execution
 and review rules, marketplace metadata, usage reporting, and starter conventions.
 Architecture and backlog are documentation-only. Implementation and runtime
 tests do not count as executed in E01.
+
+## Post-release follow-up
+
+- [ ] [Warn about unexpanded Claude Code commands](https://github.com/thalleslima8/my-skills/issues/3). Verify typed and pasted input in the CLI and VS Code. Keep the warning advisory. Preserve workflow and approval state. See [CLI troubleshooting](../../cli/README.md#when-a-v2-command-does-not-start-a-run).
