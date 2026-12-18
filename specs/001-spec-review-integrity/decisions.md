@@ -42,8 +42,16 @@ Outcome: option C was not viable under the VS Code entry point. Option D is adop
 
 - D-13: Lock the run state with an operating system file lock (`session.flock`) around each read, change and write. The lock ends with its process, so no stale lock rule is necessary. A wait is bounded to 30 seconds. A failed write leaves no record, so the gate stays blocked.
 - D-14: Bind at `SubagentStart` by launch order and let the launch result correct the binding. This does not refuse a second launch of a role in one prompt, so the guard adds no new restriction on launches.
-- D-15: A role that reuses the finding ID of another role gets a new ID with the role as suffix. No protected finding is overwritten.
-- D-16: A gate that reads security results requires the latest security invocation to be accepted.
+- D-15: Replaced by D-22.
+- D-16: Replaced by D-21.
 - D-17: Permit `reassess` in every phase of a specification run, not only in mediate. A 2.0.0 run can already be in draft or approval (found in native validation).
 - D-18: Do not permit the handback for a subagent that this run did not launch, such as one started before the run.
 - D-19: A record without ticket data, such as one written by 2.0.0, does not satisfy a gate.
+
+## Final independent review of 78755c6: three blockers
+
+The review reproduced R4 (delivered content not compared), R5 (a reviewer result that did not count, or a pending parallel launch, left the gate open) and R6 (a reused finding ID replaced and closed a protected finding). The maintainer authorized the fixes.
+
+- D-20 (R4): Compare the delivered text with the evaluated text in the adapter. The core receives a `matches` test. Permit only inserted backslashes, as probes showed.
+- D-21 (R5): Every reviewer and security invocation that no later prompt superseded must be accepted, or be replaced by one launched after its rejection. Every pending invocation of any role blocks. Cost: after a report that can never arrive, the role cannot be relaunched in the same prompt; `/v2-resume` is necessary.
+- D-22 (R6): A finding is its ID, rule and location, for every role.

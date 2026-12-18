@@ -50,7 +50,7 @@ The native results are in evidence.md. The following stay unverified:
 
 ## Delivery confirmation (D-12, option D)
 
-Foreground launches confirm through the launch result. Background launches confirm through the delivery record that the harness writes in the main transcript. The reader is part of the Claude Code adapter; the core receives neutral receipts. The transcript format is not a stable interface: if it changes, gates stay blocked. Option A stays the documented fallback for the maintainer and the framework never sets it.
+Foreground launches confirm through the launch result. Background launches confirm through the delivery record that the harness writes in the main transcript. Both carry the delivered text, which must be the evaluated text (D-20). The reader is part of the Claude Code adapter; the core receives neutral receipts. The transcript format is not a stable interface: if it changes, gates stay blocked. Option A stays the documented fallback for the maintainer and the framework never sets it.
 
 ## Limits
 

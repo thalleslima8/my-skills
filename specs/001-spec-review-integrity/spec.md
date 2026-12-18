@@ -56,7 +56,7 @@ A valid assessment has one fenced `json` block with an `assessment` object. `out
 1. When the guard permits a role launch, it opens a ticket: tool use ID, role, run, phase, session ID, prompt ID and reviewed inputs.
 2. `SubagentStart` binds the agent ID to the oldest unbound ticket with the same role, session ID and prompt ID. This binding by order is provisional, because the event has no launch tool use ID.
 3. The `PostToolUse` event of the launch tool is authoritative: it names the agent of the tool use ID. It confirms the binding or exchanges two bindings of the same role. An agent of another role or an agent that does not match confirms nothing. A background launch reports this at launch.
-4. A launch of the same role in a later prompt supersedes the earlier tickets. Parallel launches in one prompt stay valid.
+4. A launch of the same role in a later prompt supersedes the earlier tickets. Parallel launches in one prompt stay valid, and each of them stays relevant.
 5. A record satisfies a gate only when its binding is confirmed and its delivery is confirmed. A provisional delivery never satisfies a gate.
 
 Missing or different identifiers reject the delivery. The orchestrator, the brief and the report text are never a source of identity.
@@ -72,7 +72,7 @@ Reviewed inputs are captured at launch: the run, the request, the specification 
 | Permission mode | Report | Delivery confirmation |
 |---|---|---|
 | auto | The message of a successful handback call. The stop message is never accepted. | A harness-written confirmation for the same agent ID and handback call ID |
-| default, acceptEdits, dontAsk, plan | The stop message, when the agent made no handback call. Otherwise the auto rule applies. | The confirmed binding |
+| default, acceptEdits, dontAsk, plan | The stop message, when the agent made no handback call. Otherwise the auto rule applies. | The confirmed binding. The result of a completed foreground launch must also carry the same text |
 | any other | None | None |
 
 A harness-written confirmation is one of:
@@ -82,7 +82,11 @@ A harness-written confirmation is one of:
 
 A confirmation that carries a warning, a `flagged` mark or a `withheld` outcome rejects the report. Text in a prompt or in message content is never a confirmation. A missing or unreadable transcript confirms nothing.
 
-While an invocation of a role whose result a gate reads is pending, the gate stays blocked. A later launch of the same role supersedes it.
+The text that the confirmation carries (`handbackReport.text`, `handbackReportText` or the launch result content) must be the text that the gate evaluates. Absent or different text rejects the report. The only permitted difference is the neutralization that probes observed: a backslash that the harness inserts after `<` of a tag or in `Human:`. For the stop message, outer white space and the harness note block before the content are also ignored.
+
+While a relevant invocation of a role whose result a gate reads is pending, the gate stays blocked. A later launch of the same role supersedes it only from a later prompt. `/v2-resume` gives a later prompt when a report cannot arrive.
+
+For reviewer and security, a relevant invocation whose result did not count also blocks the review and delivery gates. A later accepted invocation that was launched after the rejection replaces it. An invocation that ran at the same time does not. A superseded invocation that delivers late adds its findings, and it approves and closes nothing.
 
 ### Repeated delivery and evidence integrity
 
@@ -90,7 +94,9 @@ A repeated event with the same tool use ID and content changes nothing. A later 
 
 A comparison is valid only while both report digests that it names are the current accepted ones.
 
-A protected finding is open and is critical, MUST or raised by the security role. A later report that omits it, lowers its severity or level, or reuses its ID does not remove it. Only the role that the current rules authorize closes it, with an explicit status in an accepted report for the current content. A user exception keeps its current rules.
+A finding is identified by its ID, rule and location. A row with a used ID and another rule or location is a different finding: it gets the ID with the role as suffix, and as a closure it changes nothing. This applies to every role, also to the role that raised the first finding.
+
+A protected finding is open and is critical, MUST or raised by the security role. A later report that omits it, lowers its severity or level, or reuses its ID does not remove it. Only the role that the current rules authorize closes it, with an explicit status for that ID, rule and location in an accepted report for the current content. A user exception keeps its current rules.
 
 ### Other rules
 
@@ -132,6 +138,9 @@ The pasted command warning ignores commands inside code blocks, quotations and o
 - AC-026 [MUST] (REQ-008, REQ-010): Given two different roles launched in parallel, when both deliver, then both count and neither launch is refused.
 - AC-027 [MUST] (REQ-005): Given no active run, when agents are launched in the background or foreground, then the framework refuses nothing and records nothing.
 - AC-028 [MUST] (REQ-002, REQ-011): Given a pending or undelivered reviewer or security invocation, when the review gate runs, then it stays blocked.
+- AC-029 [MUST] (REQ-005, REQ-008): Given a confirmation whose delivered text is absent, truncated or different from the report, when a flow command runs, then the report does not count.
+- AC-030 [MUST] (REQ-002, REQ-011): Given accepted reviewer or security evidence, when another relevant invocation of that role is pending or did not count, then the review and delivery gates stay blocked and the earlier evidence is kept.
+- AC-031 [MUST] (REQ-011): Given a finding, when any role reports its ID with another rule or location, open or closed, then the first finding does not change.
 
 ## Dependencies
 

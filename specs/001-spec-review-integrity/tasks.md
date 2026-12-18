@@ -8,5 +8,8 @@
 - [x] T-05 Implement report validation and input binding (AC-001 to AC-004, AC-014, AC-015, AC-018, AC-019, AC-021).
 - [x] T-06 Require traceable comparison and safe recovery (AC-005, AC-006, AC-009, AC-020).
 - [x] T-07 Update CLI and orchestration guidance (AC-008).
+- [x] T-11 Compare delivered and evaluated content (R4, AC-029).
+- [x] T-12 Require every relevant reviewer and security invocation (R5, AC-030).
+- [x] T-13 Identify findings by ID, rule and location (R6, AC-031).
 - [ ] T-08 Add the pasted command warning and test it in the CLI and VS Code (AC-013). Done and tested natively with `claude -p`; the VS Code extension interface is not tested.
 - [ ] T-09 Run regression and native checks, record evidence and request independent review. Regression and native checks are recorded in evidence.md; the independent review is pending.
