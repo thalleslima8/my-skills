@@ -423,6 +423,8 @@ def launch_inputs(root, state, role):
     inputs = reviewed_inputs(root, state)
     if role in {"reviewer", "security"}:
         inputs["content"] = snapshot(root, state)
+        # What the role had seen: parallel launches measure a late finding from the same point.
+        inputs["base"] = state.get("review", {}).get("seen", {}).get(role)
     return inputs
 
 
@@ -586,7 +588,7 @@ def _record(root, state, ticket, role, message):
         if role in {"reviewer", "security"} and "review" in value:
             try:
                 state["review"] = merge_review(root, state, value["review"], role, content,
-                                               ticket=ticket["call"], stale=stale)
+                                               ticket=ticket, stale=stale)
             except (Refused, KeyError, TypeError, AttributeError) as error:
                 return str(error)
         if role == "architect" and "deviations" in value and state.get("review"):
@@ -645,14 +647,31 @@ def _place(finding):
     return str(finding["rule"]).strip(), str(finding["location"]).strip()
 
 
-def merge_review(root, state, review, role, content, *, ticket="", stale=False):
+def _current(reports):
+    """The reports that no other one replaces. A report replaces those recorded before its launch.
+
+    `index` is the launch order. `until` is the number of launches when the report was recorded.
+    Parallel launches never replace one another, so the delivery order does not count.
+    """
+    return [old for old in reports if not any(new["index"] >= old["until"] for new in reports)]
+
+
+def _criterion_rank(row):
+    """The worst is the highest. The gate reads a pass without a reference as missing."""
+    weak = row["status"] == "missing" or row["status"] == "pass" and not row["reference"]
+    return 2 if row["status"] == "fail" else int(weak), row["reference"]
+
+
+def merge_review(root, state, review, role, content, *, ticket, stale=False):
     """Full review first, then delta: open findings stay open until a review closes them.
 
     A `stale` result, for content that changed after the launch, only adds findings.
     """
     previous = state.get("review")
+    call, rows = ticket["call"], delivery.tickets(state)
+    index, until = rows.index(ticket), len(rows)
     seen = dict((previous or {}).get("seen", {}))
-    base = seen.get(role)
+    base = ticket["inputs"].get("base", seen.get(role))
     delta = flowpolicy.snapshot_delta(base, content) if base is not None else None
     touched = set().union(*delta.values()) if delta else set()
     seen[role] = content
@@ -676,30 +695,56 @@ def merge_review(root, state, review, role, content, *, ticket="", stale=False):
         old = known.get(name)
         if name != given and old is None:
             if status == "closed":
-                note(state, "closure refused", role, ticket, f"{given} has another rule or location; it stays")
+                note(state, "closure refused", role, call, f"{given} has another rule or location; it stays")
                 continue
-            note(state, "finding id reused", role, ticket, f"{given} is kept; the new finding is {name}")
+            note(state, "finding id reused", role, call, f"{given} is kept; the new finding is {name}")
         if status == "closed" and (stale or role != "reviewer"):
             status = old["status"] if old else "open"
         # A new finding outside the delta of a later review is late: critical and MUST still block.
         late = old["late"] if old else base is not None and row["location"].split(":")[0] not in touched
         new = {k: str(row[k]) for k in ("severity", "level", "rule", "location", "evidence", "correction")}
+        reports = list((old or {}).get("reports", []))
+        if old and any(index < r["until"] for r in reports):  # parallel to an earlier report
+            late = old["late"] and (base is not None and row["location"].split(":")[0] not in touched)
+        reports.append({"index": index, "until": until, "status": status,
+                        "severity": new["severity"], "level": new["level"]})
+        current = _current(reports)
+        if status == "closed" and any(r["status"] == "open" for r in current):
+            note(state, "closure refused", role, call, f"{name} stays open in a parallel review")
+        status = "open" if any(r["status"] == "open" for r in current) else "closed"
+        for field, order in (("severity", SEVERITIES), ("level", LEVELS)):
+            new[field] = min((r[field] for r in current), key=order.index)
         if old and _protected(old):
             for field, order in (("severity", SEVERITIES), ("level", LEVELS)):
                 if order.index(new[field]) > order.index(old[field]):
-                    note(state, "lowering refused", role, ticket, f"{name} keeps {field} {old[field]}")
+                    note(state, "lowering refused", role, call, f"{name} keeps {field} {old[field]}")
                     new[field] = old[field]
-        known[name] = {**(old or {"raised_by": role}), **new, "id": name, "status": status, "late": late}
+        known[name] = {**(old or {"raised_by": role}), **new, "id": name, "status": status, "late": late,
+                       "reports": reports}
     if stale:
         kept = previous or {"kind": "full", "snapshot": None, "criteria": {}, "reviewed": None, "baseline": content}
         return {**kept, "seen": dict((previous or {}).get("seen", {})), "findings": list(known.values()),
                 "by": sorted(set((previous or {}).get("by", []))), "bound": kept.get("bound", False)}
-    criteria = dict(previous["criteria"]) if previous and previous["snapshot"] == content else {}
+    same = previous is not None and previous["snapshot"] == content
+    evaluations = list(previous.get("evaluations", [])) if same else []
+    if same and not evaluations and previous["criteria"]:  # a record of an earlier release
+        evaluations = [{"index": -1, "until": 0, "ticket": "", "criteria": previous["criteria"]}]
+    found = {}
     for row in review.get("criteria", []) if role == "reviewer" else []:
         if row.get("status") not in {"pass", "fail", "missing"}:
             raise Refused("a criterion status is pass, fail or missing")
-        criteria[str(row["id"])] = {"status": row["status"], "reference": str(row.get("reference", ""))}
-    return {"seen": seen, "kind": "delta" if base is not None else "full", "snapshot": content, "findings": list(known.values()),
+        entry = {"status": row["status"], "reference": str(row.get("reference", ""))}
+        name = str(row["id"])
+        found[name] = max(found.get(name, entry), entry, key=_criterion_rank)
+    if found:
+        evaluations.append({"index": index, "until": until, "ticket": call, "criteria": found})
+        note(state, "criteria", role, call, ", ".join(f"{k}={v['status']}" for k, v in sorted(found.items())),
+             sha(json.dumps(content, sort_keys=True).encode()))
+    criteria = {}
+    for name in sorted({k for e in evaluations for k in e["criteria"]}):
+        current = _current([e for e in evaluations if name in e["criteria"]])
+        criteria[name] = max((e["criteria"][name] for e in current), key=_criterion_rank)
+    return {"evaluations": evaluations, "seen": seen, "kind": "delta" if base is not None else "full", "snapshot": content, "findings": list(known.values()),
             "criteria": criteria, "by": sorted(set((previous or {}).get("by", [])) | {role}), "bound": True,
             "reviewed": content if role == "reviewer" else (previous or {}).get("reviewed"),
             "baseline": previous["baseline"] if previous else content}

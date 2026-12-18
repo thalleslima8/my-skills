@@ -25,5 +25,8 @@ Triage every pending pull request comment against the register before a fix requ
 ## Finding identity
 A finding is its `id`, `rule` and `location`. To update or close a known finding, repeat all three exactly as `ai-dev flow diff` gives them, and put a new position in `evidence`. An `id` with another rule or location is a different finding: it gets a new `id`, and a closure that does not match closes nothing.
 
+## Parallel reviews
+Reviews are parallel when one is launched before the result of the other is recorded. For the same content, the worst criterion result stays (`fail`, then `missing`, then `pass`), a finding that one of them reports open stays open, and its highest severity and level stay. The delivery order does not count. To resolve a failure, correct the content and launch the review again.
+
 ## Rounds
 A delta review confirms each open finding across the whole change and looks for new ones in the fix diff only. A late non-critical SHOULD or MAY finding does not block. Allow two fix rounds; a third failed gate stops the run. One arbitration round settles a contested finding; arbitration cannot waive a MUST. After the gate, run at most one polish round.
