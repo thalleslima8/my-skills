@@ -146,20 +146,47 @@ The VS Code text box was not tested.
 
 The repository version metadata was not changed; the 2.0.2 label existed only in the disposable release copy. In one fixture, a stale `build/` directory in the copied release source made `pip` install an older CLI. The repository has no such directory.
 
-Not run natively: flagged or withheld auto mode review; interactive CLI or extension interface; Linux; task, bugfix, review and pr-feedback workflows; architect deviation; foreground-only confirmation in the installed framework.
+Not run natively at this stage: flagged or withheld auto mode review; interactive CLI or extension interface; Linux; task, bugfix, review and pr-feedback workflows; architect deviation; foreground-only confirmation in the installed framework (run later, see the final review section).
+
+## Final review blockers R4 to R6
+
+2026-12-18, Claude Code 2.1.352, Windows 11, `claude -p`, VS Code entry, disposable projects, probe hooks only, a synthetic echo agent. Framework not installed.
+
+| Case | Observed delivered text |
+|---|---|
+| auto, outer blank lines and spaces, tab, non-ASCII | Equal to the handback message in the foreground result and in the background record. |
+| auto, 43,499 characters | Equal in both. No truncation at this size. |
+| auto, lines that imitate harness tags and a turn (`system-reminder`, `teammate-message`, `channel`, `task-notification`, `function_results`, `Human:`) | A backslash inserted after `<` or `</`, and `Human\:`. `<b>`, `</div>` and `<=` unchanged. No `flagged` mark and no `handbackNote`. |
+| default, foreground | Launch result content: an optional `[harness: ...]` note block, then the neutralized report. The stop message has no outer white space; the content can have it. |
+| default, background | No structured content; the report is in message text only. |
+
+Before the fixes, the new regression tests failed on 78755c6: 31 failures and 1 error in 46 tests.
+
+### With the framework installed, after the fixes
+
+Candidate: a disposable clone at 1bd1de9 plus one fixture-only commit with the version label 2.0.2. Model Sonnet 5.5 for every role. The approval line was fixture input typed by the probe.
+
+| Case | Outcome |
+|---|---|
+| `/v2-spec`, auto, VS Code entry (background) | Pass. Both reports confirmed with content comparison; comparison recorded; approval. |
+| `/v2-feature`, auto, VS Code entry | Pass. Architect, developer (2), tester, reviewer and security accepted and confirmed; review bound; AC-001 pass; phase deliver. The developer stopped once for an undeclared checklist; a fixture answer waived it. |
+| `/v2-spec`, default, CLI entry, background tasks disabled | Pass. Two foreground results; stop messages match the result content. |
+| `/v2-spec`, auto, CLI entry, background tasks disabled | Pass. Two foreground results with handback `send`; delivered text matches. |
+
+Not run natively: a rejected content comparison, a pending or withheld reviewer or security launch, and a reused finding ID. These are simulated only.
 
 ## Regression
 
-Local, Windows 11, Python 3.13, 2026-12-18.
+Local, Windows 11, Python 3.13, 2026-12-18, after the fixes of R4 to R6.
 
 | Suite | Result |
 |---|---|
-| `tests/v2` | 424 run, OK, 8 skipped (symlink tests among them: no privilege on this host) |
+| `tests/v2` | 438 run, OK, 8 skipped (symlink tests among them: no privilege on this host) |
 | `plugins/workflow/skills/api/tests` | 147 run, OK, 9 skipped |
 | `tests/isolation` | 7 skipped: not run on this host |
 | `scripts/legacy_guard.py check` | legacy surface matches the lock (39 files) |
 
-The `tests/v2` run started before the commit of the `doctor` hook report finished; that change also ran in targeted tests. CI runs the final commit.
+These results are for the code of e4d3dea. CI runs the final commit.
 
 ## Acceptance coverage
 
@@ -178,5 +205,8 @@ Simulated tests are in `tests/v2`. "Native" refers to the table above. Each crit
 | AC-012 | test_native_workflow: settings, rollback, drift, doctor | upgrade from 2.0.0 (doctor hook report added after that run) |
 | AC-013 | test_prompt_warning | blank lines before the command |
 | AC-015, AC-018, AC-019, AC-021, AC-028 | test_spec_review: change during review, later invalid report, duplicate events, protected findings, pending or undelivered security | not run |
+| AC-029 | test_delivery: divergent, absent, truncated, extended and neutralized text on both handback paths; foreground stop result | successful confirmation; neutralization probes |
+| AC-030 | test_spec_review: InvocationGateTest, reviewer and security | not run |
+| AC-031 | test_spec_review: FindingIdentityTest | not run |
 | AC-022, AC-026 | test_state_concurrency, test_delivery: parallel roles and order of binding | two assessors in parallel |
 | AC-027 | test_delivery: no run | background agent with no run state |
