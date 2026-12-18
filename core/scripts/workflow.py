@@ -7,6 +7,7 @@ project commands and harness hook events, never from a model statement.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import functools
 import hashlib
 import json
 import os
@@ -15,9 +16,10 @@ import re
 import shutil
 import subprocess
 
+import delivery
 import flowpolicy
 import specs
-from runtime import (CORE, atomic_write, delivery_errors, migration_safe_path, schema_check,
+from runtime import (CORE, atomic_write, delivery_errors, locked, migration_safe_path, schema_check,
                      state_read, state_write)
 
 LIMITS = {"mediation": 2, "review_fix": 2, "ci_fix": 2, "polish": 1, "ci_rerun": 1}
@@ -36,6 +38,15 @@ TRIAGE_SHAPE = ('{"fix_request": [{"id": "c1", "kind": "change|reply-only|contra
 
 class Refused(ValueError):
     """A gate refused the operation. The message says what is missing."""
+
+
+def transaction(function):
+    """One read, change and write of the run state at a time, across processes (REQ-010)."""
+    @functools.wraps(function)
+    def wrapper(root, *args, **kwargs):
+        with locked(root):
+            return function(root, *args, **kwargs)
+    return wrapper
 
 
 def definitions():
@@ -177,9 +188,13 @@ def phase_of(state):
     raise Refused("unknown phase in the checkpoint: " + state["phase"])
 
 
+NO_SPEC = ("create the specification folder with `ai-dev spec new <name>`, or attach an existing draft with "
+           "`ai-dev flow attach <id>`")
+
+
 def load_spec(root, state):
     if not state.get("spec_id"):
-        raise Refused("the run has no specification; create one with `ai-dev spec new`")
+        raise Refused("the run has no specification; " + NO_SPEC)
     return specs.parse(specs.read_spec(root, state["spec_id"]))
 
 
@@ -260,6 +275,7 @@ def _states_file(request, path):
 
 # Start, stop and resume: called from the hook of a typed command ------------
 
+@transaction
 def start(root, entry, argument, *, session_id):
     if entry not in definitions() or entry == "resume":
         raise Refused("unknown workflow")
@@ -301,6 +317,7 @@ def _settle(root, spec_id):
         specs.set_status(root, spec_id, "Approved")
 
 
+@transaction
 def suspend(root, *, abort=False):
     state, digest = load(root)
     if not state or state["status"] not in {"active", "suspended"}:
@@ -309,6 +326,7 @@ def suspend(root, *, abort=False):
     return state
 
 
+@transaction
 def resume(root):
     """Restore the original workflow from the checkpoint. No chat history is needed."""
     state, digest = load(root)
@@ -323,6 +341,7 @@ def resume(root):
     return state
 
 
+@transaction
 def attach(root, spec_id):
     state, digest = require(root)
     if state.get("spec_id"):
@@ -336,6 +355,7 @@ def attach(root, spec_id):
     save(root, {**state, "spec_id": spec_id}, digest)
 
 
+@transaction
 def branch(root):
     """Move the run to its own flow/<date> branch when it sits on the default branch."""
     state, digest = require(root)
@@ -360,6 +380,7 @@ def participants(state):
     return set(entry["mandatory"]) | set(entry["conditional"])
 
 
+@transaction
 def select(root, role, reason):
     state, digest = require(root)
     if role not in definitions()[state["entry"]]["conditional"]:
@@ -376,10 +397,13 @@ def _lines(text):
 def leaks_assessment(state, role, prompt):
     """True when a brief for one first assessor carries text of the other one."""
     other = {"analyst": "architect", "architect": "analyst"}.get(role)
-    seen = state.get("assessments", {}).get(other)
-    if not seen or state["entry"] != "spec" or state["phase"] != "assess":
+    if not other or state["entry"] != "spec" or state["phase"] != "assess":
         return False
-    return bool(_lines(prompt) & set(seen["lines"]))
+    seen = set(state.get("assessments", {}).get(other, {}).get("lines", []))
+    for ticket in state.get("tickets", []):  # a report that is not settled yet also counts
+        if ticket["role"] == other and ticket["report"]:
+            seen |= _lines(ticket["report"]["text"])
+    return bool(_lines(prompt) & seen)
 
 
 def _blocks(message):
@@ -392,39 +416,240 @@ def _blocks(message):
             yield value
 
 
-def record_role(root, role, message, *, agent_id, transcript=None, main_transcript=None):
-    """SubagentStop: the role ran in its own context. Its structured result is taken from it."""
+# Delivery events. The harness adapter gives the identifiers; delivery.py decides what counts.
+
+def launch_inputs(root, state, role):
+    """What the role is asked to judge, taken when it is launched."""
+    inputs = reviewed_inputs(root, state)
+    if role in {"reviewer", "security"}:
+        inputs["content"] = snapshot(root, state)
+    return inputs
+
+
+def reviewed_inputs(root, state):
+    """Lifecycle status and other metadata are outside the baseline digest."""
+    return {"run": state["run_id"], "request": sha(state["request"].encode()), "spec": state.get("spec_id"),
+            "baseline": specs.baseline_digest(specs.read_spec(root, state["spec_id"]))
+            if state.get("spec_id") else None}
+
+
+def note(state, event, role, ticket, reason="", value=None):
+    """Auditable history: identifiers, digests and reasons. Never report text."""
+    row = {"at": now(), "event": event, "role": role, "phase": state["phase"], "ticket": ticket, "reason": reason}
+    if value:
+        row["digest"] = value
+    state.setdefault("history", []).append(row)
+
+
+def _active(root):
     state, digest = load(root)
-    if not state or state["status"] != "active":
+    return (state, digest) if state and state["status"] == "active" else (None, None)
+
+
+def _commit(root, state, digest):
+    """Apply every report that is complete now, then save once."""
+    problems = [_apply(root, state, t) for t in delivery.tickets(state) if delivery.ready(t)]
+    for ticket in delivery.tickets(state):
+        key = [ticket["reason"], (ticket["report"] or {}).get("digest")]
+        if ticket["reason"] and ticket.get("noted") != key:
+            ticket["noted"] = key
+            note(state, "rejected", ticket["role"], ticket["call"], ticket["reason"], key[1])
+    save(root, state, digest)
+    return "; ".join(p for p in problems if p) or None
+
+
+@transaction
+def open_launch(root, *, call_id, role, session_id, turn_id, transcript):
+    state, digest = _active(root)
+    if state:
+        delivery.open_ticket(state, call_id=call_id, role=role, session_id=session_id, turn_id=turn_id,
+                             transcript=transcript, inputs=launch_inputs(root, state, role))
+        save(root, state, digest)
+
+
+@transaction
+def agent_started(root, *, agent_id, role, session_id, turn_id):
+    state, digest = _active(root)
+    if state:
+        delivery.bind(state, agent_id=agent_id, role=role, session_id=session_id, turn_id=turn_id)
+        save(root, state, digest)
+
+
+@transaction
+def agent_launched(root, *, call_id, agent_id, rejected, receipt, final=None):
+    """The result of the launch tool: the authoritative link between the call and the agent."""
+    state, digest = _active(root)
+    if not state:
         return None
-    content = snapshot(root, state)
-    state["roles"] = state["roles"] + [{"role": role, "phase": state["phase"], "agent_id": agent_id,
-                                        "at": now(), "content": sha(json.dumps(content, sort_keys=True).encode())}]
+    ticket = delivery.launched(state, call_id, agent_id)
+    if ticket and rejected:
+        delivery.reject_delivery(state, ticket, rejected)
+    elif ticket and receipt:
+        delivery.confirm(state, **receipt)
+    elif ticket and final:
+        delivery.check_final(state, ticket, final)
+    return _commit(root, state, digest)
+
+
+@transaction
+def handback(root, *, agent_id, role, session_id, call_id, text):
+    """PreToolUse of the handback: permit it only for the launch it belongs to, and keep the report."""
+    state, digest = _active(root)
+    if not state:
+        return None
+    reason = delivery.handback_refusal(state, agent_id=agent_id, role=role.removeprefix("v2-"),
+                                       session_id=session_id)
+    if reason is None:
+        delivery.attempted(state, agent_id, call_id, text)
+        save(root, state, digest)
+    return reason
+
+
+@transaction
+def handback_delivered(root, *, agent_id, call_id):
+    state, digest = _active(root)
+    if not state:
+        return None
+    delivery.sent(state, agent_id, call_id)
+    return _commit(root, state, digest)
+
+
+@transaction
+def record_role(root, role, message, *, agent_id, stop_is_report, transcript=None, main_transcript=None):
+    """SubagentStop. The message is a report only in a permission mode without handback."""
+    state, digest = _active(root)
+    if not state:
+        return None
     for name, phase, path in ((role, state["phase"], transcript), ("orchestrator", "run", main_transcript)):
         entry = f"{name}|{phase}|{path}"
         if path and not any(t.endswith("|" + path) for t in state.get("transcripts", [])):
             state["transcripts"] = state.get("transcripts", []) + [entry]
-    if role in {"analyst", "architect"} and state["phase"] == "assess":
-        state.setdefault("assessments", {})[role] = {"agent_id": agent_id, "lines": sorted(_lines(message or ""))[:200],
-                                                    "digest": sha((message or "").encode())}
-    problem = None
+    if stop_is_report:
+        delivery.stopped(state, agent_id, message)
+    return _commit(root, state, digest)
+
+
+def waiting_transcripts(root):
+    """Transcripts that can still confirm a delivery."""
+    state, _ = _active(root)
+    return sorted({t["transcript"] for t in (state or {}).get("tickets", [])
+                   if t["transcript"] and t["status"] == "open" and t["report"]
+                   and t["report"]["source"] == "handback" and not t["report"]["confirmed"]})
+
+
+@transaction
+def confirm(root, receipts):
+    state, digest = _active(root)
+    if not state or not receipts:
+        return None
+    for receipt in receipts:
+        delivery.confirm(state, **receipt)
+    return _commit(root, state, digest)
+
+
+def _apply(root, state, ticket):
+    """Record the result of one confirmed report. Return a problem text, or None."""
+    report = ticket["report"]
+    message, role = report["text"], ticket["role"]
+    report["used"], report["text"] = True, ""
+    if not (message or "").strip() or len(message) > delivery.REPORT_LIMIT:
+        problem = "the report is empty or too large"
+    else:
+        problem = _record(root, state, ticket, role, message)
+    if problem is None:
+        ticket["status"], ticket["reason"] = "accepted", ""
+        return None
+    if ticket["status"] != "accepted":
+        delivery.mark_rejected(state, ticket, problem)
+    ticket["reason"] = problem
+    return f"the {role} result was not recorded: {problem}"
+
+
+def _record(root, state, ticket, role, message):
+    launched_on = ticket["inputs"].get("content")
+    content = snapshot(root, state) if launched_on is None else launched_on
+    stale = launched_on is not None and launched_on != snapshot(root, state)
+    assessing = role in {"analyst", "architect"} and ticket["phase"] == "assess"
+    outcome = assessment_of(message) if assessing else None
+    if assessing and outcome is None:
+        return "it is not a valid assessment; end with " + ASSESSMENT_SHAPE
+    if assessing:
+        current = reviewed_inputs(root, state)
+        if current["spec"] is None or any(ticket["inputs"].get(k) != v for k, v in current.items()):
+            return "the reviewed inputs changed, or no specification was attached when the role was launched"
+    reviewing = role in delivery.REVIEW_ROLES
+    superseded = reviewing and delivery.superseded(state, ticket)
+    stale = stale or superseded
+    if reviewing and not any("review" in value for value in _blocks(message)):
+        return "it has no json block with a review result"
     for value in _blocks(message):
         if role in {"reviewer", "security"} and "review" in value:
             try:
-                state["review"] = merge_review(root, state, value["review"], role, content)
+                state["review"] = merge_review(root, state, value["review"], role, content,
+                                               ticket=ticket["call"], stale=stale)
             except (Refused, KeyError, TypeError, AttributeError) as error:
-                problem = f"the {role} result was not recorded: {error}"
+                return str(error)
         if role == "architect" and "deviations" in value and state.get("review"):
             reasons = {d.get("finding"): d.get("reason") for d in value["deviations"] if isinstance(d, dict)}
             for finding in state["review"]["findings"]:
                 if finding.get("level") == "should" and str(reasons.get(finding["id"]) or "").strip():
                     finding["deviation"] = {"accepted_by": "architect", "reason": reasons[finding["id"]].strip()}
-    save(root, state, digest)
-    return problem
+    if superseded:
+        return "a later launch superseded this one; its findings are kept and it approves nothing"
+    if stale and reviewing:
+        return "the content changed after the launch; its findings stay open and nothing is approved"
+    state["roles"] = state["roles"] + [{"role": role, "phase": ticket["phase"], "agent_id": ticket["agent"],
+                                        "ticket": ticket["call"], "at": now(),
+                                        "content": sha(json.dumps(content, sort_keys=True).encode())}]
+    if assessing:
+        old = state.get("assessments", {}).get(role)
+        if old and old.get("digest") != sha(message.encode()):
+            note(state, "replaced", role, ticket["call"], "a later accepted assessment", old.get("digest"))
+        state.setdefault("assessments", {})[role] = {
+            "agent_id": ticket["agent"], "outcome": outcome, "inputs": ticket["inputs"],
+            "lines": sorted(_lines(message))[:200], "digest": sha(message.encode())}
+    return None
 
 
-def merge_review(root, state, review, role, content):
-    """Full review first, then delta: open findings stay open until a review closes them."""
+ASSESSMENT_SHAPE = ('a fenced json block {"assessment": {"outcome": "findings", "items": [...]}} or '
+                    '{"assessment": {"outcome": "no-findings", "reason": "..."}}')
+
+
+def _filled(value):
+    if isinstance(value, dict):
+        value = value.get("text")
+    return isinstance(value, str) and bool(value.strip())
+
+
+def assessment_of(message):
+    """The outcome of a valid assessment, or None. Length is never a criterion."""
+    for value in _blocks(message):
+        body = value.get("assessment")
+        if not isinstance(body, dict):
+            continue
+        items = body.get("items")
+        if body.get("outcome") == "findings" and isinstance(items, list) and items and all(map(_filled, items)):
+            return "findings"
+        if body.get("outcome") == "no-findings" and isinstance(body.get("reason"), str) and body["reason"].strip():
+            return "no-findings"
+    return None
+
+
+def _protected(finding):
+    return finding["status"] == "open" and (finding["severity"] == "critical" or finding["level"] == "must"
+                                            or finding.get("raised_by") == "security")
+
+
+def _place(finding):
+    """With the ID, what a finding is: one rule at one location."""
+    return str(finding["rule"]).strip(), str(finding["location"]).strip()
+
+
+def merge_review(root, state, review, role, content, *, ticket="", stale=False):
+    """Full review first, then delta: open findings stay open until a review closes them.
+
+    A `stale` result, for content that changed after the launch, only adds findings.
+    """
     previous = state.get("review")
     seen = dict((previous or {}).get("seen", {}))
     base = seen.get(role)
@@ -441,27 +666,48 @@ def merge_review(root, state, review, role, content):
         status = row.get("status", "open")
         if status not in {"open", "closed"}:
             raise Refused("a finding status is open or closed")
-        old = known.get(row["id"])
-        if role != "reviewer" and status == "closed":
+        # An ID that names another rule or location is a different finding, from any role: it
+        # never replaces or closes the one that holds the ID.
+        given = name = str(row["id"])
+        number = 1
+        while name in known and _place(known[name]) != _place(row):
+            name = f"{given}-{role}" + (f"-{number}" if number > 1 else "")
+            number += 1
+        old = known.get(name)
+        if name != given and old is None:
+            if status == "closed":
+                note(state, "closure refused", role, ticket, f"{given} has another rule or location; it stays")
+                continue
+            note(state, "finding id reused", role, ticket, f"{given} is kept; the new finding is {name}")
+        if status == "closed" and (stale or role != "reviewer"):
             status = old["status"] if old else "open"
         # A new finding outside the delta of a later review is late: critical and MUST still block.
         late = old["late"] if old else base is not None and row["location"].split(":")[0] not in touched
-        known[row["id"]] = {**(old or {}), **{k: str(row[k]) for k in
-                                             ("id", "severity", "level", "rule", "location", "evidence",
-                                              "correction")}, "status": status, "late": late}
+        new = {k: str(row[k]) for k in ("severity", "level", "rule", "location", "evidence", "correction")}
+        if old and _protected(old):
+            for field, order in (("severity", SEVERITIES), ("level", LEVELS)):
+                if order.index(new[field]) > order.index(old[field]):
+                    note(state, "lowering refused", role, ticket, f"{name} keeps {field} {old[field]}")
+                    new[field] = old[field]
+        known[name] = {**(old or {"raised_by": role}), **new, "id": name, "status": status, "late": late}
+    if stale:
+        kept = previous or {"kind": "full", "snapshot": None, "criteria": {}, "reviewed": None, "baseline": content}
+        return {**kept, "seen": dict((previous or {}).get("seen", {})), "findings": list(known.values()),
+                "by": sorted(set((previous or {}).get("by", []))), "bound": kept.get("bound", False)}
     criteria = dict(previous["criteria"]) if previous and previous["snapshot"] == content else {}
     for row in review.get("criteria", []) if role == "reviewer" else []:
         if row.get("status") not in {"pass", "fail", "missing"}:
             raise Refused("a criterion status is pass, fail or missing")
         criteria[str(row["id"])] = {"status": row["status"], "reference": str(row.get("reference", ""))}
     return {"seen": seen, "kind": "delta" if base is not None else "full", "snapshot": content, "findings": list(known.values()),
-            "criteria": criteria, "by": sorted(set((previous or {}).get("by", [])) | {role}),
+            "criteria": criteria, "by": sorted(set((previous or {}).get("by", [])) | {role}), "bound": True,
             "reviewed": content if role == "reviewer" else (previous or {}).get("reviewed"),
             "baseline": previous["baseline"] if previous else content}
 
 
 def ran(state, role, *, phase=None):
-    return any(r["role"] == role and (phase is None or r["phase"] == phase) for r in state["roles"])
+    return any(r["role"] == role and r.get("ticket") and (phase is None or r["phase"] == phase)
+               for r in state["roles"])
 
 
 # Bounded cycles --------------------------------------------------------------
@@ -479,6 +725,7 @@ def _count(root, state, digest, name, what):
     return {**state, "counters": {**state["counters"], name: used + 1}}
 
 
+@transaction
 def mediation_round(root):
     state, digest = require(root)
     if state["phase"] not in {"mediate", "assess"}:
@@ -486,6 +733,77 @@ def mediation_round(root):
     state = _count(root, state, digest, "mediation", "mediation round")
     save(root, state, digest)
     return state["counters"]["mediation"]
+
+
+# Mediation -------------------------------------------------------------------
+
+COMPARISON_SHAPE = ('{"version": 1, "reports": {"analyst": "<digest>", "architect": "<digest>"}, "questions": '
+                    '[{"id": "Q1", "result": "consensus|resolved", "decision": "..."}]}. `ai-dev flow status` '
+                    'prints the digests')
+
+
+@transaction
+def compare(root, relative):
+    """Record the comparison of the two accepted assessments (REQ-004)."""
+    state, digest = require(root)
+    if state["entry"] != "spec" or state["phase"] != "mediate":
+        raise Refused("a comparison is recorded in the mediate phase of /v2-spec")
+    need = _missing_assessments(root, state)
+    if need:
+        raise Refused("; ".join(need))
+    folder = "specs/" + state["spec_id"] + "/"
+    if not relative.startswith(folder):
+        raise Refused("the comparison is a file in " + folder)
+    value = json.loads(migration_safe_path(root, relative).read_text(encoding="utf-8"))
+    refusal = Refused("the comparison is not complete. The file is " + COMPARISON_SHAPE)
+    if not isinstance(value, dict) or value.get("version") != 1:
+        raise refusal
+    reports, rows = value.get("reports"), value.get("questions")
+    if not isinstance(reports, dict) or not isinstance(rows, list) or not rows:
+        raise refusal
+    linked = {}
+    for role in ("analyst", "architect"):
+        current, named = state["assessments"][role]["digest"], str(reports.get(role) or "")
+        if len(named) < 12 or not current.startswith(named):
+            raise Refused(f"the comparison does not name the current {role} report ({current[:12]})")
+        linked[role] = current
+    for row in rows:
+        if not (isinstance(row, dict) and _filled(row.get("id")) and _filled(row.get("decision"))
+                and row.get("result") in {"consensus", "resolved"}):
+            raise Refused("every question needs an id, a decision and the result consensus or resolved; "
+                          "an open conflict is not recorded")
+    save(root, {**state, "comparison": {"reports": linked, "questions": [
+        {"id": str(r["id"]), "result": r["result"], "decision": str(r["decision"])} for r in rows]}}, digest)
+
+
+@transaction
+def reassess(root):
+    """Return a specification run to the assessment with no evidence. Draft, counters, approvals and history stay."""
+    state, digest = require(root)
+    if state["entry"] != "spec":
+        raise Refused("reassess belongs to a specification run")
+    note(state, "reassess", "orchestrator", "", "assessments and comparison are discarded")
+    state = {k: v for k, v in state.items() if k not in {"assessments", "comparison", "tickets"}}
+    save(root, {**state, "phase": "assess"}, digest)
+
+
+def _missing_evidence(state):
+    """Past mediation the draft changes, so only the existence and the link of the records are checked."""
+    records = state.get("assessments", {})
+    bound = all(records.get(r, {}).get("inputs") and records[r].get("outcome") for r in ("analyst", "architect"))
+    if bound and not _missing_comparison(state):
+        return []
+    return ["the run has no compared assessments, as with a run of an earlier release: run `ai-dev flow "
+            "reassess`; the draft, counters and approvals stay"]
+
+
+def _missing_comparison(state):
+    record = state.get("comparison")
+    current = {role: row.get("digest") for role, row in state.get("assessments", {}).items()}
+    if record and all(record["reports"].get(r) == current.get(r) for r in ("analyst", "architect")):
+        return []
+    return ["record the comparison of the two current assessments: write specs/<id>/mediation.json and run "
+            "`ai-dev flow compare <file>`"]
 
 
 def open_findings(state, *, blocking_only=True):
@@ -500,6 +818,7 @@ def open_findings(state, *, blocking_only=True):
     return rows
 
 
+@transaction
 def fix_round(root, kind):
     """Go back to implementation for a review or CI correction, or for one optional polish."""
     state, digest = require(root)
@@ -530,6 +849,7 @@ def fix_round(root, kind):
     save(root, {**state, "phase": "implement"}, digest)
 
 
+@transaction
 def block(root, reason):
     state, digest = require(root)
     save(root, {**state, "blocker": reason.strip() or "blocked"}, digest)
@@ -537,6 +857,7 @@ def block(root, reason):
 
 # Evidence --------------------------------------------------------------------
 
+@transaction
 def diagnose(root, reproduced, evidence):
     state, digest = require(root)
     if state["entry"] != "bugfix":
@@ -546,6 +867,7 @@ def diagnose(root, reproduced, evidence):
     save(root, {**state, "diagnosis": {"reproduced": reproduced, "evidence": evidence.strip()}}, digest)
 
 
+@transaction
 def triage(root, relative):
     state, digest = require(root)
     if state["entry"] != "pr-feedback":
@@ -568,7 +890,7 @@ def command_environment():
 
 def verify(root):
     """Run the project commands on the current content and keep the real result."""
-    state, digest = require(root)
+    state, _ = require(root)
     if state["phase"] not in {"implement", "verify", "review"}:
         raise Refused("verification runs after implementation starts")
     config = project_config(root)
@@ -600,6 +922,14 @@ def verify(root):
         results.append({"command": name, "argv": command["argv"], "exit_code": code, "tail": output[-4000:]})
         log.append(f"== {name} exit {code}\n{output}")
     passed = all(r["exit_code"] == 0 for r in results)
+    with locked(root):
+        return _keep_verification(root, state["run_id"], passed, results, log)
+
+
+def _keep_verification(root, run_id, passed, results, log):
+    state, digest = require(root)
+    if state["run_id"] != run_id:
+        raise Refused("the run changed while the commands ran; run `ai-dev flow verify` again")
     save_state = {**state, "verification": {"passed": passed, "at": now(), "revision": head(root),
                                             "snapshot": snapshot(root, state), "results": results}}
     if not passed:
@@ -611,6 +941,7 @@ def verify(root):
     return {"passed": passed, "results": results}
 
 
+@transaction
 def classify(root, kind, note):
     """TEST-01: classify a failing run before any further edit."""
     state, digest = require(root)
@@ -632,7 +963,7 @@ def delivery_evidence(root, state, spec):
     review = state.get("review", {})
     verification = state.get("verification", {})
     current = verification.get("passed") is True and verification.get("snapshot") == content
-    reviewed = review.get("reviewed") == content
+    reviewed = bool(review.get("bound")) and review.get("reviewed") == content
     mandatory = [name for name, row in spec["acceptance"].items() if row["level"] == "MUST"]
     criteria = []
     for name in mandatory:
@@ -668,9 +999,15 @@ def delivery_evidence(root, state, spec):
     return {"version": 1, "mandatory": mandatory}, evidence, {a["id"] for a in granted}
 
 
+def _uncounted_reviews(state):
+    """AC-028: earlier evidence does not stand in for a later result that did not count."""
+    return [f"launch v2-{role} again; a result of it did not count ({rows[-1]['reason']})"
+            for role in delivery.REVIEW_ROLES for rows in [delivery.uncounted(state, role)] if rows]
+
+
 def delivery_problems(root, state):
     spec = load_spec(root, state)
-    problems = []
+    problems = _uncounted_reviews(state)
     if not is_approved(root, state["spec_id"]):
         problems.append("G1/G2: the approval does not match the current specification")
     if state.get("failure", {}).get("unclassified"):
@@ -693,6 +1030,7 @@ def delivery_problems(root, state):
     return problems
 
 
+@transaction
 def deliver(root):
     """Check the delivery gate and write the pull request body from the recorded facts."""
     state, digest = require(root)
@@ -742,7 +1080,7 @@ def gh(root, *args):
 
 def ci(root, read=gh):
     """Read the CI result of the committed revision from GitHub and decide the next step."""
-    state, digest = require(root)
+    state, _ = require(root)
     if state["phase"] != "deliver" or "delivery" not in state:
         raise Refused("run `ai-dev flow deliver` first")
     if snapshot(root, state) != state["delivery"]["snapshot"]:
@@ -776,10 +1114,15 @@ def ci(root, read=gh):
                 reruns_used=0 if used < limits(root)["ci_rerun"] else 1)
             result["run_id"] = failed[0]["databaseId"]
         result = {**result, "revision": revision, "source": "github"}
-    save(root, {**state, "ci": result}, digest)
+    with locked(root):
+        current, digest = require(root)
+        if current["run_id"] != state["run_id"] or current.get("delivery") != state["delivery"]:
+            raise Refused("the run changed while CI was read; run `ai-dev flow ci` again")
+        save(root, {**current, "ci": result}, digest)
     return result
 
 
+@transaction
 def rerun(root, execute=gh):
     """One infrastructure re-run for each failed CI run."""
     state, digest = require(root)
@@ -802,19 +1145,27 @@ def missing(root, state):
     if "blocker" in state:
         return ["blocked: " + state["blocker"]]
     phase, entry, need = state["phase"], state["entry"], []
+    need += [f"the delivery of v2-{role} is not confirmed; wait for its report. If it cannot arrive, ask the user "
+             "to type /v2-resume, then launch it again"
+             for role in dict.fromkeys(t["role"] for t in delivery.pending(state))]
     if phase in {"verify", "review", "deliver"} and state.get("failure", {}).get("unclassified"):
         need.append("classify the failed test run: ai-dev flow classify <new|A|B|C> <note>")
     if phase == "assess":
-        need += [f"launch v2-{r} and let it finish" for r in ("analyst", "architect")
-                 if r not in state.get("assessments", {})]
+        need += _missing_assessments(root, state)
         if not state.get("spec_id"):
-            need.append("create the specification folder with `ai-dev spec new`")
+            need.append(NO_SPEC)
     elif phase == "mediate":
         if not state.get("spec_id"):
             need.append("the run needs a specification")
+        else:
+            missing_reports = _missing_assessments(root, state)
+            need += missing_reports or _missing_comparison(state)
+            if missing_reports:
+                need.append("return to the assessment with `ai-dev flow reassess`; the draft and counters stay")
     elif phase in {"draft", "specify"}:
+        need += _missing_evidence(state) if entry == "spec" and phase == "draft" else []
         if not state.get("spec_id"):
-            return ["create the specification folder with `ai-dev spec new`"]
+            return need + [NO_SPEC]
         result = specs.check(root, state["spec_id"])
         need += result["errors"]
         if result["open_questions"]:
@@ -823,6 +1174,7 @@ def missing(root, state):
             if not (entry == "task" and initial_request_covers(state["request"], result)):
                 need.append(_approve_line(root, state))
     elif phase == "approval":
+        need += _missing_evidence(state) if entry == "spec" else []
         if not is_approved(root, state["spec_id"]):
             need.append(_approve_line(root, state))
     elif phase == "diagnose":
@@ -859,7 +1211,9 @@ def missing(root, state):
             need.append("launch v2-tester")
     elif phase == "review":
         review = state.get("review", {})
-        if "reviewer" not in review.get("by", []) or review.get("reviewed") != snapshot(root, state):
+        need += _uncounted_reviews(state)
+        if ("reviewer" not in review.get("by", []) or not review.get("bound")
+                or review.get("reviewed") != snapshot(root, state)):
             need.append("launch v2-reviewer; its JSON result must describe the current content")
         elif entry != "review":
             need += [f"open finding {f['id']} ({f['level']}/{f['severity']}): `ai-dev flow fix review`"
@@ -874,6 +1228,7 @@ def missing(root, state):
                 elif need:
                     need.append("if the review has no result for a criterion, launch v2-reviewer again")
     elif phase == "deliver":
+        need += _uncounted_reviews(state)
         if "delivery" not in state or state["delivery"]["snapshot"] != snapshot(root, state):
             need.append("run `ai-dev flow deliver` on the current content")
         elif state.get("ci", {}).get("action") != "continue" or state["ci"].get("revision") != head(root):
@@ -881,11 +1236,40 @@ def missing(root, state):
     return need
 
 
+def valid_assessment(root, state, role):
+    """The accepted assessment of `role` for the current inputs, or None."""
+    record = state.get("assessments", {}).get(role)
+    if not record or not record.get("outcome") or not state.get("spec_id"):
+        return None
+    current = reviewed_inputs(root, state)
+    return record if all(record.get("inputs", {}).get(k) == v for k, v in current.items()) else None
+
+
+def _missing_assessments(root, state):
+    need = []
+    for role in ("analyst", "architect"):
+        if valid_assessment(root, state, role):
+            continue
+        why = _last_reason(state, role)
+        if not why and role in state.get("assessments", {}):
+            why = " (its assessment is for inputs that changed, or is from an earlier release)"
+        need.append(f"launch v2-{role} and let it finish{why}")
+    return need
+
+
+def _last_reason(state, role):
+    rows = [t for t in state.get("tickets", []) if t["role"] == role and t["phase"] == state["phase"]]
+    if rows and rows[-1]["status"] == "rejected":
+        return f" (the last report did not count: {rows[-1]['reason']})"
+    return ""
+
+
 def _approve_line(root, state):
     digest = specs.baseline_digest(specs.read_spec(root, state["spec_id"]))[:12]
     return f"the user must type: /v2-approve {state['spec_id']} {digest}"
 
 
+@transaction
 def advance(root):
     """End the current phase when its gate passes, and record the lifecycle state."""
     state, digest = require(root)
@@ -941,6 +1325,9 @@ def status(root):
               "roles_run": sorted({r["role"] for r in state["roles"]})}
     if "blocker" in state:
         result["blocker"] = state["blocker"]
+    if state["entry"] == "spec" and state["status"] == "active":
+        result["assessments"] = {role: state["assessments"][role]["digest"][:12]
+                                 for role in ("analyst", "architect") if valid_assessment(root, state, role)}
     verification = state.get("verification")
     if verification:
         result["verification"] = {"passed": verification["passed"], "revision": verification["revision"],

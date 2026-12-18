@@ -4,6 +4,34 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Intended for 2.0.1. Run `ai-dev upgrade` to install the new hooks. Specification and evidence:
+`specs/001-spec-review-integrity/`.
+
+### Fixed
+
+- v2: in Claude Code `auto` mode the guard refused `SubagentHandback`, so role reports were lost and review
+  results were never recorded. A report now counts only for the launch it belongs to and after the harness
+  confirms its delivery.
+- v2: simultaneous hook processes lost records of a run.
+- v2 `/v2-spec`: empty or unrelated messages counted as assessments, evidence survived attachment and
+  specification changes, mediation advanced without a comparison, and guidance did not mention `attach`.
+- v2: a later review could lower or overwrite an open finding. A finding is now its ID, rule and location.
+- v2: a delivery confirmation was accepted without a comparison of the delivered text.
+- v2: an earlier reviewer result satisfied the gate while a later or parallel one was pending or withheld.
+- v2: `ai-dev doctor` did not report a missing or changed project hook (`project_hooks`).
+
+### Added
+
+- `ai-dev flow compare` and `ai-dev flow reassess`.
+- A hint when a `/v2-` command does not expand (issue #3).
+
+### Changed
+
+- A role result of a 2.0.0 run does not satisfy a gate; launch the role again.
+- A role result counts only from a role that the run launched.
+- Install the `ai-dev` of the same release before you use an upgraded project: an older `ai-dev` does not
+  know the new hook events.
+
 ## [2.0.0] - 2026-12-17
 
 ### Added

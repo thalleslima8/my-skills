@@ -1,6 +1,7 @@
 """Deterministic workflow controls. Call only from a trusted host process."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 import hashlib
@@ -10,6 +11,8 @@ import os
 import re
 import stat
 import tempfile
+import time
+import threading
 
 CORE = Path(__file__).resolve().parents[1]
 MAX_STATE_BYTES = 1_000_000
@@ -125,9 +128,79 @@ def atomic_write(path, data, mode=0o600):
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(name, path)
+        _replace(name, path)
     finally:
         Path(name).unlink(missing_ok=True)
+
+
+def _replace(source, target):
+    # Windows refuses to replace a file that a reader holds open. Readers close quickly.
+    for attempt in range(50):
+        try:
+            return os.replace(source, target)
+        except PermissionError:
+            if os.name != "nt" or attempt == 49:
+                raise
+            time.sleep(0.02)
+
+
+def _read_bytes(path):
+    # A reader without the lock can meet a replace in progress on Windows.
+    for attempt in range(50):
+        try:
+            return path.read_bytes()
+        except PermissionError:
+            if os.name != "nt" or attempt == 49:
+                raise
+            time.sleep(0.02)
+
+
+LOCK_SECONDS = 30  # below the hook timeout of the harness
+_HELD = {}
+
+
+@contextmanager
+def locked(root):
+    """Hold the state of one project for a whole read, change and write.
+
+    The operating system releases the lock when the holder ends, so no stale lock stays.
+    Reentrant inside one thread.
+    """
+    path = migration_safe_path(root, ".ai-dev-state/session.flock")
+    key = (str(path), threading.get_ident())
+    if key in _HELD:
+        yield
+        return
+    path.parent.mkdir(exist_ok=True)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        deadline = time.monotonic() + LOCK_SECONDS
+        while not _try_lock(fd):
+            if time.monotonic() > deadline:
+                raise ValueError("the run state is busy; the change was not recorded")
+            time.sleep(0.02)
+        _HELD[key] = True
+        try:
+            # Every framework writer holds this lock, so an older write lock is a leftover.
+            migration_safe_path(root, ".ai-dev-state/session.lock").unlink(missing_ok=True)
+            yield
+        finally:
+            del _HELD[key]
+    finally:
+        os.close(fd)  # closing releases the lock
+
+
+def _try_lock(fd):
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
 
 
 def handle_relative_write_supported():
@@ -189,7 +262,7 @@ def state_read(root, name="checkpoint"):
         return None, None
     if not path.is_file() or path.stat().st_size > MAX_STATE_BYTES:
         raise ValueError("invalid checkpoint file")
-    data = path.read_bytes()
+    data = _read_bytes(path)
     value = json.loads(data)
     schema_check(name, value)
     return value, hashlib.sha256(data).hexdigest()

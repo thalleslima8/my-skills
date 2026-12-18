@@ -39,6 +39,9 @@
     "review": {"type": "object"},
     "delivery": {"type": "object"},
     "ci": {"type": "object"},
+    "tickets": {"type": "array", "items": {"type": "object"}},
+    "comparison": {"type": "object"},
+    "history": {"type": "array", "items": {"type": "object"}},
     "transcripts": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
   }
 }
