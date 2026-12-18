@@ -128,7 +128,7 @@ Before adding something new, read [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) â
 ## Portable v2
 
 v2 runs inside native Claude Code. `ai-dev init` installs seven workflow commands, eight role profiles,
-their skills and three project hooks:
+their skills and six project hooks:
 
 | Command | Purpose |
 |---|---|

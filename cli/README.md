@@ -49,6 +49,27 @@ approval.
 The run state is in `.ai-dev-state/`, which Git ignores. Approvals are in `<home>/approvals/`, outside
 the project.
 
+### Role reports
+
+A role result counts only after the harness shows that the report reached its caller:
+
+- Claude Code `auto` mode: the role reports through `SubagentHandback`. The launch result (foreground) or
+  the delivery record in the session transcript (background) confirms it.
+- `default`, `acceptEdits`, `dontAsk` and `plan` modes: the final message of the role is the report.
+- Another mode: no report counts.
+
+`ai-dev flow status` names each result that is pending or did not count. Launch the role again to replace it.
+A report that the harness flags or withholds does not count. The transcript format is not a stable
+interface of Claude Code: after a harness update that changes it, background reports stay pending.
+
+In `/v2-spec`, create or attach the specification before you launch a role, and record the comparison with
+`ai-dev flow compare specs/<id>/mediation.json` before drafting. `ai-dev flow reassess` returns a specification
+run to a new assessment, for example a run that 2.0.0 started. It keeps the draft, the
+counters and the approvals.
+
+A `/v2-` command that follows blank lines or sits in pasted text does not run. A hint says so; type the
+command at the beginning of an empty prompt, select it, then paste only the arguments.
+
 What the hooks enforce, and what they do not:
 
 - Enforced during an active run, for the main session and subagents: the write paths per role and phase,
