@@ -83,6 +83,8 @@ class Project(unittest.TestCase):
     CHECK = "import sys; sys.path.insert(0, 'src'); import greet; assert greet.hello() == 'hi'"
 
     def setUp(self):
+        self.handed = {}  # agent -> the message of its last permitted handback
+        self.finals = {}  # agent -> the message of its last stop
         self.env = Cli().setup_home(self)
         self.env.publish(VERSION)
         self.env.trust(VERSION)
@@ -167,11 +169,20 @@ class Project(unittest.TestCase):
     def transcript(self):
         return self.env.base / "main-transcript.jsonl"
 
+    def sent_back(self, ids, **report):
+        """The foreground launch result of a delivered handback, with the text that the caller received."""
+        report = {"text": self.handed[ids["agent"]], "toolUseId": "toolu_hb_" + ids["agent"], **report}
+        return self.result(ids, handback="send", handbackReport=report)
+
     def result(self, ids, **response):
-        return self.hook("post-tool", tool_name="Agent", tool_use_id=ids["call"],
-                         tool_response={"agentId": ids["agent"], "status": "completed", **response})
+        response = {"agentId": ids["agent"], "status": "completed", **response}
+        if response["status"] == "completed" and "handback" not in response:
+            content = [{"type": "text", "text": self.finals.get(ids["agent"]) or ""}]
+            response.setdefault("content", content)
+        return self.hook("post-tool", tool_name="Agent", tool_use_id=ids["call"], tool_response=response)
 
     def stopped(self, ids, message, mode="default"):
+        self.finals[ids["agent"]] = message
         return self.hook("subagent-stop", agent_type=ids["role"], agent_id=ids["agent"],
                          permission_mode=mode, last_assistant_message=message)
 
@@ -183,6 +194,7 @@ class Project(unittest.TestCase):
         answer = self.hook("pre-tool", **data)
         if answer is not None:
             return answer["hookSpecificOutput"]["permissionDecisionReason"]
+        self.handed[ids["agent"]] = message
         if success:
             self.hook("post-tool", tool_name="SubagentHandback", tool_use_id=call, agent_id=ids["agent"],
                       agent_type=ids["role"], tool_response={"success": True})
@@ -191,7 +203,8 @@ class Project(unittest.TestCase):
     def delivered(self, ids, *, call=None, **extra):
         """The record that the harness writes in the main transcript when a report reaches the caller."""
         origin = {"kind": "peer", "handback": True, "senderTaskId": ids["agent"],
-                  "handbackToolUseId": call or "toolu_hb_" + ids["agent"], **extra}
+                  "handbackToolUseId": call or "toolu_hb_" + ids["agent"],
+                  "handbackReportText": self.handed.get(ids["agent"]), **extra}
         with self.transcript.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps({"type": "user", "isSidechain": False, "origin": origin}) + "\n")
 

@@ -476,7 +476,7 @@ def agent_started(root, *, agent_id, role, session_id, turn_id):
 
 
 @transaction
-def agent_launched(root, *, call_id, agent_id, rejected, receipt):
+def agent_launched(root, *, call_id, agent_id, rejected, receipt, final=None):
     """The result of the launch tool: the authoritative link between the call and the agent."""
     state, digest = _active(root)
     if not state:
@@ -486,6 +486,8 @@ def agent_launched(root, *, call_id, agent_id, rejected, receipt):
         delivery.reject_delivery(state, ticket, rejected)
     elif ticket and receipt:
         delivery.confirm(state, **receipt)
+    elif ticket and final:
+        delivery.check_final(state, ticket, final)
     return _commit(root, state, digest)
 
 
@@ -557,9 +559,9 @@ def _apply(root, state, ticket):
     if problem is None:
         ticket["status"], ticket["reason"] = "accepted", ""
         return None
-    ticket["reason"] = problem
     if ticket["status"] != "accepted":
-        ticket["status"] = "rejected"
+        delivery.mark_rejected(state, ticket, problem)
+    ticket["reason"] = problem
     return f"the {role} result was not recorded: {problem}"
 
 
@@ -575,7 +577,9 @@ def _record(root, state, ticket, role, message):
         current = reviewed_inputs(root, state)
         if current["spec"] is None or any(ticket["inputs"].get(k) != v for k, v in current.items()):
             return "the reviewed inputs changed, or no specification was attached when the role was launched"
-    reviewing = role in {"reviewer", "security"}
+    reviewing = role in delivery.REVIEW_ROLES
+    superseded = reviewing and delivery.superseded(state, ticket)
+    stale = stale or superseded
     if reviewing and not any("review" in value for value in _blocks(message)):
         return "it has no json block with a review result"
     for value in _blocks(message):
@@ -590,6 +594,8 @@ def _record(root, state, ticket, role, message):
             for finding in state["review"]["findings"]:
                 if finding.get("level") == "should" and str(reasons.get(finding["id"]) or "").strip():
                     finding["deviation"] = {"accepted_by": "architect", "reason": reasons[finding["id"]].strip()}
+    if superseded:
+        return "a later launch superseded this one; its findings are kept and it approves nothing"
     if stale and reviewing:
         return "the content changed after the launch; its findings stay open and nothing is approved"
     state["roles"] = state["roles"] + [{"role": role, "phase": ticket["phase"], "agent_id": ticket["agent"],
@@ -634,6 +640,11 @@ def _protected(finding):
                                             or finding.get("raised_by") == "security")
 
 
+def _place(finding):
+    """With the ID, what a finding is: one rule at one location."""
+    return str(finding["rule"]).strip(), str(finding["location"]).strip()
+
+
 def merge_review(root, state, review, role, content, *, ticket="", stale=False):
     """Full review first, then delta: open findings stay open until a review closes them.
 
@@ -655,14 +666,19 @@ def merge_review(root, state, review, role, content, *, ticket="", stale=False):
         status = row.get("status", "open")
         if status not in {"open", "closed"}:
             raise Refused("a finding status is open or closed")
-        name = str(row["id"])
+        # An ID that names another rule or location is a different finding, from any role: it
+        # never replaces or closes the one that holds the ID.
+        given = name = str(row["id"])
+        number = 1
+        while name in known and _place(known[name]) != _place(row):
+            name = f"{given}-{role}" + (f"-{number}" if number > 1 else "")
+            number += 1
         old = known.get(name)
-        # Another role does not take over the ID of a different protected finding: both are kept.
-        if (old and _protected(old) and role != "reviewer" and old.get("raised_by") != role
-                and (str(row["rule"]), str(row["location"])) != (old["rule"], old["location"])):
-            note(state, "finding id reused", role, ticket, f"{name} is kept; the new finding is {name}-{role}")
-            name = f"{name}-{role}"
-            old = known.get(name)
+        if name != given and old is None:
+            if status == "closed":
+                note(state, "closure refused", role, ticket, f"{given} has another rule or location; it stays")
+                continue
+            note(state, "finding id reused", role, ticket, f"{given} is kept; the new finding is {name}")
         if status == "closed" and (stale or role != "reviewer"):
             status = old["status"] if old else "open"
         # A new finding outside the delta of a later review is late: critical and MUST still block.
@@ -983,9 +999,15 @@ def delivery_evidence(root, state, spec):
     return {"version": 1, "mandatory": mandatory}, evidence, {a["id"] for a in granted}
 
 
+def _uncounted_reviews(state):
+    """AC-028: earlier evidence does not stand in for a later result that did not count."""
+    return [f"launch v2-{role} again; a result of it did not count ({rows[-1]['reason']})"
+            for role in delivery.REVIEW_ROLES for rows in [delivery.uncounted(state, role)] if rows]
+
+
 def delivery_problems(root, state):
     spec = load_spec(root, state)
-    problems = []
+    problems = _uncounted_reviews(state)
     if not is_approved(root, state["spec_id"]):
         problems.append("G1/G2: the approval does not match the current specification")
     if state.get("failure", {}).get("unclassified"):
@@ -1123,8 +1145,9 @@ def missing(root, state):
     if "blocker" in state:
         return ["blocked: " + state["blocker"]]
     phase, entry, need = state["phase"], state["entry"], []
-    need += [f"the delivery of v2-{t['role']} is not confirmed; wait for its report, or launch it again"
-             for t in delivery.pending(state)]
+    need += [f"the delivery of v2-{role} is not confirmed; wait for its report. If it cannot arrive, ask the user "
+             "to type /v2-resume, then launch it again"
+             for role in dict.fromkeys(t["role"] for t in delivery.pending(state))]
     if phase in {"verify", "review", "deliver"} and state.get("failure", {}).get("unclassified"):
         need.append("classify the failed test run: ai-dev flow classify <new|A|B|C> <note>")
     if phase == "assess":
@@ -1188,10 +1211,7 @@ def missing(root, state):
             need.append("launch v2-tester")
     elif phase == "review":
         review = state.get("review", {})
-        latest = {t["role"]: t for t in state.get("tickets", [])
-                  if t["run"] == state["run_id"] and t["phase"] == "review"}
-        if "security" in latest and latest["security"]["status"] != "accepted":
-            need.append("launch v2-security again; its last result did not count" + _last_reason(state, "security"))
+        need += _uncounted_reviews(state)
         if ("reviewer" not in review.get("by", []) or not review.get("bound")
                 or review.get("reviewed") != snapshot(root, state)):
             need.append("launch v2-reviewer; its JSON result must describe the current content")
@@ -1208,6 +1228,7 @@ def missing(root, state):
                 elif need:
                     need.append("if the review has no result for a criterion, launch v2-reviewer again")
     elif phase == "deliver":
+        need += _uncounted_reviews(state)
         if "delivery" not in state or state["delivery"]["snapshot"] != snapshot(root, state):
             need.append("run `ai-dev flow deliver` on the current content")
         elif state.get("ci", {}).get("action") != "continue" or state["ci"].get("revision") != head(root):

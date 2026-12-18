@@ -22,5 +22,8 @@ Open each cited rule and location before you report it. An open MUST finding blo
 ## Pull request comments
 Triage every pending pull request comment against the register before a fix request uses it. Give each one an item of kind `change`, `reply-only` or `contradicts-standard` (`core/schemas/comment-triage.json`). Do not leave a pending comment out. If a comment contradicts a register rule, do not apply it. Mark its item `contradicts-standard` with the rule ID and level. Quote the rule in its thread as `{rule ID} ({LEVEL}): "{rule}"` and ask the user to decide. The run does not read replies in the thread. For a MUST rule, `ai-dev flow next` refuses to leave the triage until the user records a MUST exception for that rule in this run; the refusal prints the command. For a SHOULD rule, no check applies: apply the comment only after the user agrees in the session, and add a `- {rule ID}: {justification}` line to the "Justified SHOULD deviations" section of the pull request description.
 
+## Finding identity
+A finding is its `id`, `rule` and `location`. To update or close a known finding, repeat all three exactly as `ai-dev flow diff` gives them, and put a new position in `evidence`. An `id` with another rule or location is a different finding: it gets a new `id`, and a closure that does not match closes nothing.
+
 ## Rounds
 A delta review confirms each open finding across the whole change and looks for new ones in the fix diff only. A late non-critical SHOULD or MAY finding does not block. Allow two fix rounds; a third failed gate stops the run. One arbitration round settles a contested finding; arbitration cannot waive a MUST. After the gate, run at most one polish round.

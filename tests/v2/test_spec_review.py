@@ -216,6 +216,156 @@ class ReviewIntegrityTest(delivery.DeliveryCase):
         self.assertIn("v2-security", self.flow_refused("next"))
 
 
+class InvocationGateTest(delivery.DeliveryCase):
+    """R5, AC-028: an earlier report never stands in for an invocation that is pending or did not count."""
+    ROLES = ("reviewer", "security")
+
+    def ready(self, role):
+        """A review run with accepted evidence of every role that the gate reads."""
+        self.review_run()
+        if role == "security":
+            self.flow("select", "security", "handles input")
+        self.stop("reviewer", native.review())
+        if role == "security":
+            self.stop("security", native.review())
+        self.assertEqual(self.flow("status")["needs"], [])
+
+    def clean(self):
+        self.typed("v2-stop", "abort")
+
+    def withhold(self, ids):
+        self.hand_back(ids, native.review([native.finding("W-1")]))
+        self.result(ids, handback="withheld")
+
+    def accept(self, ids, report=None):
+        self.hand_back(ids, report or native.review())
+        self.sent_back(ids)
+
+    def test_a_later_withheld_invocation_blocks_and_keeps_the_earlier_evidence(self):
+        for role in self.ROLES:
+            for turn in ("p1", "p2"):
+                with self.subTest(role=role, turn=turn):
+                    self.ready(role)
+                    before = self.state()["review"]
+                    self.withhold(self.launch(role, turn=turn))
+                    self.assertIn("v2-" + role, self.needs())
+                    self.assertIn("v2-" + role, self.flow_refused("next"))
+                    self.assertEqual(self.state()["review"], before)  # kept for audit
+                    self.assertIn("withheld", json.dumps(self.state()["history"]))
+                    self.accept(self.launch(role, turn=turn))  # a retry after the rejection
+                    self.assertEqual(self.flow("next")["status"], "completed")
+
+    def test_every_launch_of_one_prompt_must_settle(self):
+        for role in self.ROLES:
+            with self.subTest(role=role):
+                self.ready(role)
+                first = self.launch(role, background=True, turn="p2")
+                self.accept(self.launch(role, turn="p2"))
+                self.assertIn("v2-" + role, self.needs())
+                self.assertIn("v2-" + role, self.flow_refused("next"))
+                self.hand_back(first, native.review())
+                self.delivered(first)
+                self.assertEqual(self.flow("next")["status"], "completed")
+
+    def test_a_parallel_success_does_not_replace_a_rejected_launch(self):
+        for role in self.ROLES:
+            for order in ("rejected first", "accepted first"):
+                with self.subTest(role=role, order=order):
+                    self.ready(role)
+                    first = self.launch(role, turn="p2")
+                    second = self.launch(role, turn="p2")
+                    if order == "rejected first":
+                        self.withhold(first)
+                        self.accept(second)
+                    else:
+                        self.accept(second)
+                        self.withhold(first)
+                    self.assertIn("v2-" + role, self.flow_refused("next"))
+                    self.accept(self.launch(role, turn="p2"))
+                    self.assertEqual(self.flow("next")["status"], "completed")
+
+    def test_a_later_prompt_supersedes_and_a_late_superseded_report_approves_nothing(self):
+        for role in self.ROLES:
+            with self.subTest(role=role):
+                self.ready(role)
+                old = self.launch(role, background=True, turn="p2")
+                self.hand_back(old, native.review([native.finding("L-1")]))  # sent, not yet confirmed
+                self.accept(self.launch(role, turn="p3"))
+                self.assertEqual(self.flow("status")["needs"], [])
+                self.delivered(old)
+                self.assertIn("L-1", self.flow("status")["open_findings"])  # its finding is kept
+                self.clean()
+
+    def test_a_delivery_gate_reads_the_invocations_too(self):
+        self.to_review()
+        self.stop("reviewer", native.review())
+        self.assertEqual(self.flow("next")["phase"], "deliver")
+        self.withhold(self.launch("reviewer", turn="p2"))
+        self.assertIn("v2-reviewer", self.flow_refused("deliver"))
+        self.assertIn("v2-reviewer", self.needs())
+
+
+class FindingIdentityTest(delivery.DeliveryCase):
+    """R6, AC-021: an ID stands for one rule at one location."""
+    def setUp(self):
+        super().setUp()
+        self.review_run()
+        self.flow("select", "security", "handles input")
+
+    def row(self, name="F1", *, rule="R1", location="x.py:1", **kwargs):
+        return {**native.finding(name, location=location, **kwargs), "rule": rule}
+
+    def report(self, role, *rows):
+        self.stop(role, native.review(list(rows)))
+
+    def rows(self):
+        return {f["id"]: (f["rule"], f["location"], f["status"], f["severity"], f["level"])
+                for f in self.state()["review"]["findings"]}
+
+    ORIGINAL = ("R1", "x.py:1", "open", "critical", "must")
+
+    def test_the_closure_of_another_finding_with_the_same_id_closes_nothing(self):
+        for role in ("security", "reviewer"):
+            self.report(role, self.row(severity="critical"))
+            for other in ({"rule": "R2", "location": "y.py:2"}, {"rule": "R2"}, {"location": "y.py:2"}):
+                with self.subTest(raised_by=role, **other):
+                    self.report("reviewer", self.row(status="closed", **other))
+                    self.assertEqual(self.rows(), {"F1": self.ORIGINAL})
+            self.assertIn("closure refused", json.dumps(self.state()["history"]))
+
+    def test_a_reused_id_makes_a_second_finding(self):
+        for first, second in (("security", "reviewer"), ("reviewer", "security"), ("reviewer", "reviewer"),
+                              ("security", "security")):
+            with self.subTest(first=first, second=second):
+                state = self.state()
+                state.pop("review", None)
+                (self.root / ".ai-dev-state/session.json").write_text(json.dumps(state), encoding="utf-8")
+                self.report(first, self.row(severity="critical"))
+                reuse = self.row(rule="R2", location="y.py:2", level="may", severity="low")
+                for _ in range(2):  # a repeated report does not add a third one
+                    self.report(second, reuse)
+                    self.assertEqual(self.rows(), {
+                        "F1": self.ORIGINAL, f"F1-{second}": ("R2", "y.py:2", "open", "low", "may")})
+
+    def test_the_original_is_not_lowered_and_its_origin_stays(self):
+        self.report("security", self.row(severity="critical"))
+        for role in ("reviewer", "security"):
+            self.report(role, self.row(level="may", severity="low"))
+        self.assertEqual(self.rows(), {"F1": self.ORIGINAL})
+        self.assertEqual(self.state()["review"]["findings"][0]["raised_by"], "security")
+
+    def test_the_reviewer_closes_the_original_by_its_full_identity(self):
+        self.report("security", self.row(severity="critical"))
+        self.report("reviewer", self.row(rule="R2", location="y.py:2"))
+        self.report("security", self.row(status="closed"))  # not authorized
+        self.assertEqual(self.rows()["F1"], self.ORIGINAL)
+        self.report("reviewer", self.row(severity="critical", status="closed"))
+        self.assertEqual(self.rows()["F1"][2], "closed")
+        self.assertEqual(self.rows()["F1-reviewer"][2], "open")
+        self.report("reviewer", self.row("F1-reviewer", rule="R2", location="y.py:2", status="closed"))
+        self.assertEqual(self.rows()["F1-reviewer"][2], "closed")
+
+
 class MediationTest(delivery.DeliveryCase):
     """F-02, REQ-004, REQ-007."""
     def spec_run(self):
