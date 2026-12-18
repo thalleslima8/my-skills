@@ -7,6 +7,7 @@ project commands and harness hook events, never from a model statement.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import functools
 import hashlib
 import json
 import os
@@ -17,7 +18,7 @@ import subprocess
 
 import flowpolicy
 import specs
-from runtime import (CORE, atomic_write, delivery_errors, migration_safe_path, schema_check,
+from runtime import (CORE, atomic_write, delivery_errors, locked, migration_safe_path, schema_check,
                      state_read, state_write)
 
 LIMITS = {"mediation": 2, "review_fix": 2, "ci_fix": 2, "polish": 1, "ci_rerun": 1}
@@ -36,6 +37,15 @@ TRIAGE_SHAPE = ('{"fix_request": [{"id": "c1", "kind": "change|reply-only|contra
 
 class Refused(ValueError):
     """A gate refused the operation. The message says what is missing."""
+
+
+def transaction(function):
+    """One read, change and write of the run state at a time, across processes (REQ-010)."""
+    @functools.wraps(function)
+    def wrapper(root, *args, **kwargs):
+        with locked(root):
+            return function(root, *args, **kwargs)
+    return wrapper
 
 
 def definitions():
@@ -260,6 +270,7 @@ def _states_file(request, path):
 
 # Start, stop and resume: called from the hook of a typed command ------------
 
+@transaction
 def start(root, entry, argument, *, session_id):
     if entry not in definitions() or entry == "resume":
         raise Refused("unknown workflow")
@@ -301,6 +312,7 @@ def _settle(root, spec_id):
         specs.set_status(root, spec_id, "Approved")
 
 
+@transaction
 def suspend(root, *, abort=False):
     state, digest = load(root)
     if not state or state["status"] not in {"active", "suspended"}:
@@ -309,6 +321,7 @@ def suspend(root, *, abort=False):
     return state
 
 
+@transaction
 def resume(root):
     """Restore the original workflow from the checkpoint. No chat history is needed."""
     state, digest = load(root)
@@ -323,6 +336,7 @@ def resume(root):
     return state
 
 
+@transaction
 def attach(root, spec_id):
     state, digest = require(root)
     if state.get("spec_id"):
@@ -336,6 +350,7 @@ def attach(root, spec_id):
     save(root, {**state, "spec_id": spec_id}, digest)
 
 
+@transaction
 def branch(root):
     """Move the run to its own flow/<date> branch when it sits on the default branch."""
     state, digest = require(root)
@@ -360,6 +375,7 @@ def participants(state):
     return set(entry["mandatory"]) | set(entry["conditional"])
 
 
+@transaction
 def select(root, role, reason):
     state, digest = require(root)
     if role not in definitions()[state["entry"]]["conditional"]:
@@ -392,6 +408,7 @@ def _blocks(message):
             yield value
 
 
+@transaction
 def record_role(root, role, message, *, agent_id, transcript=None, main_transcript=None):
     """SubagentStop: the role ran in its own context. Its structured result is taken from it."""
     state, digest = load(root)
@@ -479,6 +496,7 @@ def _count(root, state, digest, name, what):
     return {**state, "counters": {**state["counters"], name: used + 1}}
 
 
+@transaction
 def mediation_round(root):
     state, digest = require(root)
     if state["phase"] not in {"mediate", "assess"}:
@@ -500,6 +518,7 @@ def open_findings(state, *, blocking_only=True):
     return rows
 
 
+@transaction
 def fix_round(root, kind):
     """Go back to implementation for a review or CI correction, or for one optional polish."""
     state, digest = require(root)
@@ -530,6 +549,7 @@ def fix_round(root, kind):
     save(root, {**state, "phase": "implement"}, digest)
 
 
+@transaction
 def block(root, reason):
     state, digest = require(root)
     save(root, {**state, "blocker": reason.strip() or "blocked"}, digest)
@@ -537,6 +557,7 @@ def block(root, reason):
 
 # Evidence --------------------------------------------------------------------
 
+@transaction
 def diagnose(root, reproduced, evidence):
     state, digest = require(root)
     if state["entry"] != "bugfix":
@@ -546,6 +567,7 @@ def diagnose(root, reproduced, evidence):
     save(root, {**state, "diagnosis": {"reproduced": reproduced, "evidence": evidence.strip()}}, digest)
 
 
+@transaction
 def triage(root, relative):
     state, digest = require(root)
     if state["entry"] != "pr-feedback":
@@ -568,7 +590,7 @@ def command_environment():
 
 def verify(root):
     """Run the project commands on the current content and keep the real result."""
-    state, digest = require(root)
+    state, _ = require(root)
     if state["phase"] not in {"implement", "verify", "review"}:
         raise Refused("verification runs after implementation starts")
     config = project_config(root)
@@ -600,6 +622,14 @@ def verify(root):
         results.append({"command": name, "argv": command["argv"], "exit_code": code, "tail": output[-4000:]})
         log.append(f"== {name} exit {code}\n{output}")
     passed = all(r["exit_code"] == 0 for r in results)
+    with locked(root):
+        return _keep_verification(root, state["run_id"], passed, results, log)
+
+
+def _keep_verification(root, run_id, passed, results, log):
+    state, digest = require(root)
+    if state["run_id"] != run_id:
+        raise Refused("the run changed while the commands ran; run `ai-dev flow verify` again")
     save_state = {**state, "verification": {"passed": passed, "at": now(), "revision": head(root),
                                             "snapshot": snapshot(root, state), "results": results}}
     if not passed:
@@ -611,6 +641,7 @@ def verify(root):
     return {"passed": passed, "results": results}
 
 
+@transaction
 def classify(root, kind, note):
     """TEST-01: classify a failing run before any further edit."""
     state, digest = require(root)
@@ -693,6 +724,7 @@ def delivery_problems(root, state):
     return problems
 
 
+@transaction
 def deliver(root):
     """Check the delivery gate and write the pull request body from the recorded facts."""
     state, digest = require(root)
@@ -742,7 +774,7 @@ def gh(root, *args):
 
 def ci(root, read=gh):
     """Read the CI result of the committed revision from GitHub and decide the next step."""
-    state, digest = require(root)
+    state, _ = require(root)
     if state["phase"] != "deliver" or "delivery" not in state:
         raise Refused("run `ai-dev flow deliver` first")
     if snapshot(root, state) != state["delivery"]["snapshot"]:
@@ -776,10 +808,15 @@ def ci(root, read=gh):
                 reruns_used=0 if used < limits(root)["ci_rerun"] else 1)
             result["run_id"] = failed[0]["databaseId"]
         result = {**result, "revision": revision, "source": "github"}
-    save(root, {**state, "ci": result}, digest)
+    with locked(root):
+        current, digest = require(root)
+        if current["run_id"] != state["run_id"] or current.get("delivery") != state["delivery"]:
+            raise Refused("the run changed while CI was read; run `ai-dev flow ci` again")
+        save(root, {**current, "ci": result}, digest)
     return result
 
 
+@transaction
 def rerun(root, execute=gh):
     """One infrastructure re-run for each failed CI run."""
     state, digest = require(root)
@@ -886,6 +923,7 @@ def _approve_line(root, state):
     return f"the user must type: /v2-approve {state['spec_id']} {digest}"
 
 
+@transaction
 def advance(root):
     """End the current phase when its gate passes, and record the lifecycle state."""
     state, digest = require(root)
