@@ -188,9 +188,13 @@ def phase_of(state):
     raise Refused("unknown phase in the checkpoint: " + state["phase"])
 
 
+NO_SPEC = ("create the specification folder with `ai-dev spec new <name>`, or attach an existing draft with "
+           "`ai-dev flow attach <id>`")
+
+
 def load_spec(root, state):
     if not state.get("spec_id"):
-        raise Refused("the run has no specification; create one with `ai-dev spec new`")
+        raise Refused("the run has no specification; " + NO_SPEC)
     return specs.parse(specs.read_spec(root, state["spec_id"]))
 
 
@@ -1116,7 +1120,7 @@ def missing(root, state):
     if phase == "assess":
         need += _missing_assessments(root, state)
         if not state.get("spec_id"):
-            need.append("create the specification folder with `ai-dev spec new`")
+            need.append(NO_SPEC)
     elif phase == "mediate":
         if not state.get("spec_id"):
             need.append("the run needs a specification")
@@ -1127,7 +1131,7 @@ def missing(root, state):
                 need.append("return to the assessment with `ai-dev flow reassess`; the draft and counters stay")
     elif phase in {"draft", "specify"}:
         if not state.get("spec_id"):
-            return need + ["create the specification folder with `ai-dev spec new`"]
+            return need + [NO_SPEC]
         result = specs.check(root, state["spec_id"])
         need += result["errors"]
         if result["open_questions"]:
