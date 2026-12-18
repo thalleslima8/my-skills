@@ -1,13 +1,13 @@
 # Implementation handoff
 
-Start with spec.md and evidence.md. Read AGENTS.md, specs/README.md and docs/v2/backlog.md. No implementation or release approval is recorded.
+The slices below are implemented. Start with spec.md and evidence.md. Read AGENTS.md, specs/README.md and docs/v2/backlog.md. No specification approval or release approval is recorded.
 
 ## Slices
 
-0. **Concurrent state (F-06, REQ-010).** Make each hook update a locked read, change and write with a bounded wait and a stale lock rule. If the write still fails, record a failure that the gates see. This slice comes first because all later records depend on it.
-1. **Correlation and delivery (F-04, REQ-005, REQ-008).** Open a ticket at the Agent `PreToolUse`, bind it at `SubagentStart`, confirm it at the Agent `PostToolUse`. Authorize `SubagentHandback` in `guard.pre_tool` with the ticket. Store the delivered report at the handback `PostToolUse`. Apply the source table to `SubagentStop`. Install the new hooks in `adapters/render.py` and `cli/ai_dev.py`; cover upgrade and doctor.
+0. **Concurrent state (F-06, REQ-010).** Each hook update is a read, change and write under an operating system file lock with a bounded wait (D-13). A failed write leaves no record, so the gates stay blocked. This slice comes first because all later records depend on it.
+1. **Correlation and delivery (F-04, REQ-005, REQ-008).** Open a ticket at the Agent `PreToolUse`, bind it by order at `SubagentStart`, settle it at the Agent `PostToolUse` (D-14). Authorize `SubagentHandback` in `guard.pre_tool` with the ticket. Store the delivered report at the handback `PostToolUse`. Apply the source table to `SubagentStop`. Install the new hooks in `adapters/render.py` and `cli/ai_dev.py`; cover upgrade and doctor.
 2. **Validity, inputs and integrity (F-01, F-03, REQ-011).** Add the assessment contract to the analyst and architect profiles. Bind records to launch inputs, including the review content snapshot. Add rejection and replacement history. Protect open critical, MUST and security findings in `merge_review`, which today overwrites severity and level by ID.
-3. **Comparison and recovery (F-02, REQ-007).** Add `specs/<id>/mediation.json`, recorded by `ai-dev flow compare <file>`: the two report digests and one row for each question, with result `consensus` or `resolved` and the decision. Add `ai-dev flow reassess` for a return from mediate to assess. It clears tickets, assessments and comparison, and keeps history, counters and approvals. Add both actions to the orchestrator allowlist only.
+3. **Comparison and recovery (F-02, REQ-007).** Add `specs/<id>/mediation.json`, recorded by `ai-dev flow compare <file>`: the two report digests and one row for each question, with result `consensus` or `resolved` and the decision. Add `ai-dev flow reassess` for a return from mediate to assess. It works in every phase of a specification run (D-17), clears tickets, assessments and comparison, and keeps history, counters and approvals. Add both actions to the orchestrator allowlist only.
 4. **Guidance (F-05).** Name `spec new` and `flow attach` in status, next and the assess entry text. Ask for the folder before the roles start.
 5. **Pasted command warning (issue 3).** Add a `UserPromptSubmit` hook that only returns a hint. Keep it a separate commit.
 
@@ -41,11 +41,12 @@ Required before acceptance. Simulated events and probe hooks do not replace it.
 
 ## Open verification
 
-T-03 results are in evidence.md. The following stay unverified and are part of native validation:
+The native results are in evidence.md. The following stay unverified:
 
-- Flagged or withheld handback from the auto mode review, foreground and background.
-- Interactive CLI and VS Code: the same event fields, foreground choice and prompt ID.
-- The permission of a launch can be refused after the guard permits it. The ticket then stays unbound until a later prompt supersedes it.
+- Flagged or withheld handback from the auto mode review. It is covered by simulated events only.
+- The interface of the interactive CLI and of the VS Code extension.
+- A native run on Linux. CI runs the simulated tests there.
+- A native workflow other than spec and feature, and a native architect deviation result.
 
 ## Delivery confirmation (D-12, option D)
 

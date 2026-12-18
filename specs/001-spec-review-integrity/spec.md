@@ -54,9 +54,10 @@ A valid assessment has one fenced `json` block with an `assessment` object. `out
 ### Invocation correlation
 
 1. When the guard permits a role launch, it opens a ticket: tool use ID, role, run, phase, session ID, prompt ID and reviewed inputs.
-2. `SubagentStart` binds the agent ID to the unbound ticket with the same role, session ID and prompt ID. The guard permits at most one unbound ticket for each role. A later prompt supersedes an unbound ticket.
-3. The `PostToolUse` event of the launch tool confirms the binding: the tool use ID and the agent ID must match the ticket. A background launch reports this at launch.
-4. A record satisfies a gate only when its binding is confirmed and its delivery is confirmed. A provisional delivery never satisfies a gate.
+2. `SubagentStart` binds the agent ID to the oldest unbound ticket with the same role, session ID and prompt ID. This binding by order is provisional, because the event has no launch tool use ID.
+3. The `PostToolUse` event of the launch tool is authoritative: it names the agent of the tool use ID. It confirms the binding or exchanges two bindings of the same role. An agent of another role or an agent that does not match confirms nothing. A background launch reports this at launch.
+4. A launch of the same role in a later prompt supersedes the earlier tickets. Parallel launches in one prompt stay valid.
+5. A record satisfies a gate only when its binding is confirmed and its delivery is confirmed. A provisional delivery never satisfies a gate.
 
 Missing or different identifiers reject the delivery. The orchestrator, the brief and the report text are never a source of identity.
 
@@ -92,6 +93,8 @@ A comparison is valid only while both report digests that it names are the curre
 A protected finding is open and is critical, MUST or raised by the security role. A later report that omits it, lowers its severity or level, or reuses its ID does not remove it. Only the role that the current rules authorize closes it, with an explicit status in an accepted report for the current content. A user exception keeps its current rules.
 
 ### Other rules
+
+`ai-dev flow reassess` returns a specification run of any phase to assess. It discards tickets, assessments and the comparison and keeps the draft, counters, approvals and history. A run past mediation without compared assessments cannot advance until it does this.
 
 Runs created by 2.0.0 stay readable. A record without validity, binding and input data does not satisfy a new gate.
 

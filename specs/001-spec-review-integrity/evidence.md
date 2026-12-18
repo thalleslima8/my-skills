@@ -1,4 +1,4 @@
-# Evidence available before implementation
+# Evidence
 
 Baseline [my-skills v2.0.0](https://github.com/thalleslima8/my-skills/tree/00c294086c5c4eb9d7b27e21fcc6e68bb0620930). This record separates operator observations, engine reproduction and native probes.
 
@@ -8,11 +8,11 @@ Baseline [my-skills v2.0.0](https://github.com/thalleslima8/my-skills/tree/00c29
 |---|---|---|---|
 | Simulated hooks | Real engine and guard; hook events written by the probe | Engine and guard decisions for a given event | That the harness sends those events |
 | Native probe | Real Claude Code; probe hooks only, framework not installed | Which events and fields the harness sends | The behaviour of the installed framework |
-| Native with framework | Not performed | | |
+| Native with framework | Real Claude Code; candidate build installed in a disposable project | The behaviour of the installed framework | The extension interface; other platforms |
 
 The T-03 and F-06 sections below use the same classes.
 
-No result in this record is a validation of the installed framework.
+Only the section "Native validation with the framework installed" validates the installed framework. The other sections were recorded before the implementation.
 
 ## Operator report, anonymized
 
@@ -128,6 +128,55 @@ The VS Code text box was not tested.
 
 - [record_role](https://github.com/thalleslima8/my-skills/blob/v2.0.0/core/scripts/workflow.py#L395-L410), [assess and mediate gates](https://github.com/thalleslima8/my-skills/blob/v2.0.0/core/scripts/workflow.py#L807-L814), [attach](https://github.com/thalleslima8/my-skills/blob/v2.0.0/core/scripts/workflow.py#L326-L337), [guard](https://github.com/thalleslima8/my-skills/blob/v2.0.0/core/scripts/guard.py#L99-L127), [entry text](https://github.com/thalleslima8/my-skills/blob/v2.0.0/core/workflows/entries.json#L10-L11).
 
-## Future evidence
+## Native validation with the framework installed
 
-All AC-001 through AC-022 remain unverified against a fix. Record each case, revision, platform, harness version, permission mode, test type, expected and actual outcomes, and a sanitized evidence link. Separate simulated events, CI and real native results.
+2026-12-18, Claude Code 2.1.352, Windows 11, `claude -p` with stream-json input, disposable Git projects, synthetic data, project settings only. "VS Code entry" means `CLAUDE_CODE_ENTRYPOINT=claude-vscode`; the extension interface was not driven. The candidate build was a clean worktree of the branch (content of a branch commit, no tag). An approval command in these runs was fixture input typed by the probe. It is not a maintainer approval.
+
+| Case | Build | Outcome |
+|---|---|---|
+| `/v2-spec`, auto, VS Code entry | cdc44db | Pass. Analyst and architect confirmed by the transcript record; comparison recorded; stopped at approval. |
+| `/v2-feature`, auto, VS Code entry, after a fixture approval | cdc44db | Pass. Architect, developer (2), tester, reviewer and security accepted and confirmed; review bound to content; AC-001 pass; two low findings open; stopped in deliver. |
+| `/v2-spec`, default mode, VS Code entry | cdc44db | Pass. Source is the stop message; both accepted; comparison; approval. |
+| `/v2-spec`, auto, CLI entry point | cdc44db | Pass. Confirmed handbacks; one justified no-findings; comparison; approval. |
+| `/v2-spec`, auto, VS Code entry, released 2.0.0 | v2.0.0 | Original incident reproduced: no report was delivered, next moved to mediate with empty needs, two assessments recorded. |
+| Upgrade of that project to the candidate (fixture-only version label 2.0.2), run already in draft | after f750aa7 | Pass. Check and doctor ok, six hooks installed, user permissions kept; `flow next` refused and named `flow reassess`. |
+| `flow reassess`, then both assessors again, auto, VS Code entry | after f750aa7 | Pass. History kept the reassess; both accepted and confirmed; comparison; approval. |
+| Prompt with blank lines before `/v2-spec` | cdc44db | Pass. The user saw the hint; no run started. |
+| Background general-purpose agent with no run state, auto | cdc44db | Pass. Launched and handed back; no refusal and no record. |
+
+The repository version metadata was not changed; the 2.0.2 label existed only in the disposable release copy. In one fixture, a stale `build/` directory in the copied release source made `pip` install an older CLI. The repository has no such directory.
+
+Not run natively: flagged or withheld auto mode review; interactive CLI or extension interface; Linux; task, bugfix, review and pr-feedback workflows; architect deviation; foreground-only confirmation in the installed framework.
+
+## Regression
+
+Local, Windows 11, Python 3.13, 2026-12-18.
+
+| Suite | Result |
+|---|---|
+| `tests/v2` | 424 run, OK, 8 skipped (symlink tests among them: no privilege on this host) |
+| `plugins/workflow/skills/api/tests` | 147 run, OK, 9 skipped |
+| `tests/isolation` | 7 skipped: not run on this host |
+| `scripts/legacy_guard.py check` | legacy surface matches the lock (39 files) |
+
+The `tests/v2` run started before the commit of the `doctor` hook report finished; that change also ran in targeted tests. CI runs the final commit.
+
+## Acceptance coverage
+
+Simulated tests are in `tests/v2`. "Native" refers to the table above. Each criterion has at least one test or native case; none has the independent review yet.
+
+| Criteria | Simulated tests | Native |
+|---|---|---|
+| AC-001, AC-002 | test_spec_review: invalid reports, justified no-findings, two completions of one role | original incident and recovery |
+| AC-003, AC-004, AC-014 | test_spec_review: attach after assessments, changed baseline, change during an assessor, earlier run | not run |
+| AC-005, AC-006, AC-020 | test_spec_review: linked and resolved comparison, replaced report, records kept in draft | consensus comparison only |
+| AC-007, AC-016, AC-017, AC-023 to AC-025 | test_delivery | successful confirmation only; no refused or flagged case |
+| AC-008 | test_spec_review: unattached run | not run as a separate case |
+| AC-009 | test_spec_review: old checkpoints in mediate and later | upgrade and reassess |
+| AC-010 | not applicable | default and auto mode |
+| AC-011 | test_delivery: launched role only; test_native_workflow: review, security, deviation | reviewer and security results in a feature run; no deviation |
+| AC-012 | test_native_workflow: settings, rollback, drift, doctor | upgrade from 2.0.0 (doctor hook report added after that run) |
+| AC-013 | test_prompt_warning | blank lines before the command |
+| AC-015, AC-018, AC-019, AC-021, AC-028 | test_spec_review: change during review, later invalid report, duplicate events, protected findings, pending or undelivered security | not run |
+| AC-022, AC-026 | test_state_concurrency, test_delivery: parallel roles and order of binding | two assessors in parallel |
+| AC-027 | test_delivery: no run | background agent with no run state |

@@ -1,6 +1,6 @@
 # Decisions
 
-The specification is not approved. Implementation has not started and is not authorized.
+The specification is not approved: no /v2-approve was given. Implementation is authorized by M-10 and is complete on the branch. The independent review of the implementation is pending.
 
 ## Maintainer decisions, 2026-12-18
 
@@ -27,7 +27,7 @@ The specification is not approved. Implementation has not started and is not aut
 - D-06: Extend the F-04 fix to all roles and workflows, because all of them use the same report path.
 - D-07: Do not ask users to leave auto mode as the fix. Until the fix ships, default permission mode is a possible workaround. It is not verified with the framework installed.
 - D-08: Select the report source by permission mode. Fail closed on a mode without a recorded delivery path.
-- D-09: Correlate with a launch ticket, with one unbound ticket for each role, confirmed by the launch result.
+- D-09: Correlate with a launch ticket, confirmed by the launch result. The limit of one unbound ticket for each role is replaced by D-14.
 - D-10: Treat F-06 as part of this specification, because parallel roles would lose the new records.
 - D-11: Reject a report that the launch result marks as withheld or flagged.
 - D-12: Decided. See M-10.
@@ -37,3 +37,13 @@ The specification is not approved. Implementation has not started and is not aut
 - M-10 (D-12): Prefer option D (confirm delivery from the harness record). Use option A, set explicitly by the user, only if D is not viable or not safe. Implementation of the whole specification is authorized; technical decisions are delegated. No version change, merge, tag or release.
 
 Outcome: option C was not viable under the VS Code entry point. Option D is adopted. Option A is not applied.
+
+## Implementation decisions, 2026-12-18 (delegated by M-10)
+
+- D-13: Lock the run state with an operating system file lock (`session.flock`) around each read, change and write. The lock ends with its process, so no stale lock rule is necessary. A wait is bounded to 30 seconds. A failed write leaves no record, so the gate stays blocked.
+- D-14: Bind at `SubagentStart` by launch order and let the launch result correct the binding. This does not refuse a second launch of a role in one prompt, so the guard adds no new restriction on launches.
+- D-15: A role that reuses the finding ID of another role gets a new ID with the role as suffix. No protected finding is overwritten.
+- D-16: A gate that reads security results requires the latest security invocation to be accepted.
+- D-17: Permit `reassess` in every phase of a specification run, not only in mediate. A 2.0.0 run can already be in draft or approval (found in native validation).
+- D-18: Do not permit the handback for a subagent that this run did not launch, such as one started before the run.
+- D-19: A record without ticket data, such as one written by 2.0.0, does not satisfy a gate.
