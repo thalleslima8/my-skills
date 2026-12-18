@@ -178,6 +178,8 @@ def hooks(providers, core=CORE):
 
     return {"PreToolUse": [entry(_GUARD, "*")],
             "UserPromptExpansion": [entry("ai-dev hook command || exit 2", "^v2-")],
+            # A hint only. It never blocks a prompt.
+            "UserPromptSubmit": [entry("ai-dev hook prompt || true")],
             "PostToolUse": [entry("ai-dev hook post-tool", "Agent|Task|SubagentHandback")],
             "SubagentStart": [entry("ai-dev hook subagent-start")],
             "SubagentStop": [entry("ai-dev hook subagent-stop")]}

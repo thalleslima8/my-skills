@@ -604,6 +604,30 @@ def agent_reason(state, role, data):
     return None
 
 
+PASTED = re.compile(r"<pasted_content\b[^>]*>(.*?)</pasted_content\b", re.S)
+
+
+def unexpanded_command(prompt):
+    """True when a `/v2-` command opens the prompt or a pasted block but did not expand.
+
+    A command that expands starts at the first character. A mention in a sentence, a quote or a code
+    block does not open a line with the command, so it is not reported. Nothing is run or stored.
+    """
+    text = str(prompt or "")
+    if text.startswith("/"):
+        return False
+    known = {"approve", "stop", *workflow.definitions()}
+    for part in [text, *PASTED.findall(text)]:
+        first = part.strip().split("\n", 1)[0].split()
+        if first and first[0].startswith("/v2-") and first[0][4:] in known:
+            return True
+    return False
+
+
+HINT = ("my-skills v2: a /v2- command in this message did not run. Type the command at the beginning of an "
+        "empty prompt, select it, then paste only the arguments.")
+
+
 def command(root, event):
     """A slash command that the user typed. Return text for the model, or raise Refused."""
     name = str(event.get("command_name") or "")

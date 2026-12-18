@@ -66,7 +66,7 @@ class AdapterTest(unittest.TestCase):
     def test_hooks_exist_for_claude_code_only(self):
         self.assertEqual(hooks(["github-copilot"]), {})
         found = hooks(["claude-code"])
-        self.assertEqual(sorted(found), ["PostToolUse", "PreToolUse", "SubagentStart", "SubagentStop", "UserPromptExpansion"])
+        self.assertEqual(sorted(found), ["PostToolUse", "PreToolUse", "SubagentStart", "SubagentStop", "UserPromptExpansion", "UserPromptSubmit"])
         for entries in found.values():
             for entry in entries:
                 for row in entry["hooks"]:

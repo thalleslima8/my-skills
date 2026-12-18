@@ -448,6 +448,8 @@ def run_hook(args):
     """Entry of the harness hooks. It reads one JSON event and prints at most one decision."""
     event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     root = project_root(args.root or Path(os.environ.get("CLAUDE_PROJECT_DIR") or event["cwd"]))
+    if args.event == "prompt":
+        return prompt_hint(root, event)
     if args.event != "command" and not (root / SESSION).exists():
         return None  # no run: the framework does not restrict ordinary use
     cache = pinned_release(root)
@@ -467,6 +469,18 @@ def run_hook(args):
     if context is None:
         return None
     return {"hookSpecificOutput": {"hookEventName": "UserPromptExpansion", "additionalContext": context}}
+
+
+def prompt_hint(root, event):
+    """A hint only: no run, approval, state change or log of the prompt."""
+    guard, = pinned_modules(pinned_release(root) / "core/scripts", ("guard",))
+    check = getattr(guard, "unexpanded_command", None)
+    if check is None or not check(event.get("prompt")):
+        return None
+    return {"systemMessage": guard.HINT, "hookSpecificOutput": {
+        "hookEventName": "UserPromptSubmit",
+        "additionalContext": guard.HINT + " No workflow started. Tell the user this in their language, and do "
+        "not carry out the command yourself."}}
 
 
 def delivery_adapter(cache):
@@ -685,7 +699,7 @@ def parser():
     sp.add_argument("--simulate", type=Path, help="scripted stage results; no model is used")
     sp.add_argument("--dry-run", action="store_true", help="print the native launch plan only")
     sp = sub.add_parser("hook", help="harness hook entry (reads one JSON event)")
-    sp.add_argument("event", choices=["pre-tool", "post-tool", "command", "subagent-start", "subagent-stop"])
+    sp.add_argument("event", choices=["pre-tool", "post-tool", "command", "prompt", "subagent-start", "subagent-stop"])
     sp.add_argument("--root", type=Path)
     for name, help_text in (("flow", "gates and state of the active native run"),
                             ("spec", "specification folders")):

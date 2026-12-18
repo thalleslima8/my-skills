@@ -965,7 +965,7 @@ class SettingsTest(Project):
     def test_user_settings_survive_install_drift_check_and_rollback(self):
         settings = self.root / ".claude/settings.json"
         value = json.loads(settings.read_text())
-        self.assertEqual(sorted(value["hooks"]), ["PostToolUse", "PreToolUse", "SubagentStart", "SubagentStop", "UserPromptExpansion"])
+        self.assertEqual(sorted(value["hooks"]), ["PostToolUse", "PreToolUse", "SubagentStart", "SubagentStop", "UserPromptExpansion", "UserPromptSubmit"])
         value["permissions"] = {"deny": ["Read(./secret.txt)"]}
         value["hooks"]["PreToolUse"].append({"matcher": "Bash", "hooks": [{"type": "command", "command": "mine"}]})
         settings.write_text(json.dumps(value))
