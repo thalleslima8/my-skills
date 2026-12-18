@@ -139,8 +139,9 @@ tests do not count as executed in E01.
 
 ## Required before the 2.0.1 release
 
-- [ ] Parallel reviewers: the criterion result of the last delivery wins, so a later `pass` can replace a `fail`.
+- [x] Parallel reviewers: the criterion result of the last delivery wins, so a later `pass` can replace a `fail`.
   Keep the worst result. Add a regression test that delivers `fail` and then `pass`.
+  Done (specification 001, AC-032). Independent review pending.
 
 ## Optional follow-ups of specification 001
 

@@ -1,6 +1,13 @@
 # Decisions
 
-The specification is not approved: no /v2-approve was given. Implementation is authorized by M-10 and is complete on the branch. The independent review of the implementation is pending.
+Two different approvals apply to this work:
+
+| Approval | State |
+|---|---|
+| Independent technical review of the implementation, and maintainer merge authorization | Given for 6aa4b21. Merged by PR #5. |
+| Formal workflow approval of the specification (`/v2-approve`) | Not given. The specification stays `Draft`. |
+
+The first one does not replace the second one. The D-23 change for version 2.0.1 has no independent review yet.
 
 ## Maintainer decisions, 2026-12-18
 
@@ -55,3 +62,15 @@ The review reproduced R4 (delivered content not compared), R5 (a reviewer result
 - D-20 (R4): Compare the delivered text with the evaluated text in the adapter. The core receives a `matches` test. Permit only inserted backslashes, as probes showed.
 - D-21 (R5): Every reviewer and security invocation that no later prompt superseded must be accepted, or be replaced by one launched after its rejection. Every pending invocation of any role blocks. Cost: after a report that can never arrive, the role cannot be relaunched in the same prompt; `/v2-resume` is necessary.
 - D-22 (R6): A finding is its ID, rule and location, for every role.
+
+## Final independent review of 6aa4b21, 2026-12-18: GO for merge
+
+- M-11: The maintainer reported that the independent final review of 6aa4b21ff815a50ee6503beaf4072a47433806ee gave GO, and authorized the merge of PR #5. The review report is not in this repository.
+- R4, R5 and R6 are resolved in that revision (D-20 to D-22, AC-029 to AC-031).
+- PR #5 was merged by squash on 2026-12-18 as 5e0d3e3f3e4969fe720572db8d8b9978e69ef0db. The tree of that commit equals the tree of 6aa4b21.
+- PR #6 (backlog) was merged as a3390c7.
+
+## Release 2.0.1 preparation, 2026-12-18
+
+- M-12: The maintainer authorized the parallel review fix, these records and the preparation of version 2.0.1, which changes the version metadata (ends the M-05 hold). No merge of the new pull request, no tag and no release.
+- D-23 (AC-032): Reviews are parallel when one is launched before the result of the other is recorded. A rule by prompt was rejected: it would keep a `missing` result until the next prompt and refuse a closure by a reviewer launched in sequence. The same rule covers criteria and findings. Limit: a launch that the engine sees after the other result was recorded counts as sequential.

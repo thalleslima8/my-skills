@@ -190,7 +190,7 @@ These results are for the code of e4d3dea. CI runs the final commit.
 
 ## Acceptance coverage
 
-Simulated tests are in `tests/v2`. "Native" refers to the table above. Each criterion has at least one test or native case; none has the independent review yet.
+Simulated tests are in `tests/v2`. "Native" refers to the table above. Each criterion has at least one test or native case. The independent review of 6aa4b21 covers AC-001 to AC-031; it does not cover AC-032.
 
 | Criteria | Simulated tests | Native |
 |---|---|---|
@@ -208,5 +208,20 @@ Simulated tests are in `tests/v2`. "Native" refers to the table above. Each crit
 | AC-029 | test_delivery: divergent, absent, truncated, extended and neutralized text on both handback paths; foreground stop result | successful confirmation; neutralization probes |
 | AC-030 | test_spec_review: InvocationGateTest, reviewer and security | not run |
 | AC-031 | test_spec_review: FindingIdentityTest | not run |
+| AC-032 | test_spec_review: ParallelReviewTest | not run |
 | AC-022, AC-026 | test_state_concurrency, test_delivery: parallel roles and order of binding | two assessors in parallel |
 | AC-027 | test_delivery: no run | background agent with no run state |
+
+## Independent review and integration
+
+| Fact | Record |
+|---|---|
+| Independent final review | GO for merge on 6aa4b21ff815a50ee6503beaf4072a47433806ee, reported by the maintainer on 2026-12-18. The report is not in this repository. |
+| R4, R5, R6 | Resolved in that revision: AC-029, AC-030 and AC-031. |
+| CI of 6aa4b21 | 5 of 5 jobs passed, run 50319713025. |
+| Merge | PR #5, squash, 2026-12-18, 5e0d3e3f3e4969fe720572db8d8b9978e69ef0db. Same tree as 6aa4b21. |
+| Workflow approval | None. No `/v2-approve` was given. |
+
+## AC-032: parallel reviews
+
+Before the fix, the 11 new tests of `ParallelReviewTest` gave 19 failures and 1 error. They showed that the delivery order decided the criterion result, a closure, the severity, the level, the late mark and the reference of a `pass`.
