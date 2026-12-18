@@ -55,8 +55,8 @@ A valid assessment has one fenced `json` block with an `assessment` object. `out
 
 1. When the guard permits a role launch, it opens a ticket: tool use ID, role, run, phase, session ID, prompt ID and reviewed inputs.
 2. `SubagentStart` binds the agent ID to the unbound ticket with the same role, session ID and prompt ID. The guard permits at most one unbound ticket for each role. A later prompt supersedes an unbound ticket.
-3. The `PostToolUse` event of the launch tool confirms the binding: the tool use ID and the agent ID must match the ticket.
-4. A record satisfies a gate only when its binding is confirmed.
+3. The `PostToolUse` event of the launch tool confirms the binding: the tool use ID and the agent ID must match the ticket. A background launch reports this at launch.
+4. A record satisfies a gate only when its binding is confirmed and its delivery is confirmed. A provisional delivery never satisfies a gate.
 
 Missing or different identifiers reject the delivery. The orchestrator, the brief and the report text are never a source of identity.
 
@@ -66,15 +66,22 @@ The handback is permitted only when the agent ID is bound to an open ticket, the
 
 Reviewed inputs are captured at launch: the run, the request, the specification ID, the baseline digest and, for a role that reviews product content, the content snapshot. Status and other lifecycle metadata are excluded. The same inputs are compared at delivery, when a gate reads the record and when `next` leaves assess or mediate. A report for other inputs is recorded as rejected and never counts for the current inputs. Its findings stay open. Drafting after mediation does not invalidate accepted records.
 
-### Report source
+### Report source and delivery confirmation
 
-| Permission mode | Accepted source |
-|---|---|
-| auto | The message of a successful handback call. The stop message is never accepted. |
-| default, acceptEdits, dontAsk, plan | The stop message, when the agent made no handback call. Otherwise the handback rule applies. |
-| any other | None until a probe records its delivery path. |
+| Permission mode | Report | Delivery confirmation |
+|---|---|---|
+| auto | The message of a successful handback call. The stop message is never accepted. | A harness-written confirmation for the same agent ID and handback call ID |
+| default, acceptEdits, dontAsk, plan | The stop message, when the agent made no handback call. Otherwise the auto rule applies. | The confirmed binding |
+| any other | None | None |
 
-A handback call without success is a delivery failure. When the launch result reports the handback as `withheld` or `flagged`, the report is rejected.
+A harness-written confirmation is one of:
+
+- the result of a foreground launch with status `completed`, handback `send` and the same handback call ID;
+- a delivery record in the main session transcript whose structured origin names a handback, the same agent ID and the same handback call ID.
+
+A confirmation that carries a warning, a `flagged` mark or a `withheld` outcome rejects the report. Text in a prompt or in message content is never a confirmation. A missing or unreadable transcript confirms nothing.
+
+While an invocation of a role whose result a gate reads is pending, the gate stays blocked. A later launch of the same role supersedes it.
 
 ### Repeated delivery and evidence integrity
 
@@ -116,10 +123,16 @@ The pasted command warning ignores commands inside code blocks, quotations and o
 - AC-020 [MUST] (REQ-004, REQ-011): Given a comparison, when an accepted report that it names is replaced, then the history records the replacement and the comparison no longer satisfies mediation.
 - AC-021 [MUST] (REQ-011): Given an open critical, MUST or security finding, when a later report omits it, lowers it or reuses its ID, then the finding stays open at its level.
 - AC-022 [MUST] (REQ-010): Given two roles that deliver at the same time, when both hooks write, then both records exist.
+- AC-023 [MUST] (REQ-005, REQ-008): Given a successful handback without a confirmation, when a gate runs, then it stays blocked and names the pending delivery.
+- AC-024 [MUST] (REQ-008): Given a background launch and a matching transcript delivery record, when a flow command runs, then the report counts.
+- AC-025 [MUST] (REQ-005, REQ-008): Given a flagged, warned, withheld, mismatched or imitated confirmation, when a flow command runs, then the report does not count.
+- AC-026 [MUST] (REQ-008, REQ-010): Given two different roles launched in parallel, when both deliver, then both count and neither launch is refused.
+- AC-027 [MUST] (REQ-005): Given no active run, when agents are launched in the background or foreground, then the framework refuses nothing and records nothing.
+- AC-028 [MUST] (REQ-002, REQ-011): Given a pending or undelivered reviewer or security invocation, when the review gate runs, then it stays blocked.
 
 ## Dependencies
 
-Claude Code adapter, `PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop` and `UserPromptSubmit` hooks, workflow state and CLI. See [plan](plan.md).
+Claude Code adapter (including a transcript reader), `PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop` and `UserPromptSubmit` hooks, workflow state and CLI. See [plan](plan.md).
 
 ## Constraints
 
@@ -127,7 +140,7 @@ Preserve v1 compatibility, existing denial rules and independent review. Use syn
 
 ## Open questions
 
-- Background launches give no handback outcome (D-12). Accept that residual risk, or require foreground launches with `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` in initialized projects?
+- none
 
 ## Approval
 

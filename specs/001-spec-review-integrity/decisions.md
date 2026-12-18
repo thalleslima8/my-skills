@@ -30,4 +30,10 @@ The specification is not approved. Implementation has not started and is not aut
 - D-09: Correlate with a launch ticket, with one unbound ticket for each role, confirmed by the launch result.
 - D-10: Treat F-06 as part of this specification, because parallel roles would lose the new records.
 - D-11: Reject a report that the launch result marks as withheld or flagged.
-- D-12: Pending maintainer decision. Proposed: require foreground launches (plan.md, option A). M-07 asks for this choice before coding.
+- D-12: Decided. See M-10.
+
+## Maintainer decision, 2026-12-18, after the option C evidence
+
+- M-10 (D-12): Prefer option D (confirm delivery from the harness record). Use option A, set explicitly by the user, only if D is not viable or not safe. Implementation of the whole specification is authorized; technical decisions are delegated. No version change, merge, tag or release.
+
+Outcome: option C was not viable under the VS Code entry point. Option D is adopted. Option A is not applied.

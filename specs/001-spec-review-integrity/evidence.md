@@ -95,6 +95,23 @@ Not verified:
 
 2026-12-18, simulated hooks, real `record_role` in two processes started at the same instant, 20 trials, Windows 11. 20 of 40 writes were lost: 19 FileExistsError from the state lock and 1 stale digest refusal. F-06 P1 is confirmed for simultaneous writes. The frequency with real harness timing is not measured. Linux was not run.
 
+## D-12 probes: foreground feasibility and delivery records
+
+2026-12-18, Claude Code 2.1.352 and the 2.1.351 binary of the VS Code extension, probe hooks only. "VS Code entry point" means `CLAUDE_CODE_ENTRYPOINT=claude-vscode`; the extension UI was not driven.
+
+| Case | Observed |
+|---|---|
+| CLI `-p`, run_in_background omitted | Background (`async_launched`). |
+| CLI `-p`, hook injects false | Foreground, `completed`, handback `send`. |
+| CLI `-p`, hook refuses explicit true | Refusal honored; relaunch with false completed. |
+| CLI `-p`, two forced foreground roles | Ran at the same time; both completed. |
+| CLI `-p`, CLAUDE_AUTO_BACKGROUND_TASKS=1 | A foreground launch became `async_launched` after 120 s. |
+| VS Code entry point | No run_in_background parameter; explicit and injected false dropped; agent frontmatter `background: false` ignored; every launch asynchronous. Option C not viable. |
+| VS Code entry point, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 | Two roles in parallel, both `completed` with `send` (option A works). |
+| VS Code entry point, background delivery | Main transcript entry with origin kind `peer`, handback true, senderTaskId equal to the agent ID, handbackReportText, handbackToolUseId equal to the hook's call ID. |
+| VS Code entry point, refused handback | Main transcript entry of kind task-notification with a noReportNote; no peer entry. |
+| UserPromptSubmit | Fires with the delivered report, without an origin field. Not used as confirmation. |
+
 ## Issue 3 probe
 
 Same date and version, prompt on standard input of `claude -p`, project command `v2-probe`.

@@ -47,16 +47,9 @@ T-03 results are in evidence.md. The following stay unverified and are part of n
 - Interactive CLI and VS Code: the same event fields, foreground choice and prompt ID.
 - The permission of a launch can be refused after the guard permits it. The ticket then stays unbound until a later prompt supersedes it.
 
-## Residual risk and alternative (D-12, decide before slice 1)
+## Delivery confirmation (D-12, option D)
 
-In a background launch the harness gives no handback outcome after the report. A report that the auto mode review withholds after a successful call could be recorded although the caller did not receive it.
-
-| Option | Effect | Cost |
-|---|---|---|
-| A. Require foreground launches | `init` and `upgrade` set `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` in project settings. A record needs a completed launch result; an asynchronous launch is rejected. | Disables background tasks of the project also outside runs. A new owned setting with upgrade and doctor checks. Verified only in `claude -p`. |
-| B. Accept the risk | Both launch types count. | A withheld report can count in background launches. |
-
-Proposed: A, because it keeps the fail closed rule of D-02. With A, the background cases of the test matrix expect rejection.
+Foreground launches confirm through the launch result. Background launches confirm through the delivery record that the harness writes in the main transcript. The reader is part of the Claude Code adapter; the core receives neutral receipts. The transcript format is not a stable interface: if it changes, gates stay blocked. Option A stays the documented fallback for the maintainer and the framework never sets it.
 
 ## Limits
 
