@@ -176,6 +176,21 @@ def owned_hooks(settings):
     return found
 
 
+def hook_status(root):
+    """Compare the managed hooks of the project with those of its pinned release. Names events only."""
+    try:
+        state = load_state(root)
+        if state is None or state["kind"] != "lock":
+            return {"status": "not initialized"}
+        fw = framework(state["config"], network=False)
+        wanted = fw["hooks"](state["adapters"], fw["core"])
+        found = owned_hooks(parse_settings(read(root, SETTINGS)))
+    except (ValueError, OSError) as error:
+        return {"status": "unknown", "reason": str(error)}
+    events = sorted(e for e in {*wanted, *found} if wanted.get(e) != found.get(e))
+    return {"status": "differ", "events": events} if events else {"status": "ok"}
+
+
 def parse_settings(data):
     if data is None:
         return {}
@@ -740,7 +755,8 @@ def execute(args):
                 "native_workflows": "Claude Code: project hooks gate the /v2-* commands; they need bash "
                                     "and ai-dev on PATH. GitHub Copilot: not validated",
                 "interrupted_transaction": read(root, JOURNAL) is not None,
-                "installed": load_state(root) is not None}
+                "installed": load_state(root) is not None,
+                "project_hooks": hook_status(root)}
     if read(root, JOURNAL) is not None or migration_safe_path(root, BUSY).exists():
         raise ValueError("installation interrupted or busy; inspect doctor and transaction record")
     if command == "check":

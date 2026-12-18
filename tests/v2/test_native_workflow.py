@@ -978,6 +978,15 @@ class SettingsTest(Project):
         self.assertEqual(kept["permissions"], value["permissions"])
         self.assertEqual(kept["hooks"], {"PreToolUse": [value["hooks"]["PreToolUse"][-1]]})
 
+    def test_doctor_reports_a_missing_hook(self):
+        doctor = lambda: self.ok("doctor", "--root", str(self.root))["project_hooks"]
+        self.assertEqual(doctor(), {"status": "ok"})
+        settings = self.root / ".claude/settings.json"
+        value = json.loads(settings.read_text())
+        del value["hooks"]["SubagentStart"]
+        settings.write_text(json.dumps(value))
+        self.assertEqual(doctor(), {"status": "differ", "events": ["SubagentStart"]})
+
     def test_removed_hook_is_drift(self):
         settings = self.root / ".claude/settings.json"
         settings.write_text("{}")

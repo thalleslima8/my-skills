@@ -16,6 +16,7 @@ Intended for 2.0.1. Run `ai-dev upgrade` to install the new hooks. Specification
 - v2 `/v2-spec`: empty or unrelated messages counted as assessments, evidence survived attachment and
   specification changes, mediation advanced without a comparison, and guidance did not mention `attach`.
 - v2: a later review could lower or overwrite an open finding.
+- v2: `ai-dev doctor` did not report a missing or changed project hook (`project_hooks`).
 
 ### Added
 

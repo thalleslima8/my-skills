@@ -23,7 +23,7 @@ The contract of the configuration and lock files is in `docs/v2/e15-contracts.md
 
 `init` also writes the project hooks in `.claude/settings.json`. The CLI manages only the hook entries
 whose command starts with `ai-dev hook `; other settings stay yours. The hooks need `ai-dev`, Git and a
-POSIX shell (Git Bash on Windows) on `PATH`; `ai-dev doctor` reports them.
+POSIX shell (Git Bash on Windows) on `PATH`; `ai-dev doctor` reports them, and it names the project hooks that differ from the pinned release.
 
 In the project, declare the commands and the test data in `.ai-dev/config.json`:
 
