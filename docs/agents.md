@@ -57,6 +57,8 @@ interface of Claude Code. After a harness update, a background report can stay p
 
 ## Models
 
+[Skills](skills.md) describes each skill in the table above.
+
 Set a model for each role in [Configuration](configuration.md). A role without a setting uses the model of
 the session. The orchestrator is your session, so it uses the model that you select.
 

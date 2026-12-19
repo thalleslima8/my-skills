@@ -31,7 +31,8 @@ Neither tool needs the other. The first one is described in the
 5. If the command created `AGENTS.md` and your rules are in `CLAUDE.md`, add the line `@AGENTS.md` to
    `CLAUDE.md`, on its own line.
 6. Set the commands and `testing` in [Configuration](configuration.md), then run `ai-dev upgrade`.
-7. Commit.
+7. Read `git status --short`, then commit the files by name. See
+   [Getting started](getting-started.md#configure-the-project).
 
 `ai-dev` refuses to overwrite a file that it does not manage. `ai-dev rollback` undoes the migration. It
 keeps the `AGENTS.md` that it created, and an empty `.ai-dev/` folder can stay.

@@ -3,6 +3,28 @@
 This page describes the v2 implementation of release 2.0.1. The approved design is
 [specs/architecture.md](../specs/architecture.md).
 
+## Principles
+
+Each principle has a mechanism and a limit. The limit is part of the design. Do not rely on more than the
+mechanism gives.
+
+| Principle | Mechanism | Limit |
+|---|---|---|
+| **The core is canonical and harness-independent** | Procedures, roles, workflows and schemas are in `core/`. `adapters/` renders provider files | Only the Claude Code adapter has hooks and is validated |
+| **Code checks facts, agents judge meaning** | Gates read Git, exit codes, hook events and typed approvals, not model statements. A review result comes from the reviewer report | A passing gate does not prove that the judgment was good. The mediation count and the failure class come from the run |
+| **The specification is the contract** | Product writes need an approval bound to a digest of the approved sections, and stay inside the scope paths | Files that Git ignores are outside the scope check |
+| **A person decides and merges** | Approval comes from a typed command. No workflow merges | An approval record [does not identify a person](governance.md#approval-records-and-human-identity) |
+| **Independent judgment** | Analyst and Architect assess in separate contexts. The reviewer has no edit tools. A review is stale after a change | Separate context, not a separate person or model |
+| **Missing evidence is not a pass** | A gate stays closed when a result is absent, stale or not delivered | CI without a workflow gives `continue`: local tests are then the only evidence |
+| **Bounded autonomy** | Correction counters have limits and do not reset on resume. A limit records a blocker | A new run has new counters |
+| **State is on disk** | The run state, approvals and specification files survive the chat session | The run state is local to one checkout |
+| **Progressive disclosure** | Roles get short profiles and open [skills](skills.md) for the step | Reading a skill is an instruction. No hook checks it |
+| **Explicit ownership** | The CLI records a digest for each managed file and refuses to overwrite other files | It assumes a trusted workspace with no other writer |
+| **Versions are pinned and verified** | Each project pins a release by commit and content digest | Releases are not signed |
+| **Refuse by default during a run** | Unknown tools and commands are refused | It applies only while a run is active and the hooks load. It is [not a security boundary](security.md) |
+
+The approved requirements behind these principles are in [specs/product.md](../specs/product.md).
+
 ## Components
 
 ```mermaid
@@ -98,7 +120,8 @@ The status moves through `Draft`, `Refining`, `Approved`, `Implementing`, `Valid
 
 ## Progressive disclosure and context management
 
-- A role profile is short. It lists skill files, and the role reads a skill only when it needs it.
+- A role profile is short. It lists skill files, and the role reads a skill only when it needs it. See
+  [Skills](skills.md#progressive-disclosure).
 - Entry skills name only the skills of the current phase.
 - Optional extensions are installed only when the project selects them. `grill-me` is always installed.
 - Each role starts in its own context with a brief: task, paths, rule IDs and expected result.

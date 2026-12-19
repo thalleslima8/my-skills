@@ -22,6 +22,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - User guides in `docs/`: getting started, architecture, workflows, agents, governance, configuration,
   migration, security, troubleshooting and a documentation index.
+- `docs/skills.md`, `docs/glossary.md` and `docs/examples/end-to-end-feature.md`, and architecture
+  principles with their limits.
 - A v1 page, `docs/legacy/README.md`, with the marketplace documentation that was in the root README.
 - An English language and naming policy in `docs/CONTRIBUTING.md`, and a language and naming audit with
   a rename inventory in `docs/v2/language-audit.md`.

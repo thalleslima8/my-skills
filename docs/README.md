@@ -6,6 +6,7 @@
 |---|---|
 | [Getting started](getting-started.md) | Install a pinned release and initialize a project |
 | [Workflows](workflows.md) | Run the seven workflows |
+| [End-to-end feature](examples/end-to-end-feature.md) | Follow one feature from specification to delivery |
 | [Configuration](configuration.md) | Set commands, models, limits and extensions |
 | [Migration](migration.md) | Add v2 to a v1 project, or move from 2.0.0 |
 | [Troubleshooting](troubleshooting.md) | Understand a refusal or an error |
@@ -17,6 +18,8 @@
 |---|---|
 | [Architecture](architecture.md) | See the components and their relationships |
 | [Agents](agents.md) | See the eight roles |
+| [Skills](skills.md) | See the skills, extensions and progressive disclosure |
+| [Glossary](glossary.md) | Look up a framework term |
 | [Governance](governance.md) | See approvals, gates, limits and evidence |
 | [Security](security.md) | See what is enforced and what is not |
 
