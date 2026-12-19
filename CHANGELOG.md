@@ -10,6 +10,8 @@ Documentation only. No behavior, instruction, policy, schema or CLI code changes
 
 - User guides in `docs/`: getting started, architecture, workflows, agents, governance, configuration,
   migration, security, troubleshooting and a documentation index.
+- `docs/skills.md`, `docs/glossary.md` and `docs/examples/end-to-end-feature.md`, and architecture
+  principles with their limits.
 - A v1 page, `docs/legacy/README.md`, with the marketplace documentation that was in the root README.
 
 ### Changed

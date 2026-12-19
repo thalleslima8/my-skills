@@ -59,7 +59,8 @@ v2 does not replace v1 and does not convert an active v1 run. See [Migration](do
 ## Core principles
 
 1. **The specification comes first.** A change of product code needs an approved specification.
-2. **A person approves and merges.** The framework has no command that merges.
+2. **A person approves and merges.** The framework has no command that merges. An approval record does not
+   [identify the person](docs/governance.md#approval-records-and-human-identity).
 3. **Review is independent.** The reviewer role runs in its own context and does not fix.
 4. **Missing evidence is not a pass.** A gate stays closed when a result is absent or stale.
 5. **Context is loaded when it is needed.** A role reads a skill only for the step that uses it.
@@ -218,12 +219,15 @@ Set `testing.data` to `synthetic` or `disposable` only when the tests cannot rea
 ai-dev upgrade
 ai-dev check
 ai-dev doctor
-git add -A && git commit -m "chore: add my-skills v2"
+git status --short
+git add AGENTS.md .ai-dev/config.json .ai-dev/lock.json .claude/settings.json .claude/agents/v2-* .claude/skills/v2-*
+git commit -m "chore: add my-skills v2"
 ```
 
 **7. Start Claude Code** in the project from the same shell, and type a command.
 
-[Getting started](docs/getting-started.md) explains each step.
+Stage named files only. `.ai-dev/rollback.json` stays local. [Getting started](docs/getting-started.md)
+explains each step.
 
 ## Practical usage examples
 
@@ -251,6 +255,7 @@ A review of your branch against `main`:
 ```
 
 More examples, with bug fixes, pull request comments and resume, are in [Workflows](docs/workflows.md).
+[End-to-end feature](docs/examples/end-to-end-feature.md) follows one feature from request to merge.
 
 ## Project configuration
 
@@ -293,9 +298,11 @@ outside a short list, reads of credential files by name, and tools that the list
 
 **The hooks are not an operating-system security boundary.** Note these limits:
 
-- Outside an active run, the hooks refuse nothing.
+- Outside an active run, the hooks refuse nothing. The exception is a run state file in a project where
+  `ai-dev` cannot run: then every tool call is refused.
 - `ai-dev flow verify` runs your project commands with your user rights.
-- Approval records are not signed. A process with your user rights can create one.
+- Approval records are not signed. A process with your user rights can create one, which includes the
+  project commands that `flow verify` runs.
 - Credential files are detected by name only.
 - Not every policy has deterministic enforcement. Many rules are instructions only.
 
@@ -332,7 +339,10 @@ Its default branch currently sets up the v1 plugin. Its v2 onboarding is in a
 | [Getting started](docs/getting-started.md) | Install, initialize, upgrade, roll back |
 | [Architecture](docs/architecture.md) | Components, state and context management |
 | [Workflows](docs/workflows.md) | The seven workflows with examples |
+| [End-to-end feature](docs/examples/end-to-end-feature.md) | One feature from specification to delivery |
 | [Agents](docs/agents.md) | The eight roles |
+| [Skills](docs/skills.md) | Skills, extensions and progressive disclosure |
+| [Glossary](docs/glossary.md) | Framework terms |
 | [Governance](docs/governance.md) | Approvals, gates, limits and evidence |
 | [Configuration](docs/configuration.md) | `config.json`, project rules, extensions |
 | [Migration](docs/migration.md) | From v1 to v2, and from 2.0.0 |

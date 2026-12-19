@@ -153,4 +153,5 @@ ai-dev flow usage
 | An infrastructure failure | One re-run with `ai-dev flow rerun` |
 | A real failure | A correction round with `ai-dev flow fix ci` |
 
-See [Governance](governance.md) for the limits.
+See [Governance](governance.md) for the limits, and [End-to-end feature](examples/end-to-end-feature.md)
+for a complete run.

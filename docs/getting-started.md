@@ -98,7 +98,16 @@ ai-dev doctor
 `ai-dev command test` prints the configured command. It does not run it. See
 [Configuration](configuration.md).
 
-Then commit the generated files. A run needs a Git revision.
+Then commit the generated files. A run needs a Git revision. Read the status first, and stage named files:
+
+```bash
+git status --short
+git add AGENTS.md .ai-dev/config.json .ai-dev/lock.json .claude/settings.json .claude/agents/v2-* .claude/skills/v2-*
+git commit -m "chore: add my-skills v2"
+```
+
+With the Copilot adapter, also stage `.github/agents/v2-*`. Do not stage `.ai-dev/rollback.json`: it is the
+local undo record of the CLI.
 
 Set the default branch of the remote, so that the run can protect it:
 
@@ -126,7 +135,8 @@ A project never upgrades by itself. To move to another release:
    ai-dev check
    ```
 
-4. Commit the changed files.
+4. Read `git status --short`, then stage and commit the changed files by name, as above. Include the files
+   that the upgrade removed.
 
 The dry run needs the release in the cache.
 
@@ -143,4 +153,4 @@ It does not change the run state in `.ai-dev-state/`. To go back from 2.0.1 to 2
 
 ## Next step
 
-Read [Workflows](workflows.md).
+Read [Workflows](workflows.md), or follow the [end-to-end feature](examples/end-to-end-feature.md).
