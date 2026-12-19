@@ -22,7 +22,7 @@ orchestrator.
 |---|---|---|---|
 | `specify-change` | Write testable functional requirements and challenge the proposal | Analyst | — |
 | `ears-gherkin` | Write EARS requirements and Gherkin acceptance with stable IDs | Analyst | draft, specify |
-| `controlled-writing` | Write clear technical artifacts in the project's language | Analyst, Architect, Infra, Security, Reviewer | draft |
+| `controlled-writing` | Write clear technical artifacts. Release 2.0.1 asks for English; the unreleased core follows the project's language | Analyst, Architect, Infra, Security, Reviewer | draft |
 | `mediate-decisions` | Resolve disputed requirements in independent specialist rounds | Orchestrator | assess, mediate |
 | `register-rules` | Collect the project rules and obligations before planning | Orchestrator, Architect | assess, plan, triage |
 | `plan-slices` | Prepare bounded implementation slices | Architect | plan |
