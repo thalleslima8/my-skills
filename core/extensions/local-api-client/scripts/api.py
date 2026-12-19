@@ -1147,7 +1147,7 @@ def main(argv=None):
     try:
         args.func(args, Project(resolve_root(args.root)))
     except ToolError as error:
-        print(f"ERRO: {error}", file=sys.stderr)
+        print(f"ERROR: {error}", file=sys.stderr)
         sys.exit(2)
 
 

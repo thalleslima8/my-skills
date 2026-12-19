@@ -4,13 +4,28 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-Documentation only. No behavior, instruction, policy, schema or CLI code changes.
+### Renamed
+
+- v1 `workflow` plugin: `/architect` and the `architect` agent are the canonical names. `/arquiteto` and
+  `arquiteto` stay as deprecated aliases with the same instructions until the next major version of the
+  plugin. See the migration note in `docs/legacy/README.md`.
+
+### Changed behavior
+
+- The API client (`api` skill and the `local-api-client` extension) writes `ERROR:` instead of `ERRO:`.
+  The exit code is still 2.
+- The v2 `controlled-writing` skill writes in the language of the document or of the project, then
+  English. It asked for English before.
+- Shared extensions name `/architect`, `/flow`, `/spike` and `/analyst` as commands of the v1 plugin.
 
 ### Added
 
 - User guides in `docs/`: getting started, architecture, workflows, agents, governance, configuration,
   migration, security, troubleshooting and a documentation index.
 - A v1 page, `docs/legacy/README.md`, with the marketplace documentation that was in the root README.
+- An English language and naming policy in `docs/CONTRIBUTING.md`, and a language and naming audit with
+  a rename inventory in `docs/v2/language-audit.md`.
+- A test of component names and slash command references, `tests/v2/test_naming.py`.
 
 ### Changed
 

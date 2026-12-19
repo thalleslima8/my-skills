@@ -5,9 +5,9 @@
 @SA plugins/workflow/agents/spike.md
 @PL plugins/workflow/agents/planner.md
 @AN plugins/workflow/agents/analyst.md
-@AR plugins/workflow/agents/arquiteto.md
+@AR plugins/workflow/agents/architect.md
 @CAN plugins/workflow/commands/analyst.md
-@CAR plugins/workflow/commands/arquiteto.md
+@CAR plugins/workflow/commands/architect.md
 @CSP plugins/workflow/commands/spike.md
 @CQA plugins/workflow/commands/qa.md
 @CIN plugins/workflow/commands/infra.md

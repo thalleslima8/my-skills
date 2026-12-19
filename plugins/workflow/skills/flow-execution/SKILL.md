@@ -52,7 +52,7 @@ Every call names its model, or takes it from its agent definition, so the cost o
 | `planner` — readiness | The agent's own (`opus`): a bad line of a plan becomes many bad lines of code |
 | `spike` — slices and fix rounds | The agent's own (`opus`), implementing from the plan |
 | Rule register builder | `model: "sonnet"` |
-| `arquiteto`, `analyst` | The agents' own (`sonnet`) |
+| `architect`, `analyst` | The agents' own (`sonnet`) |
 | `code-review` and `design-an-interface` sub-agents | `model: "sonnet"`, as those skills say |
 | This session | `sonnet`, set by this skill's frontmatter for the turn that runs it. It follows a procedure and writes no product code |
 

@@ -62,5 +62,5 @@ the session. The orchestrator is your session, so it uses the model that you sel
 
 ## v1 agents
 
-v1 has four agents: `arquiteto`, `analyst`, `planner` and `spike`. See
+v1 has four agents: `architect`, `analyst`, `planner` and `spike`. `arquiteto` is a deprecated alias of `architect`. See
 [v1 documentation](legacy/README.md).
