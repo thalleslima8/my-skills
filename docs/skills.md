@@ -22,7 +22,7 @@ orchestrator.
 |---|---|---|---|
 | `specify-change` | Write testable functional requirements and challenge the proposal | Analyst | — |
 | `ears-gherkin` | Write EARS requirements and Gherkin acceptance with stable IDs | Analyst | draft, specify |
-| `controlled-writing` | Write clear English for technical artifacts | Analyst, Architect, Infra, Security, Reviewer | draft |
+| `controlled-writing` | Write clear technical artifacts in the project's language | Analyst, Architect, Infra, Security, Reviewer | draft |
 | `mediate-decisions` | Resolve disputed requirements in independent specialist rounds | Orchestrator | assess, mediate |
 | `register-rules` | Collect the project rules and obligations before planning | Orchestrator, Architect | assess, plan, triage |
 | `plan-slices` | Prepare bounded implementation slices | Architect | plan |
@@ -80,7 +80,7 @@ The v1 plugins have separate skills. They have no connection to the v2 hooks or 
 | `workflow` | `conventional-commit` | Commit message format | Sessions that finish a change |
 | `workflow` | `test-failure-triage` | Classify a failed existing test | `/spike`, `spike` agent |
 | `workflow` | `design-an-interface` | Compare frontend interface designs | `/spike`, `/flow` |
-| `workflow` | `domain-modeling` | Glossary and ADRs | `/grill-me`, `/analyst`, `/arquiteto`, `/flow` |
+| `workflow` | `domain-modeling` | Glossary and ADRs | `/grill-me`, `/analyst`, `/architect`, `/flow` |
 | `workflow` | `grill-me` | Interview in rounds | You, `/flow` |
 | `workflow` | `loop-me` | Specifications for recurring workflows | You |
 | `workflow` | `ste-writing` | Simplified Technical English and pt-BR | All commands and agents |

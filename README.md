@@ -47,7 +47,7 @@ process into a harness-independent core and adds code that checks it.
 |---|---|---|
 | Distribution | Claude Code plugin marketplace | `ai-dev` installs files from a pinned, verified release |
 | Version per project | Not pinned | Pinned in `.ai-dev/lock.json`, with upgrade and rollback |
-| Entry points | `/analyst`, `/arquiteto`, `/flow`, `/spike`, `/qa`, `/infra` | `/v2-spec`, `/v2-feature`, `/v2-task` and four more |
+| Entry points | `/analyst`, `/architect`, `/flow`, `/spike`, `/qa`, `/infra` | `/v2-spec`, `/v2-feature`, `/v2-task` and four more |
 | Roles | 4 agents | 8 role profiles |
 | Unit of work | Epics. `/flow` can run many epics in one pull request | One specification for each run |
 | Project rules | `CLAUDE.md` and `docs/standards/` | `AGENTS.md`, `CLAUDE.md`, `docs/standards/` and ADRs |
