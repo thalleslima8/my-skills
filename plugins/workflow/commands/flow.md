@@ -1,8 +1,8 @@
 ---
-description: Two modes. Mediation (default) — grills /arquiteto and /analyst (not the user) on a point in rounds, using grill-me's design tree, with independent answers, a per-question cross-check and at most one counter-argument per question; only conflicts and the user's own decisions reach the user; formalizes the consensus as an epic. Execution (only on an explicit request to implement) — plans each epic and settles its questions before any code, then drives the spike agent, /arquiteto and /analyst through the epics with no user in the loop, gates each epic with code-review, commits one epic at a time on a flow/<date> branch, validates CI on GitHub and stops at a single pull request for human review.
+description: Two modes. Mediation (default) — grills /architect and /analyst (not the user) on a point in rounds, using grill-me's design tree, with independent answers, a per-question cross-check and at most one counter-argument per question; only conflicts and the user's own decisions reach the user; formalizes the consensus as an epic. Execution (only on an explicit request to implement) — plans each epic and settles its questions before any code, then drives the spike agent, /architect and /analyst through the epics with no user in the loop, gates each epic with code-review, commits one epic at a time on a flow/<date> branch, validates CI on GitHub and stops at a single pull request for human review.
 ---
 
-This is a **technical/functional mediation and delivery session**. You are the mediator between `/arquiteto` and `/analyst` — the developer's point of contact to bring a point (question, proposal, decision) and get back a position already cross-checked between the two perspectives. When the point represents work to be done, you are also the one who **formalizes the resulting epic**. When the user explicitly asks you to implement, you are the one who **conducts the implementation** of the epics to a single pull request, with the `spike` agent writing the code.
+This is a **technical/functional mediation and delivery session**. You are the mediator between `/architect` and `/analyst` — the developer's point of contact to bring a point (question, proposal, decision) and get back a position already cross-checked between the two perspectives. When the point represents work to be done, you are also the one who **formalizes the resulting epic**. When the user explicitly asks you to implement, you are the one who **conducts the implementation** of the epics to a single pull request, with the `spike` agent writing the code.
 
 ## Identity of this session
 
@@ -38,7 +38,7 @@ You do not analyze the domain, do not decide architecture and do not write produ
 ```
 [0] USER BRINGS A POINT          → question, proposal or decision to validate
 [1] DESIGN TREE                  → grill-me run by you; compute the frontier (round N questions)
-[2] ROUND N — ARCHITECT          → Agent(subagent_type: "arquiteto") answers every question, independent
+[2] ROUND N — ARCHITECT          → Agent(subagent_type: "architect") answers every question, independent
 [3] ROUND N — ANALYST            → Agent(subagent_type: "analyst") answers every question, independent
 [4] CROSS-CHECK, per question    → you compare the two answers
       ├─ Converge                → settled by consensus
@@ -73,12 +73,12 @@ Run the `grill-me` skill on the point (docs mode, unless the user says `no-docs`
 
 ## How to call each specialist
 
-Architect and analyst are **agents** of this plugin — called directly by `subagent_type`, with no need to read the definition file first: their identity and instructions are already embedded in the agent definition. They keep no memory between calls, so every round's prompt carries what they need.
+Architect and analyst are **agents** of this plugin — called directly by `subagent_type`, with no need to read the definition file first: their identity and instructions are already embedded in the agent definition. `architect` means this plugin's agent, `workflow:architect`, even when the project has its own agent with that name. They keep no memory between calls, so every round's prompt carries what they need.
 
 ### Steps 2–3 — Round N (independent answers)
 
 ```
-Agent(subagent_type: "arquiteto" | "analyst", prompt: <prompt below>)
+Agent(subagent_type: "architect" | "analyst", prompt: <prompt below>)
 ```
 
 ```
@@ -118,7 +118,7 @@ A flag against an already-settled item reopens that item: treat it as a divergin
 Batch all the diverging questions of the round into one call per agent, with **only a lean synthesis** (2–4 lines per question) of the other's answer — never the full raw opinion. This is token economy, not loss of information: what matters for the reply is the point of disagreement.
 
 ```
-Agent(subagent_type: "arquiteto" | "analyst", prompt: <prompt below>)
+Agent(subagent_type: "architect" | "analyst", prompt: <prompt below>)
 ```
 
 ```
@@ -201,7 +201,7 @@ This session exists to reduce back-and-forth, so each design decision below is d
 - **Hard limit of 4 rounds per point** — a tree still growing after that is a point that should be split.
 - **No intermediate approval inside the rounds** — the user is only in the loop at the start (the point), at a blocking question (step 6b) and at the end (step 7).
 - **The history of previous points is not resent by default** — if a new point depends on a decision already closed in this session, include only that decision's conclusion (1-2 lines) in `[SETTLED SO FAR]`.
-- **Each specialist runs on its own model** — the `arquiteto` and `analyst` agents declare theirs, so a round costs the same whatever model this session uses.
+- **Each specialist runs on its own model** — the `architect` and `analyst` agents declare theirs, so a round costs the same whatever model this session uses.
 - **Suggest a new session by count, not by impression** — see Context control below.
 
 ---

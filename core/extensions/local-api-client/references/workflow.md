@@ -12,7 +12,7 @@ Claude Code prints "Base directory for this skill: …" when the skill loads —
 
 - **Interpreter:** try `python3`, then `python`, then `py -3` (`--version` is enough to check) and use the first that works for every call. Windows machines often have none. The API normally runs inside a Dev Container/WSL/VM — run the runner in that environment, where Claude Code usually is too. If there is no Python anywhere, say so and ask; do not install one on your own.
 - **Project root:** `--root DIR` (before or after the command) > `$CLAUDE_PROJECT_DIR` > the nearest directory above the current one that contains `.claude/` or `.git`. Pass `--root` when the shell is not inside the project.
-- **Errors:** usage/environment problems print `ERRO: ...` on stderr and exit with code 2. An HTTP 4xx/5xx is **not** an error of the tool — it is printed like any other response.
+- **Errors:** usage/environment problems print `ERROR: ...` on stderr and exit with code 2. An HTTP 4xx/5xx is **not** an error of the tool — it is printed like any other response.
 
 
 ## Typical flow

@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: A relentless interview that turns a loose idea, plan or decision into a shared understanding, asked in rounds of numbered questions with a recommended answer each. Inside a repository it also builds the project's domain model (GLOSSARY.md, ADRs) through the domain-modeling skill; outside one (or with "no-docs") it writes nothing. Use ONLY when the user types /grill-me or asks to be grilled, or when a command such as /flow tells you to run it. Never start it on your own otherwise.
+description: A relentless interview that turns a loose idea, plan or decision into a shared understanding, asked in rounds of numbered questions with a recommended answer each. Inside a repository it also builds the project's domain model (GLOSSARY.md, ADRs) through the domain-modeling skill; outside one (or with "no-docs") it writes nothing. Use ONLY when the user types /grill-me or asks to be grilled, or when a command such as the v1 `workflow` plugin's /flow tells you to run it. Never start it on your own otherwise.
 argument-hint: "[docs | no-docs] [topic]"
 license: MIT
 metadata:
@@ -71,7 +71,7 @@ Everything else the user decided lives only in this conversation. That is why th
 
 ## Ungrillable questions
 
-Some questions can't be settled by talking: "one long form or three pages?", "how should this interaction feel?". They need something to react to. When you hit one, don't keep rephrasing it. Mark it as needing a throwaway prototype (in a code project, a `/spike` session can build one), move on with the rest of the tree, and let the user come back with a one-line answer.
+Some questions can't be settled by talking: "one long form or three pages?", "how should this interaction feel?". They need something to react to. When you hit one, don't keep rephrasing it. Mark it as needing a throwaway prototype (in a code project, a development session, such as the v1 `/spike`, can build one), move on with the rest of the tree, and let the user come back with a one-line answer.
 
 ## Scope
 
@@ -87,7 +87,7 @@ The session is done when the frontier is empty: every branch of the tree visited
 
 ## When another command runs it
 
-A command can run this skill as its engine. Then the calling command's rules win where they differ, including **who answers the rounds**. `/flow` is the main case: it keeps the design tree, the frontier and the rounds, but puts each round to its architect and analyst agents instead of the user, cross-checks their answers, and only brings the user the conflicts and the decisions that are theirs alone. In that mode:
+A command can run this skill as its engine. Then the calling command's rules win where they differ, including **who answers the rounds**. The v1 `workflow` plugin's `/flow` is the main case: it keeps the design tree, the frontier and the rounds, but puts each round to its architect and analyst agents instead of the user, cross-checks their answers, and only brings the user the conflicts and the decisions that are theirs alone. In that mode:
 
 - The answering agents' replies replace your recommended answer; you do not recommend anything yourself.
 - "Facts are your job" still holds: look facts up instead of asking anyone for them.

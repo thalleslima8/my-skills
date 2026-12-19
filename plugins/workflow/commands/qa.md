@@ -229,6 +229,6 @@ Summary
 - Do not create files (test-data SQL is always inline, never in a file — see
   "Autonomy over test data")
 - Do not commit
-- Do not suggest refactors, architecture or business rules — that is for `/arquiteto` and `/analyst`
+- Do not suggest refactors, architecture or business rules — that is for `/architect` and `/analyst`
 - Do not ignore a failure to "avoid blocking the flow" — record everything
 - Do not change data in production (INSERT/UPDATE/DELETE), under any circumstance

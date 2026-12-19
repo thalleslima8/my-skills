@@ -1,6 +1,6 @@
 ---
 name: design-an-interface
-description: Use when frontend work creates or changes the interface of a frontend module (a component's props, children, slots and events; a hook's or composable's arguments and return value; a client-side store's state and actions; a client API or data-fetching module's functions), or when the user asks to "design it twice" or compare interface options for a frontend module. Generates several radically different interfaces in parallel sub-agents, checked against the project's frontend standards, compares them and recommends one; the user picks before anything is implemented (under /flow's execution mode, /flow runs it, the architect picks and the analyst validates). Not for styling, markup or behavior changes behind an unchanged interface.
+description: Use when frontend work creates or changes the interface of a frontend module (a component's props, children, slots and events; a hook's or composable's arguments and return value; a client-side store's state and actions; a client API or data-fetching module's functions), or when the user asks to "design it twice" or compare interface options for a frontend module. Generates several radically different interfaces in parallel sub-agents, checked against the project's frontend standards, compares them and recommends one; the user picks before anything is implemented (under the v1 `workflow` plugin's /flow execution mode, /flow runs it, the architect picks and the analyst validates). Not for styling, markup or behavior changes behind an unchanged interface.
 argument-hint: "[the module to design]"
 license: MIT
 metadata:
@@ -93,6 +93,8 @@ Give your own recommendation: the strongest design and why. If parts of differen
 When the user picks, restate the chosen interface in one block, the signature plus one usage example, as the reference for implementation. If the choice is hard to reverse, surprising without context and a real trade-off, offer to record it as an ADR through the `domain-modeling` skill.
 
 ## Under /flow's execution mode
+
+This section applies only with the v1 `workflow` plugin.
 
 When `/flow` implements epics with no user in the loop, the implementer is the `spike` agent, a sub-agent that cannot spawn this skill's sub-agents. The module comes back to `/flow` as a question of kind `interface` — usually from the `planner` agent, before any code is written, otherwise from a spike's `BLOCKED` block — and `/flow` runs this skill in its own session with these overrides:
 

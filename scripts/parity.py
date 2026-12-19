@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "evals/parity/obligations.txt"
 REVIEW = "evals/parity/review.txt"
 OUTPUT = ROOT / "docs/v2/parity.md"
+# Copies of architect.md under the old name; tests/v2/test_naming.py keeps them equal.
+DEPRECATED_ALIASES = {"plugins/workflow/agents/arquiteto.md", "plugins/workflow/commands/arquiteto.md"}
 STATUSES = ("missing", "partial", "equivalent-unverified", "verified", "scope-change-approved")
 ENFORCEMENT = ("code", "prompt", "none")
 FIELDS = ("id", "source", "anchor", "obligation", "destination", "enforcement", "evaluation", "status",
@@ -119,7 +121,7 @@ def errors(rows, root=ROOT):
     legacy = {p.relative_to(root).as_posix() for p in (root / "plugins").rglob("*.md")
               if p.name == "SKILL.md" or p.parent.name in {"agents", "commands"}}
     found += [f"legacy source without obligations: {p}"
-              for p in sorted(legacy - {r["source"] for r in rows})]
+              for p in sorted(legacy - DEPRECATED_ALIASES - {r["source"] for r in rows})]
     return found
 
 

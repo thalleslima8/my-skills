@@ -544,7 +544,7 @@ class SendTests(ServerCase):
     def test_missing_path_variable_is_refused_and_named(self):
         result = self.cli("send", "GET", "/items/{{itemId}}")
         self.assertEqual(result.returncode, 2)
-        self.assertTrue(result.stderr.startswith("ERRO:"), result.stderr)
+        self.assertTrue(result.stderr.startswith("ERROR:"), result.stderr)
         self.assertIn("itemId", result.stderr)
         self.assertEqual(Handler.hits, [], "the placeholder must never be sent")
 
@@ -1082,7 +1082,7 @@ class HostTests(ProjectCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("exited during startup (exit code 3)", result.stdout)
         self.assertIn("boom on startup", result.stdout)
-        self.assertIn("ERRO:", result.stderr)
+        self.assertIn("ERROR:", result.stderr)
 
     def test_startup_timeout(self):
         config = json.loads((self.api_dir / "config.json").read_text(encoding="utf-8"))

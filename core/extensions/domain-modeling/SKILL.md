@@ -1,6 +1,6 @@
 ---
 name: domain-modeling
-description: Use when a session is shaping a project's domain language or recording a lasting decision — challenging or defining project terms, writing or editing GLOSSARY.md (or GLOSSARY-MAP.md), or recording an ADR for a decision that is hard to reverse, surprising and a real trade-off. Applies inside /grill-me, /arquiteto, /flow, /analyst or any other session. Merely reading GLOSSARY.md for vocabulary does not need this skill.
+description: Use when a session is shaping a project's domain language or recording a lasting decision — challenging or defining project terms, writing or editing GLOSSARY.md (or GLOSSARY-MAP.md), or recording an ADR for a decision that is hard to reverse, surprising and a real trade-off. Applies inside /grill-me or any other session, including the /architect, /flow and /analyst sessions of the v1 `workflow` plugin. Merely reading GLOSSARY.md for vocabulary does not need this skill.
 license: MIT
 metadata:
   upstream: "https://github.com/mattpocock/skills (skills/engineering/domain-modeling)"
@@ -33,7 +33,7 @@ Files follow the language of the project's existing docs; with none, the languag
 
 ## Who writes
 
-Only a session allowed to write documentation writes these files (e.g. `/grill-me` in docs mode, `/arquiteto`, `/flow`, `/spike`). A read-only persona (`/analyst`, the `analyst` and `arquiteto` agents) still challenges terms and spots ADR candidates, but hands them back as proposals ("term to record", "ADR candidate") instead of writing. Never commit these files: committing is the user's call.
+Only a session allowed to write documentation writes these files (e.g. `/grill-me` in docs mode; with the v1 `workflow` plugin also `/architect`, `/flow`, `/spike`). A read-only persona (`/analyst`, the `analyst` and `architect` agents) still challenges terms and spots ADR candidates, but hands them back as proposals ("term to record", "ADR candidate") instead of writing. Never commit these files: committing is the user's call.
 
 ## While the discussion runs
 
@@ -71,8 +71,8 @@ If any of the three is missing, skip it. Most discussions produce no ADR, and th
 
 ### ADRs and `DA-###` decisions
 
-`/arquiteto` and `/flow` record a session's decisions as `DA-###` inside the design doc or epic. Those are working records tied to one piece of work. An ADR is the durable, repo-wide record, and only the `DA-###` decisions that pass the three gates above become one. When that happens, write the ADR and link the two both ways (the `DA-###` entry points to the ADR file, the ADR mentions the `DA-###` and the epic it came from).
+With the v1 `workflow` plugin, `/architect` and `/flow` record a session's decisions as `DA-###` inside the design doc or epic. Those are working records tied to one piece of work. An ADR is the durable, repo-wide record, and only the `DA-###` decisions that pass the three gates above become one. When that happens, write the ADR and link the two both ways (the `DA-###` entry points to the ADR file, the ADR mentions the `DA-###` and the epic it came from).
 
 ## Source
 
-Adapted from the `domain-modeling` skill of Matt Pocock's [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, Copyright (c) 2026 Matt Pocock). Changed: the project's `CLAUDE.md` can name other locations, a "who writes" rule for read-only personas, a never-commit rule, and how ADRs relate to `/arquiteto` and `/flow`'s `DA-###` decisions. `GLOSSARY-FORMAT.md` and `ADR-FORMAT.md` are upstream's, with the location override added. The upstream license ships next to this file.
+Adapted from the `domain-modeling` skill of Matt Pocock's [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, Copyright (c) 2026 Matt Pocock). Changed: the project's `CLAUDE.md` can name other locations, a "who writes" rule for read-only personas, a never-commit rule, and how ADRs relate to `/architect` and `/flow`'s `DA-###` decisions. `GLOSSARY-FORMAT.md` and `ADR-FORMAT.md` are upstream's, with the location override added. The upstream license ships next to this file.
