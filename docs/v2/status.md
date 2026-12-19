@@ -1,5 +1,8 @@
 # v2 status by evidence level
 
+> Historical record of commit `bba1231`, before the releases. Later evidence is in
+> [specs/evidence.md](../../specs/evidence.md).
+
 Reviewed commit: `bba1231`. Source: technical review on PR #1 (step 1 of the
 completion plan). The "Step 2 result" section adds the step-2 work on top of
 that commit. This page states what each part of v2 has actually shown.

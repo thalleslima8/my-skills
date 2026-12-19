@@ -57,7 +57,8 @@ a recovery record.
    only `true`, `true` and at most 2 fix rounds. `approvals` can add operations
    to `require_human` and `extra_deny` and has no way to remove a denial.
    `workflow.autonomy` has no unattended value.
-7. `extensions` must be empty until extensions have a distribution contract.
+7. `extensions` names optional skills in `core/extensions/`. An unknown name is
+   refused.
 8. A format 1 manifest (`.ai-dev/manifest.json`) names no commit. `upgrade
    --to V --source URL` shows a preview, writes config and lock and removes the
    manifest in one transaction. `rollback` restores the manifest.
