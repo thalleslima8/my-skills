@@ -1,5 +1,7 @@
 # Native validation before release
 
+> Historical plan. Its status line is superseded by [specs/evidence.md](../../specs/evidence.md).
+
 Claude Code is the required harness for this release. GitHub Copilot native
 validation is DEFERRED — NOT VALIDATED (DA-008); skip its client steps and do
 not claim compatibility.

@@ -4,7 +4,30 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Documentation only. No behavior, instruction, policy, schema or CLI code changes.
+
+### Added
+
+- User guides in `docs/`: getting started, architecture, workflows, agents, governance, configuration,
+  migration, security, troubleshooting and a documentation index.
+- A v1 page, `docs/legacy/README.md`, with the marketplace documentation that was in the root README.
+
+### Changed
+
+- The root README presents v2 as the primary subject.
+- `cli/README.md` uses published versions and lists the `flow` and `spec` commands.
+
+### Fixed
+
+- `cli/README.md` said that the CLI creates no Git branch and that only `fetch` uses the network.
+- `docs/v2/e15-contracts.md` said that `extensions` must be empty.
+- This changelog had release links to tags that do not exist, and no note that 2.0.0 was published.
+
 ## [2.0.1] - 2026-12-18
+
+A fix release for the v2 native Claude Code workflow. v1 plugins do not change.
+
+### Upgrade notes
 
 Run `ai-dev upgrade --to 2.0.1` to install the new hooks ([steps](cli/README.md#upgrade-from-200)).
 Specification and evidence: `specs/001-spec-review-integrity/`.
@@ -38,7 +61,44 @@ Specification and evidence: `specs/001-spec-review-integrity/`.
 - To go back to 2.0.0, move `.ai-dev-state/session.json` aside: 2.0.0 cannot read a run state that 2.0.1
   wrote ([steps](cli/README.md#upgrade-from-200)).
 
+### Known limitations
+
+- `ai-dev check` of 2.0.0 reports `ok` on an upgraded project.
+- Simulated only: combined criterion results of parallel reviewers, a rejected content comparison, a
+  pending or withheld reviewer, and a closure with a reused finding ID.
+- The hint for a pasted command was not tested in the VS Code extension.
+- A review launched after another result was recorded replaces that result.
+- Specification 001 has an independent technical review, but no `/v2-approve` workflow approval.
+- The 2.0.0 limitations stay.
+
 ## [2.0.0] - 2026-12-17
+
+The first stable release of My-Skills v2. It changes the architecture: the process moves from
+instructions in Claude Code plugins to a harness-independent core (`core/`), rendered into a project by
+the `ai-dev` CLI from a pinned release, with hooks and gates that code checks. The code is the same as
+the accepted candidate `v2.0.0-rc.1`.
+
+### Highlights
+
+- Eight agent roles and seven workflows, plus `/v2-approve` and `/v2-stop`.
+- Approved specifications before product changes, and independent review before delivery.
+- Per-project version pins with integrity checks, upgrade and rollback.
+- Guide: [README](README.md).
+
+### Compatibility and migration
+
+- The v1 marketplace plugins stay supported. v2 is opt-in for each project and converts no v1 run.
+- To add v2 to a project, read [Migration](docs/migration.md).
+- A multi-epic run stays in v1 only.
+
+### Known limitations
+
+- Claude Code is the only natively validated harness. GitHub Copilot is deferred and not validated.
+- The accepted limitations U-1 to U-5 are listed in [Security](docs/security.md#known-limitations-of-v2).
+- The hooks are not an operating-system sandbox.
+
+The entries below are the development record. They are written from the state before publication.
+`v2.0.0` was published on 2026-12-17.
 
 ### Added
 
@@ -309,7 +369,9 @@ Initial migration of the command set that lived in `limaj-framework` (`.claude/c
 - `flow.md`: the mechanism of "read `arquiteto.md`/`analyst.md` with Read and use it as a prompt prefix" was replaced by direct `Agent(subagent_type: "arquiteto")` / `Agent(subagent_type: "analyst")` calls. The mediation logic (independent opinions, cross-check, one counter-argument round, escalation, epic formalization) is unchanged.
 - `analyst.md`, `qa.md`: migrated with minimal adjustment — they were already generic enough.
 
-[0.4.0]: https://github.com/thalleslima8/my-skills/releases/tag/v0.4.0
-[0.3.0]: https://github.com/thalleslima8/my-skills/releases/tag/v0.3.0
-[0.2.0]: https://github.com/thalleslima8/my-skills/releases/tag/v0.2.0
-[0.1.0]: https://github.com/thalleslima8/my-skills/releases/tag/v0.1.0
+[Unreleased]: https://github.com/thalleslima8/my-skills/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/thalleslima8/my-skills/releases/tag/v2.0.1
+[2.0.0]: https://github.com/thalleslima8/my-skills/releases/tag/v2.0.0
+[0.12.0]: https://github.com/thalleslima8/my-skills/tree/v0.12.0
+[0.11.0]: https://github.com/thalleslima8/my-skills/tree/v0.11.0
+[0.10.0]: https://github.com/thalleslima8/my-skills/tree/v0.10.0

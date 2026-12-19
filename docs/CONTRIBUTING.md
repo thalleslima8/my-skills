@@ -1,6 +1,18 @@
 # Contributing
 
-This repository distributes three kinds of Claude Code artifact: **command**, **agent** and **skill**. They solve different problems — picking the wrong kind is the most common reason an artifact "exists but nobody uses it" or fires at the wrong time.
+## Version 2 changes
+
+For v2, change the canonical source in `core/`: procedures in skills, authority in policies, artifact
+shapes in schemas and order in workflows. Do not edit generated provider files. Run
+`python -m unittest discover -s tests/v2`. Keep user guides in step with the implementation; the
+[documentation index](README.md) lists them. See [Architecture](architecture.md).
+
+The rest of this guide is about the v1 plugins. A change under `plugins/` or `.claude-plugin/` needs the
+procedure in [Legacy surface maintenance](v2/legacy-maintenance.md).
+
+## Version 1 artifact kinds
+
+This repository distributes three kinds of Claude Code artifact in v1: **command**, **agent** and **skill**. They solve different problems — picking the wrong kind is the most common reason an artifact "exists but nobody uses it" or fires at the wrong time.
 
 All content in this repository (docs, prompts, frontmatter, manifests) is written in English.
 
