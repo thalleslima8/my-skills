@@ -163,12 +163,19 @@ with English headings, passed the specification check with no error. This replac
 `controlled-writing` row above. The 2.0.1 text was not run again, so the scenario still shows no
 difference from 2.0.1.
 
+The `ai-dev` cycle also ran with the real content on 2026-12-20: tag `v2.0.1` and core 2.1.0 at
+`61122e4`, in a temporary fixture repository (deterministic, no model). Init, upgrade, rollback, migrate
+and rollback passed; the upgrade changed the `controlled-writing` text; the rollback of `migrate` kept the
+`AGENTS.md` that it created, as [Migration](../migration.md) says.
+
 Not verified: an update through a Git marketplace, a `Skill(...)` deny rule on the command name, and a
 `/v2-*` run with the changed core.
 
 ## Version recommendation
 
-| Component | Now | Recommended | Reason |
+Approved and applied on 2026-12-20, before the merge.
+
+| Component | Before | New | Reason |
 |---|---|---|---|
 | `workflow` plugin and marketplace | 0.12.0 | 0.13.0 | New canonical names with aliases, and a changed error prefix. Before 1.0.0 a minor version covers this |
 | `dotnet`, `writing` plugins | 0.1.0, 0.3.0 | unchanged | No file changed |
@@ -176,8 +183,8 @@ Not verified: an update through a Git marketplace, a `Skill(...)` deny rule on t
 
 "Next major version" for the removal of the alias means 1.0.0 of the `workflow` plugin.
 
-Apply 0.13.0 before the merge: the marketplace serves the default branch, so existing 0.12.0 installs get
-nothing while the number stays. 0.13.0 also delivers the `migrate-legacy-claude` change that entered after
+0.13.0 had to be applied before the merge: the marketplace serves the default branch, so existing 0.12.0
+installs would get nothing while the number stayed. 0.13.0 also delivers the `migrate-legacy-claude` change that entered after
 tag `v0.12.0`.
 
 ## Maintainer decisions of 2026-12-20
