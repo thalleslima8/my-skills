@@ -137,9 +137,38 @@ evidence.
 `migrate-legacy-claude` still lists `arquiteto` in one example: the B1 record pins the digest of that
 file, and a test checks it. The skill reads the actual directory listing, so the alias resolves.
 
-Open:
+## Verification after consolidation
+
+Claude Code 2.1.352, Windows 11. *Native* means a real Claude Code session with a model. GitHub was the
+repository's simulated `gh`; no result here is evidence about GitHub itself.
+
+| Scenario | Kind | Result |
+|---|---|---|
+| `/flow` execution of two epics, with a project-local `architect` decoy | native | Both committed, pull request opened on the stub. The run called `workflow:architect`; the decoy did not answer |
+| `/workflow:arquiteto` command, and a project instruction that names the `arquiteto` agent | native | Both work |
+| Deny rule `Agent(workflow:arquiteto)` | native | Blocks the old name. **Does not block `workflow:architect`** |
+| Project agent named `architect` | native | **It takes the unqualified name.** `workflow:architect` reaches the plugin |
+| `controlled-writing` on English, Portuguese and French documents, and a new document | native, as a project skill | Each file kept its language; the new one used the declared French. The 2.0.1 text gave the same result, so this does not show a difference |
+| Plugin install, update 0.12.0 to 0.13.0, rollback | client, no model, directory marketplace | Works. Without a version change, `plugin update` reports "already at the latest version" |
+| `ai-dev` init 2.0.1, upgrade to a disposable 2.1.0, rollback, migrate, rollback | deterministic, local release | All exit 0. User files kept; the v1 files were restored byte for byte |
+
+Not verified: an update through a Git marketplace, a `Skill(...)` deny rule on the command name, and a
+`/v2-*` run with the changed core.
+
+## Version recommendation
+
+| Component | Now | Recommended | Reason |
+|---|---|---|---|
+| `workflow` plugin and marketplace | 0.12.0 | 0.13.0 | New canonical names with aliases, and a changed error prefix. Before 1.0.0 a minor version covers this |
+| `dotnet`, `writing` plugins | 0.1.0, 0.3.0 | unchanged | No file changed |
+| v2 core and CLI package | 2.0.1 | 2.1.0 | `controlled-writing` behaves differently; extension texts and one error prefix changed. No schema or CLI change |
+
+"Next major version" for the removal of the alias means 1.0.0 of the `workflow` plugin.
+
+## Open
 
 - The legacy lock is not updated. A maintainer must approve the legacy changes, see
-  [Legacy surface maintenance](legacy-maintenance.md). Until then `legacy_guard.py check` and CI fail.
-- No version changed. The release that carries this change needs a new version of the `workflow`
-  plugin and of the v2 core, because `core/` files differ from the published 2.0.1.
+  [Legacy surface maintenance](legacy-maintenance.md). Until then `legacy_guard.py check` fails, and the
+  CI jobs that run the test suites stop before the tests.
+- The runner image pin differs from the registry, see D-11 in the [defect backlog](defect-backlog.md).
+- No version changed.

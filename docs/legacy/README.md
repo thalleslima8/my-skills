@@ -23,6 +23,10 @@ major version of the `workflow` plugin. In a project that uses the plugin:
 3. If the project has its own `architect` command or agent, use `/workflow:architect` and
    `workflow:architect` for the plugin.
 
+4. The API client writes `ERROR:` where it wrote `ERRO:`. Change a script that matches the old prefix.
+5. The new names arrive only with a new plugin version. `claude plugin update` does nothing while the
+   version number is the same.
+
 To go back, install the earlier plugin version. The old names are valid in both versions.
 
 ## About the marketplace
