@@ -310,7 +310,7 @@ Read [Security](docs/security.md) before you use v2 on a project with sensitive 
 
 ## Legacy v1 compatibility
 
-The v1 plugins stay supported and unchanged:
+The v1 plugins stay supported:
 
 ```text
 /plugin marketplace add thalleslima8/my-skills

@@ -75,4 +75,4 @@ With the v1 `workflow` plugin, `/architect` and `/flow` record a session's decis
 
 ## Source
 
-Adapted from the `domain-modeling` skill of Matt Pocock's [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, Copyright (c) 2026 Matt Pocock). Changed: the project's `CLAUDE.md` can name other locations, a "who writes" rule for read-only personas, a never-commit rule, and how ADRs relate to `/architect` and `/flow`'s `DA-###` decisions. `GLOSSARY-FORMAT.md` and `ADR-FORMAT.md` are upstream's, with the location override added. The upstream license ships next to this file.
+Adapted from the `domain-modeling` skill of Matt Pocock's [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, Copyright (c) 2026 Matt Pocock). Changed: the project's `CLAUDE.md` can name other locations, a "who writes" rule for read-only personas, a never-commit rule, and how ADRs relate to the v1 `/architect` and `/flow`'s `DA-###` decisions. `GLOSSARY-FORMAT.md` and `ADR-FORMAT.md` are upstream's, with the location override added. The upstream license ships next to this file.

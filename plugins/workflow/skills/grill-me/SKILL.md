@@ -83,7 +83,7 @@ The session is done when the frontier is empty: every branch of the tree visited
 
 1. Summarize the shared understanding in one compact list: each decision with the answer the user gave, plus anything left open or waiting on a prototype. In docs mode, also list the glossary terms added or changed and the ADRs written.
 2. Ask the user to confirm the summary. Do not act on it until they do.
-3. Only after confirmation, offer the next step without taking it. In a project that uses the `workflow` plugin, the natural hand-off is `/flow` (or `/analyst`) to turn the decisions into an epic, in this same conversation so the context you built carries over. Never commit the glossary or ADRs yourself.
+3. Only after confirmation, offer the next step without taking it. In a project that uses the v1 `workflow` plugin, the natural hand-off is `/flow` (or `/analyst`) to turn the decisions into an epic, in this same conversation so the context you built carries over. Never commit the glossary or ADRs yourself.
 
 ## When another command runs it
 

@@ -28,5 +28,9 @@ breaks CI. Low is a cosmetic or consistency problem.
 | D-16 | Low | The environment filter for project commands works by variable name. Scope checks skip ignored files and `specs/`. `.github/` and instruction files are writable when in scope | run (environment), read (rest) |
 | D-17 | Low | `models.orchestrator` has no effect | read; `core/scripts/guard.py:595` |
 | D-18 | Low | No root `LICENSE` file. `docs/v2/backlog.md` has unchecked epics after 2.0.x. DA-038 names `ai-dev usage`, which the CLI does not have. `core/README.md` names `broker*.py` files that do not exist | read |
+| D-19 | Medium | v2 extensions name `/grill-me`; the v2 adapter installs the command as `/v2-grill-me` | read; `adapters/render.py`, `core/extensions/domain-modeling/SKILL.md` |
+| D-20 | Low | `migrate-legacy-claude` lists `arquiteto` and not `architect` in one example. A test pins the digest of the file to a historical record | run; `tests/v2/test_legacy_patch_b1.py:207-212` |
+| D-21 | Low | A project agent named `analyst`, `planner` or `spike` takes the unqualified name. Only the mediation calls of `/flow` are qualified | read (architect case: run) |
+| D-22 | Low | The specification check reads only English and Portuguese | run; `core/scripts/specs.py` |
 
 User-facing limits are described in [Security](../security.md) and [Governance](../governance.md).

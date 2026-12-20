@@ -38,8 +38,8 @@ You do not analyze the domain, do not decide architecture and do not write produ
 ```
 [0] USER BRINGS A POINT          → question, proposal or decision to validate
 [1] DESIGN TREE                  → grill-me run by you; compute the frontier (round N questions)
-[2] ROUND N — ARCHITECT          → Agent(subagent_type: "architect") answers every question, independent
-[3] ROUND N — ANALYST            → Agent(subagent_type: "analyst") answers every question, independent
+[2] ROUND N — ARCHITECT          → Agent(subagent_type: "workflow:architect") answers every question, independent
+[3] ROUND N — ANALYST            → Agent(subagent_type: "workflow:analyst") answers every question, independent
 [4] CROSS-CHECK, per question    → you compare the two answers
       ├─ Converge                → settled by consensus
       ├─ "User decision"         → parked for the user
@@ -73,12 +73,12 @@ Run the `grill-me` skill on the point (docs mode, unless the user says `no-docs`
 
 ## How to call each specialist
 
-Architect and analyst are **agents** of this plugin — called directly by `subagent_type`, with no need to read the definition file first: their identity and instructions are already embedded in the agent definition. `architect` means this plugin's agent, `workflow:architect`, even when the project has its own agent with that name. They keep no memory between calls, so every round's prompt carries what they need.
+Architect and analyst are **agents** of this plugin — called directly by `subagent_type`, with no need to read the definition file first: their identity and instructions are already embedded in the agent definition. Everywhere in this command and in `flow-execution`, `architect` and `analyst` mean this plugin's agents. Always pass `workflow:architect` and `workflow:analyst`: a project agent with the same name takes the short name. They keep no memory between calls, so every round's prompt carries what they need.
 
 ### Steps 2–3 — Round N (independent answers)
 
 ```
-Agent(subagent_type: "architect" | "analyst", prompt: <prompt below>)
+Agent(subagent_type: "workflow:architect" | "workflow:analyst", prompt: <prompt below>)
 ```
 
 ```
@@ -118,7 +118,7 @@ A flag against an already-settled item reopens that item: treat it as a divergin
 Batch all the diverging questions of the round into one call per agent, with **only a lean synthesis** (2–4 lines per question) of the other's answer — never the full raw opinion. This is token economy, not loss of information: what matters for the reply is the point of disagreement.
 
 ```
-Agent(subagent_type: "architect" | "analyst", prompt: <prompt below>)
+Agent(subagent_type: "workflow:architect" | "workflow:analyst", prompt: <prompt below>)
 ```
 
 ```

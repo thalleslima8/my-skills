@@ -88,7 +88,7 @@ Validation: the legacy API suite, `test_extension_api.py`, `legacy_guard.py` app
 
 `/arquiteto`, `/analyst`, `/flow`, `/spike` and `/grill-me` appear in `domain-modeling`, `grill-me`,
 `design-an-interface`, `controlled-writing-flags` and `local-api-client` under `core/extensions/`.
-Except for `grill-me`, these commands exist only with the v1 plugin. In a project that has only v2,
+Except for `grill-me`, which v2 installs as `/v2-grill-me`, these commands exist only with the v1 plugin. In a project that has only v2,
 the references do not resolve. The "Under /flow's execution mode" section of `design-an-interface`
 describes a v1 run.
 
@@ -129,7 +129,8 @@ Do not add language detection. It would reject technical terms and the Portugues
 2. L-02: changed.
 3. L-03: option A. The shared text names the v1 commands as v1 commands, in both copies.
 4. L-04: the core skill text changed. No configuration field was added.
-5. The automated check is `tests/v2/test_naming.py`.
+5. The automated check is `tests/v2/test_naming.py`. It reads command references in backticks and
+   `subagent_type` values. It does not read references without backticks.
 
 Differences from the proposal: `parity.py` skips the two alias files, which carry no obligations of
 their own. The verdicts in `evals/parity/review.txt` keep the old path, because they are historical
@@ -139,7 +140,8 @@ file, and a test checks it. The skill reads the actual directory listing, so the
 
 ## Verification after consolidation
 
-Claude Code 2.1.352, Windows 11. *Native* means a real Claude Code session with a model. GitHub was the
+Claude Code 2.1.352, Windows 11, 2026-12-19, at `c405ab1`. Transcripts stayed on the operator's machine,
+because this repository holds no transcripts. *Native* means a real Claude Code session with a model. GitHub was the
 repository's simulated `gh`; no result here is evidence about GitHub itself.
 
 | Scenario | Kind | Result |
@@ -149,6 +151,7 @@ repository's simulated `gh`; no result here is evidence about GitHub itself.
 | Deny rule `Agent(workflow:arquiteto)` | native | Blocks the old name. **Does not block `workflow:architect`** |
 | Project agent named `architect` | native | **It takes the unqualified name.** `workflow:architect` reaches the plugin |
 | `controlled-writing` on English, Portuguese and French documents, and a new document | native, as a project skill | Each file kept its language; the new one used the declared French. The 2.0.1 text gave the same result, so this does not show a difference |
+| `/flow` execution again, after the calls became `workflow:architect` | native | See pull request #8 |
 | Plugin install, update 0.12.0 to 0.13.0, rollback | client, no model, directory marketplace | Works. Without a version change, `plugin update` reports "already at the latest version" |
 | `ai-dev` init 2.0.1, upgrade to a disposable 2.1.0, rollback, migrate, rollback | deterministic, local release | All exit 0. User files kept; the v1 files were restored byte for byte |
 
@@ -164,6 +167,10 @@ Not verified: an update through a Git marketplace, a `Skill(...)` deny rule on t
 | v2 core and CLI package | 2.0.1 | 2.1.0 | `controlled-writing` behaves differently; extension texts and one error prefix changed. No schema or CLI change |
 
 "Next major version" for the removal of the alias means 1.0.0 of the `workflow` plugin.
+
+Apply 0.13.0 before the merge: the marketplace serves the default branch, so existing 0.12.0 installs get
+nothing while the number stays. 0.13.0 also delivers the `migrate-legacy-claude` change that entered after
+tag `v0.12.0`.
 
 ## Open
 

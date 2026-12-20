@@ -8,7 +8,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - v1 `workflow` plugin: `/architect` and the `architect` agent are the canonical names. `/arquiteto` and
   `arquiteto` stay as deprecated aliases with the same instructions until the next major version of the
-  plugin. See the migration note in `docs/legacy/README.md`.
+  plugin. A rule that denies `arquiteto` does not deny `architect`: copy the rule. See the migration note in
+  `docs/legacy/README.md`.
 
 ### Changed behavior
 
