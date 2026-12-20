@@ -1,0 +1,96 @@
+# Harness Resilience, Measurement and Release Validation
+
+Spec: 008-integrated-validation
+Kind: full
+Status: Draft
+
+## Context
+
+Native and simulator workflow contracts differ. Field reports include blocked handback and context restrictions. Capability and operational metrics must be measured without inferring success from unverified harness behavior.
+
+Initiative: [docs/v2/workflow-lifecycle/spec.md](../../docs/v2/workflow-lifecycle/spec.md). Epic C5. Source edges: 17, 18, 20; all edges regression. Evidence sources: S2, S12, S15–S17 in [discovery assessment](../../docs/v2/workflow-lifecycle/discovery.md). No independent runtime reproduction or review approval is claimed.
+
+## Objectives
+
+Prove integrated behavior, compatibility, safe failure and delivery readiness with deterministic and native evidence on supported environments.
+
+## Scope
+
+In: Harness capability detection, diagnostics, safe fallback; cross-platform upgrade/rollback and legacy compatibility; traceable measurements and integrated validation against exact candidate; release readiness report.
+
+Out: Mandatory support claims for unverified harnesses; invented token numbers; raw private prompts; production data; merging, tagging, publishing or releasing without authorization.
+
+## Scope paths
+
+- core/scripts/**
+- core/schemas/**
+- core/policies/**
+- core/workflows/**
+- core/skills/**
+- adapters/**
+- cli/**
+- tests/**
+- docs/v2/**
+- .github/workflows/**
+
+## Requirements
+
+- REQ-016 [MUST]: When required harness capabilities or report handback are unavailable, the system shall expose a safe diagnostic and retain mandatory gates without broad permission grants.
+- REQ-017 [MUST]: When a consumer project upgrades or rolls back, the system shall preserve recoverable state, mandatory controls and compatible workflows or require safe explicit recovery.
+- REQ-018 [MUST]: When workflow measurements are reported, the system shall derive counts and timings from actual recorded events and identify unavailable measurements without revealing private logs.
+
+## Business rules
+
+- Begin capability discovery and baseline measurements during D0; final release readiness follows all approved increments.
+- Distinguish simulator/test fixtures from actual installed native harness evidence. Unsupported capabilities are explicit.
+- Do not weaken the core guard to recover a blocked handback, invocation or local operation.
+- Preserve compatible legacy surface, existing commands and approved project state; migrators fail safely when context is uncertain.
+- Release readiness requires independent review of the exact candidate revision, reproducible tests, explicit limitations and upgrade/rollback evidence.
+- Metrics count real events and unavailable values remain unavailable, not zero. No reduction target may weaken gate coverage.
+
+The initiative's approved invariants apply. This draft neither authorizes implementation nor changes any prior approved contract. During specification refinement, narrow the candidate scope paths to the justified implementation surface before approval. A later plan must not silently broaden approved scope.
+
+## Acceptance
+
+### AC-016 [MUST] (REQ-016)
+
+Given blocked report handback, tool/hook mismatch, unsupported capability or role violation
+When the workflow needs evidence
+Then expose a safe diagnostic and preserve the gate; never grant broad permissions to recover
+
+### AC-017 [MUST] (REQ-017)
+
+Given old native state, installed v2 projects, reduced tasks and legacy commands
+When migrating or rolling back
+Then retain recoverable state, existing authority and compatibility; ambiguous runs require safe recovery, not auto-approval
+
+### AC-018 [MUST] (REQ-018)
+
+Given multiple review rounds
+When metrics are produced
+Then count actual recorded accepted/rejected events and human decisions without private logs or invented token consumption; mark unavailable measures unavailable
+
+## Dependencies
+
+D0 discovery; final release requires C1–C4, C6, C7.
+
+See the [roadmap and ownership matrix](../../docs/v2/workflow-lifecycle/README.md). Cross-epic dependencies must be validated against approved contract revisions. Acceptance IDs are unique within this initiative; source AC-01 through AC-44 map directly to these zero-padded IDs.
+
+## Constraints
+
+- Keep the eight roles, canonical core, generated provider assets and compatible legacy surface.
+- Use versioned records and migration/rollback evidence where contracts change. Preserve mandatory gates and authenticated approvals.
+- Use synthetic fixtures, disposable environments and independent validation; do not alter Babylog.
+- No merge, version publication, release or implementation is authorized by this draft.
+- Follow the [development protocol](../../docs/v2/workflow-lifecycle/development-protocol.md) for this initiative; that protocol is not an implicit runtime feature requirement.
+
+## Open questions
+
+- PD-C07 — resolve the applicable decision in the [consolidated decision register](../../docs/v2/workflow-lifecycle/decisions.md) before approving this specification.
+- PD-C09 — resolve the applicable decision in the [consolidated decision register](../../docs/v2/workflow-lifecycle/decisions.md) before approving this specification.
+- PD-C10 — resolve the applicable decision in the [consolidated decision register](../../docs/v2/workflow-lifecycle/decisions.md) before approving this specification.
+- PD-C13 — resolve the applicable decision in the [consolidated decision register](../../docs/v2/workflow-lifecycle/decisions.md) before approving this specification.
+
+## Approval
+
+Not approved. Record authentic human approval of the exact reviewed digest through the applicable approved process. Do not write an approval here.

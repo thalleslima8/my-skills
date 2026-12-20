@@ -151,3 +151,6 @@ Not required for its acceptance.
 - Mark a finding as raised by security when security reports again a finding of the reviewer.
 - Close a finding whose location text changed: today the closure needs the original ID, rule and location.
 
+## Proposed follow-up initiative: Workflow Lifecycle & Convergence
+
+Status: Draft, not approved. See [initiative roadmap, Master Spec and epic specifications](workflow-lifecycle/README.md). Existing v2.0 and v2.0.1 obligations are unchanged. No code implementation or release is authorized by these drafts.
