@@ -151,7 +151,7 @@ repository's simulated `gh`; no result here is evidence about GitHub itself.
 | Deny rule `Agent(workflow:arquiteto)` | native | Blocks the old name. **Does not block `workflow:architect`** |
 | Project agent named `architect` | native | **It takes the unqualified name.** `workflow:architect` reaches the plugin |
 | `controlled-writing` on English, Portuguese and French documents, and a new document | native, as a project skill | Each file kept its language; the new one used the declared French. The 2.0.1 text gave the same result, so this does not show a difference |
-| `/flow` execution again, after the calls became `workflow:architect` | native | See pull request #8 |
+| `/flow` execution again, after the calls became `workflow:architect` | native | At `b393851`: both epics committed, pull request opened on the stub. Every agent call used the `workflow:` name |
 | Plugin install, update 0.12.0 to 0.13.0, rollback | client, no model, directory marketplace | Works. Without a version change, `plugin update` reports "already at the latest version" |
 | `ai-dev` init 2.0.1, upgrade to a disposable 2.1.0, rollback, migrate, rollback | deterministic, local release | All exit 0. User files kept; the v1 files were restored byte for byte |
 
