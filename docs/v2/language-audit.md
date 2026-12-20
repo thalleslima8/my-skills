@@ -157,10 +157,11 @@ repository's simulated `gh`; no result here is evidence about GitHub itself.
 
 After the final review, the specification sentence of `controlled-writing` was corrected, because it said
 that Portuguese section headings pass the check. The scenario ran again on 2026-12-20 with the corrected
-text (native, Claude Code 2.1.352, project skill): the English, Portuguese and French documents kept
+text, the one committed in `2e548f3` (native, Claude Code 2.1.352, project skill): the English, Portuguese and French documents kept
 their language, the new document used the declared French, and a specification written in Portuguese,
 with English headings, passed the specification check with no error. This replaces the
-`controlled-writing` row above.
+`controlled-writing` row above. The 2.0.1 text was not run again, so the scenario still shows no
+difference from 2.0.1.
 
 Not verified: an update through a Git marketplace, a `Skill(...)` deny rule on the command name, and a
 `/v2-*` run with the changed core.
