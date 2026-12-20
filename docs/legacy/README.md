@@ -6,7 +6,7 @@ For new work with the portable framework, read the [v2 README](../../README.md).
 - v2 does not replace the v1 plugins. You can install both in one project.
 - v2 does not convert an active v1 execution. Finish a v1 `/flow` run with v1.
 - The multi-epic run of `/flow` exists in v1 only. A v2 run works on one specification.
-- v1 plugins have their own versions: `workflow` 0.12.0, `writing` 0.3.0, `dotnet` 0.1.0 (marketplace 0.12.0).
+- v1 plugins have their own versions: `workflow` 0.13.0, `writing` 0.3.0, `dotnet` 0.1.0 (marketplace 0.13.0).
   A plugin install does not use the version pin of `ai-dev`.
 
 To use both, read [Migration](../migration.md). The release history is in the [CHANGELOG](../../CHANGELOG.md).
@@ -24,7 +24,7 @@ major version of the `workflow` plugin. In a project that uses the plugin:
    `workflow:architect` for the plugin.
 
 4. The API client writes `ERROR:` where it wrote `ERRO:`. Change a script that matches the old prefix.
-5. The new names arrive only with a new plugin version. `claude plugin update` does nothing while the
+5. The new names arrive with `workflow` 0.13.0. `claude plugin update` does nothing while the
    version number is the same.
 6. `/flow` calls `workflow:architect` and `workflow:analyst`. A project agent named `analyst` or
    `arquiteto` that customized `/flow` is not used any more. Check permission rules and hook matchers on

@@ -287,7 +287,7 @@ The evidence is in [specs/evidence.md](specs/evidence.md) and
 - A release is a Git tag `v<version>`. The lockfile records the commit and the content digest.
 - `ai-dev upgrade --to <version>` changes the pin. `ai-dev rollback` reverses the last change that the CLI made.
 - Two projects can use two versions at the same time.
-- The v1 plugins have separate version numbers (`workflow` 0.12.0).
+- The v1 plugins have separate version numbers (`workflow` 0.13.0).
 
 See [Getting started](docs/getting-started.md#upgrade-and-roll-back) and the [CHANGELOG](CHANGELOG.md).
 

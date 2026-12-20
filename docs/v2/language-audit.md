@@ -180,10 +180,15 @@ Apply 0.13.0 before the merge: the marketplace serves the default branch, so exi
 nothing while the number stays. 0.13.0 also delivers the `migrate-legacy-claude` change that entered after
 tag `v0.12.0`.
 
-## Open
+## Maintainer decisions of 2026-12-20
 
-- The legacy lock is not updated. A maintainer must approve the legacy changes, see
-  [Legacy surface maintenance](legacy-maintenance.md). Until then `legacy_guard.py check` fails, and the
-  CI jobs that run the test suites stop before the tests.
-- The runner image pin differs from the registry, see D-11 in the [defect backlog](defect-backlog.md).
-- No version changed.
+The maintainer approved, for candidate `fbe6814`:
+
+- the legacy lock update for the 19 legacy files, recorded in `evals/baseline/legacy-lock.json`;
+- `workflow` and marketplace 0.13.0, and v2 core and CLI 2.1.0;
+- the runner image pin `sha256:2250ab58be81eeb3fc8bf1aed26c0cf3f3067a82646d2d769e032613e7432d7f`, see
+  `core/runner-image.json`. No cryptographic signature of the image or its attestation was verified;
+- the summaries added to the released CHANGELOG sections.
+
+This approval does not accept the defects D-01, D-02 and D-03 for a future release. The image pin fails CI
+again at the next upstream rebuild, see D-11 in the [defect backlog](defect-backlog.md).

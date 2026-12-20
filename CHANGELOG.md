@@ -4,6 +4,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Versions of this work: `workflow` plugin and marketplace 0.13.0, which the marketplace serves after the
+merge; v2 core and CLI 2.1.0, which is not published until its tag exists.
+
 ### Renamed
 
 - v1 `workflow` plugin: `/architect` and the `architect` agent are the canonical names. `/arquiteto` and
