@@ -9,8 +9,13 @@ merge; v2 core and CLI 2.1.0, which is not published until its tag exists.
 
 ### Upgrade notes
 
-v2, after the tag `v2.1.0` exists: install the `ai-dev` of 2.1.0, run `ai-dev upgrade --to 2.1.0 --dry-run`,
-then `ai-dev upgrade --to 2.1.0`, then `ai-dev doctor`. The CLI and the schemas do not change.
+v2, after the tag `v2.1.0` exists. The CLI and the schemas do not change.
+
+1. Install the `ai-dev` of 2.1.0.
+2. In an interactive terminal, run
+   `ai-dev fetch 2.1.0 --source https://github.com/thalleslima8/my-skills` and confirm the commit.
+3. In the project, run `ai-dev upgrade --to 2.1.0 --dry-run`, then `ai-dev upgrade --to 2.1.0`.
+4. Run `ai-dev doctor` and `ai-dev check`, then commit the changed files.
 
 ### Renamed
 
