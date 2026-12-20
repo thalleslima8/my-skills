@@ -18,23 +18,30 @@ The main session is the orchestrator. It reads `ai-dev flow status`, does what `
 ```mermaid
 flowchart TB
   subgraph spec["/v2-spec"]
+    direction LR
     s1[assess] --> s2[mediate] --> s3[draft] --> s4[approval]
   end
   subgraph feature["/v2-feature"]
+    direction LR
     f1[plan] --> f2[implement] --> f3[verify] --> f4[review] --> f5[deliver]
   end
   subgraph task["/v2-task"]
+    direction LR
     t1[specify] --> t2[implement] --> t3[verify] --> t4[review] --> t5[deliver]
   end
   subgraph bugfix["/v2-bugfix"]
+    direction LR
     b1[diagnose] --> b2[specify] --> b3[implement] --> b4[verify] --> b5[review] --> b6[deliver]
   end
   subgraph rev["/v2-review"]
+    direction LR
     r1[review]
   end
   subgraph prf["/v2-pr-feedback"]
+    direction LR
     p1[triage] --> p2[implement] --> p3[verify] --> p4[review] --> p5[deliver]
   end
+  spec ~~~ feature ~~~ task ~~~ bugfix ~~~ rev ~~~ prf
 ```
 
 `/v2-resume` has no phases of its own. It restores the phases of the stopped run.

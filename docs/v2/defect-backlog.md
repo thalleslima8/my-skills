@@ -30,7 +30,7 @@ breaks CI. Low is a cosmetic or consistency problem.
 | D-18 | Low | No root `LICENSE` file. `docs/v2/backlog.md` has unchecked epics after 2.0.x. DA-038 names `ai-dev usage`, which the CLI does not have. `core/README.md` names `broker*.py` files that do not exist | read |
 | D-19 | Medium | v2 extensions name `/grill-me`; the v2 adapter installs the command as `/v2-grill-me` | read; `adapters/render.py`, `core/extensions/domain-modeling/SKILL.md` |
 | D-20 | Low | `migrate-legacy-claude` lists `arquiteto` and not `architect` in one example. A test pins the digest of the file to a historical record | run; `tests/v2/test_legacy_patch_b1.py:207-212` |
-| D-21 | Low | A project agent named `analyst`, `planner` or `spike` takes the unqualified name. Only the mediation calls of `/flow` are qualified | read (architect case: run) |
-| D-22 | Low | The specification check reads only English and Portuguese | run; `core/scripts/specs.py` |
+| D-21 | Medium | A project agent named `planner` or `spike` takes the unqualified name of the `/flow` execution calls, so a project `spike` agent would write the code. The `architect` and `analyst` calls are qualified | read (architect case: run); `plugins/workflow/skills/flow-execution/SKILL.md` |
+| D-22 | Low | The specification check reads English section headings and header fields only, and EARS and Gherkin words in English or Portuguese only | run; `core/scripts/specs.py` |
 
 User-facing limits are described in [Security](../security.md) and [Governance](../governance.md).

@@ -94,6 +94,13 @@ class NamingTest(unittest.TestCase):
                     with self.subTest(path=path.relative_to(ROOT).as_posix(), agent=name):
                         self.assertIn(name, known)
 
+    def test_the_mediators_are_called_by_their_qualified_name(self):
+        # A project agent with the same name takes the short name.
+        short = re.compile(r'subagent_type:[^)\n]*"(architect|analyst|arquiteto)"')
+        for path in (ROOT / "plugins").rglob("*.md"):
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                self.assertIsNone(short.search(text(path)))
+
 
 if __name__ == "__main__":
     unittest.main()

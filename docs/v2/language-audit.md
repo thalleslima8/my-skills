@@ -155,6 +155,13 @@ repository's simulated `gh`; no result here is evidence about GitHub itself.
 | Plugin install, update 0.12.0 to 0.13.0, rollback | client, no model, directory marketplace | Works. Without a version change, `plugin update` reports "already at the latest version" |
 | `ai-dev` init 2.0.1, upgrade to a disposable 2.1.0, rollback, migrate, rollback | deterministic, local release | All exit 0. User files kept; the v1 files were restored byte for byte |
 
+After the final review, the specification sentence of `controlled-writing` was corrected, because it said
+that Portuguese section headings pass the check. The scenario ran again on 2026-12-20 with the corrected
+text (native, Claude Code 2.1.352, project skill): the English, Portuguese and French documents kept
+their language, the new document used the declared French, and a specification written in Portuguese,
+with English headings, passed the specification check with no error. This replaces the
+`controlled-writing` row above.
+
 Not verified: an update through a Git marketplace, a `Skill(...)` deny rule on the command name, and a
 `/v2-*` run with the changed core.
 

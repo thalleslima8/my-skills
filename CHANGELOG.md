@@ -13,6 +13,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed behavior
 
+- v1 `/flow` calls `workflow:architect` and `workflow:analyst`. A project agent named `analyst` or
+  `arquiteto` no longer replaces the plugin agent in `/flow`.
 - The API client (`api` skill and the `local-api-client` extension) writes `ERROR:` instead of `ERRO:`.
   The exit code is still 2.
 - The v2 `controlled-writing` skill writes in the language of the document or of the project, then

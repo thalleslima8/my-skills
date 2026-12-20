@@ -26,6 +26,9 @@ major version of the `workflow` plugin. In a project that uses the plugin:
 4. The API client writes `ERROR:` where it wrote `ERRO:`. Change a script that matches the old prefix.
 5. The new names arrive only with a new plugin version. `claude plugin update` does nothing while the
    version number is the same.
+6. `/flow` calls `workflow:architect` and `workflow:analyst`. A project agent named `analyst` or
+   `arquiteto` that customized `/flow` is not used any more. Check permission rules and hook matchers on
+   `analyst`: a rule on the short name was not tested with the qualified call.
 
 To go back, install the earlier plugin version. The old names are valid in both versions.
 
