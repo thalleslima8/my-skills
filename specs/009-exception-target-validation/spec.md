@@ -43,7 +43,7 @@ A later plan shall not broaden these paths without a recorded scope decision. Ga
 
 ## Requirements
 
-- REQ-025 [MUST]: When an exception command names a nonexistent, malformed, incompatible or prohibited target, the system shall refuse it before recording an operational approval, identify the applicable blocked gate and list the targets that are currently eligible. The system shall keep each earlier record as history and report in `status` every record that no longer has an effect and why, without giving it effect retroactively.
+- REQ-025 [MUST]: When an exception command names a nonexistent, malformed, incompatible or prohibited target, the system shall refuse it before recording an operational approval, identify the applicable blocked gate and list the targets that are currently eligible. The system shall keep each earlier record as history and report in `status` every record of the active run that no longer has an effect and why, without giving it effect retroactively.
 - REQ-026 [MUST]: When an authentic exception for an eligible noncritical MUST rule, TEST-B authorization or PR-feedback rule is supplied, the system shall preserve its intended effect only for the authorized target and context. A PR-feedback exception is the `triage-must` target.
 - REQ-033 [MUST]: When a criterion-only blocker is reported, the system shall identify the evidence state and valid next actions without recommending inapplicable exception commands or guaranteed evidence-free reruns.
 
@@ -55,7 +55,7 @@ A later plan shall not broaden these paths without a recorded scope decision. Ga
   - `test-b`: the literal rule `TEST-B` while the run has an unclassified test failure.
   - `triage-must`: the rule of a recorded triage comment of kind `contradicts-standard` and level MUST.
 - Resolution order. (1) The rule token is malformed when it is empty, longer than 64 characters or has a character outside `A-Za-z0-9._-`: refuse. (2) When at least one type is eligible, accept. One record covers every eligible type that matches, and `status` names the types. (3) Otherwise, when the rule matches an open critical finding, refuse as prohibited. (4) Otherwise, when the rule is an acceptance criterion ID of the run spec, refuse as incompatible. (5) Otherwise refuse as nonexistent. A criterion ID or a critical finding that shares a rule with an eligible target does not block the eligible target. A command with no active run keeps today's refusal. A run with no spec skips step 4.
-- A record stores the resolved target types and the context of each: the content digest for `must-finding`, the unclassified failure instance for `test-b`, and the comment ID for `triage-must`. Each consumer accepts a record only when its type and context match. A record created before this change has no target types and keeps exactly its present effect; `status` marks it `legacy, no target type`. Nothing gives it a new effect.
+- A record stores the resolved target types and the context of each: the content digest for `must-finding`, the unclassified failure instance for `test-b` (the failure record gains an instance identifier when it is recorded; a failure without one matches by run, as a legacy record does), and the comment ID for `triage-must`. Each consumer accepts a record only when its type and context match. A record created before this change has no target types and keeps exactly its present effect; `status` marks it `legacy, no target type`. Nothing gives it a new effect.
 - A refused command writes nothing: no approval, no attempt log, no state change. The refusal text names the reason, the blocked gate and the eligible targets as rule IDs only. The text never repeats reviewer or comment prose.
 - The check and the write of an exception use one lock, so that the eligibility read and the record cannot interleave with another writer.
 - `status` lists the exception records of the active run with their types and effect: applies, or no effect with a reason by type. `must-finding`: finding closed or absent, finding critical, content changed. `test-b`: failure classified or absent. `triage-must`: comment absent or changed. Records of earlier runs are not listed.
@@ -74,7 +74,7 @@ A later plan shall not broaden these paths without a recorded scope decision. Ga
 Given a nonexistent, malformed, incompatible or prohibited exception target
 When the user enters the approval command
 Then refuse it before recording an operational approval, record no state change, and explain why, which gate remains blocked and which targets are eligible
-And an earlier record that has no effect appears in `status` with its reason and gains no retroactive effect
+And an earlier record of the active run that has no effect appears in `status` with its reason and gains no retroactive effect
 
 ### AC-026 [MUST] (REQ-026)
 
