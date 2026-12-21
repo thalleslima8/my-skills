@@ -16,7 +16,7 @@ Prove integrated behavior, compatibility, safe failure and delivery readiness wi
 
 ## Scope
 
-In: Harness capability detection, diagnostics, safe fallback; cross-platform upgrade/rollback and legacy compatibility; traceable measurements and integrated validation against exact candidate; release readiness report.
+In: Native validation of the unexpanded `/v2-` command warning (issue 3, specification 001 REQ-009) in the VS Code extension text box, kept separate from `claude -p` evidence; harness capability detection, diagnostics, safe fallback; cross-platform upgrade/rollback and legacy compatibility; traceable measurements and integrated validation against exact candidate; release readiness report.
 
 Out: Mandatory support claims for unverified harnesses; invented token numbers; raw private prompts; production data; merging, tagging, publishing or releasing without authorization.
 
@@ -57,6 +57,7 @@ The initiative's approved invariants apply. This draft neither authorizes implem
 Given blocked report handback, tool/hook mismatch, unsupported capability or role violation
 When the workflow needs evidence
 Then expose a safe diagnostic and preserve the gate; never grant broad permissions to recover
+And the native check of the unexpanded command warning in the VS Code text box is recorded as passed, failed or not run, with the harness version; the warning implemented in 001 is not reimplemented
 
 ### AC-017 [MUST] (REQ-017)
 
