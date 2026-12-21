@@ -40,7 +40,7 @@ The tables below show English examples. The flags and the limits are the same in
 - code, code spans and fenced blocks, commands, paths, URLs, identifiers, link targets, YAML front matter;
 - an error message or a log line quoted word for word;
 - legal or contractual text, and any text quoted from a person or a source;
-- the structured blocks that agents return to `/flow` (`DONE`, `BLOCKED`, `HANDOFF`, plans, registers): their reader is a program or a session, not the user;
+- the structured blocks that agents return to a coordinating command, such as the v1 `/flow` (`DONE`, `BLOCKED`, `HANDOFF`, plans, registers): their reader is a program or a session, not the user;
 - files whose reader is a model: `SKILL.md`, agent and command definitions, `CLAUDE.md`. Use STE there only when the user asks.
 
 **In an existing document, change only the prose you add or edit.** Do not rewrite untouched lines. A one-line fix must not become a whole-file diff. When the user asks you to convert a whole document, convert it.

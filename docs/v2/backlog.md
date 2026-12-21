@@ -137,6 +137,20 @@ and review rules, marketplace metadata, usage reporting, and starter conventions
 Architecture and backlog are documentation-only. Implementation and runtime
 tests do not count as executed in E01.
 
-## Post-release follow-up
+## Required before the 2.0.1 release
 
-- [ ] [Warn about unexpanded Claude Code commands](https://github.com/thalleslima8/my-skills/issues/3). Verify typed and pasted input in the CLI and VS Code. Keep the warning advisory. Preserve workflow and approval state. See [CLI troubleshooting](../../cli/README.md#when-a-v2-command-does-not-start-a-run).
+- [x] Parallel reviewers: the criterion result of the last delivery wins, so a later `pass` can replace a `fail`.
+  Keep the worst result. Add a regression test that delivers `fail` and then `pass`.
+  Done (specification 001, AC-032). Independent review pending.
+
+## Optional follow-ups of specification 001
+
+Not required for its acceptance.
+
+- Reject a background ticket from the task notification that says no report was delivered, so that a relaunch in the same prompt is possible.
+- Mark a finding as raised by security when security reports again a finding of the reviewer.
+- Close a finding whose location text changed: today the closure needs the original ID, rule and location.
+
+## Open follow-up of issue 3
+
+- [ ] Native check of the `/v2-` command warning in the VS Code text box. The warning exists (specification 001, REQ-009 and AC-013; `guard.unexpanded_command`) and was tested with `claude -p` and the VS Code entry point. The extension interface was not driven. Tracked in specification 008 (epic C5) of the workflow lifecycle initiative. See [issue 3](https://github.com/thalleslima8/my-skills/issues/3) and [CLI troubleshooting](../../cli/README.md#when-a-v2-command-does-not-start-a-run).

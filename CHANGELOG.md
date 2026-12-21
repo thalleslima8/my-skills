@@ -4,7 +4,134 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Versions of this work: `workflow` plugin and marketplace 0.13.0, which the marketplace serves after the
+merge; v2 core and CLI 2.1.0, which is not published until its tag exists.
+
+### Upgrade notes
+
+v2, after the tag `v2.1.0` exists. The CLI and the schemas do not change.
+
+1. Install the `ai-dev` of 2.1.0.
+2. In an interactive terminal, run
+   `ai-dev fetch 2.1.0 --source https://github.com/thalleslima8/my-skills` and confirm the commit.
+3. In the project, run `ai-dev upgrade --to 2.1.0 --dry-run`, then `ai-dev upgrade --to 2.1.0`.
+4. Run `ai-dev doctor` and `ai-dev check`, then commit the changed files.
+
+### Renamed
+
+- v1 `workflow` plugin: `/architect` and the `architect` agent are the canonical names. `/arquiteto` and
+  `arquiteto` stay as deprecated aliases with the same instructions until the next major version of the
+  plugin. A rule that denies `arquiteto` does not deny `architect`: copy the rule. See the migration note in
+  `docs/legacy/README.md`.
+
+### Changed behavior
+
+- v1 `/flow` calls `workflow:architect` and `workflow:analyst`. A project agent named `analyst` or
+  `arquiteto` no longer replaces the plugin agent in `/flow`.
+- The API client (`api` skill and the `local-api-client` extension) writes `ERROR:` instead of `ERRO:`.
+  The exit code is still 2.
+- The v2 `controlled-writing` skill writes in the language of the document or of the project, then
+  English. It asked for English before.
+- Shared extensions name `/architect`, `/flow`, `/spike` and `/analyst` as commands of the v1 plugin.
+
+### Added
+
+- User guides in `docs/`: getting started, architecture, workflows, agents, governance, configuration,
+  migration, security, troubleshooting and a documentation index.
+- `docs/skills.md`, `docs/glossary.md` and `docs/examples/end-to-end-feature.md`, and architecture
+  principles with their limits.
+- A v1 page, `docs/legacy/README.md`, with the marketplace documentation that was in the root README.
+- An English language and naming policy in `docs/CONTRIBUTING.md`, and a language and naming audit with
+  a rename inventory in `docs/v2/language-audit.md`.
+- A test of component names and slash command references, `tests/v2/test_naming.py`.
+
+### Changed
+
+- The root README presents v2 as the primary subject.
+- `cli/README.md` uses published versions and lists the `flow` and `spec` commands.
+
+### Fixed
+
+- `cli/README.md` said that the CLI creates no Git branch and that only `fetch` uses the network.
+- `docs/v2/e15-contracts.md` said that `extensions` must be empty.
+- This changelog had release links to tags that do not exist, and no note that 2.0.0 was published.
+
+## [2.0.1] - 2026-12-18
+
+A fix release for the v2 native Claude Code workflow. v1 plugins do not change.
+
+### Upgrade notes
+
+Run `ai-dev upgrade --to 2.0.1` to install the new hooks ([steps](cli/README.md#upgrade-from-200)).
+Specification and evidence: `specs/001-spec-review-integrity/`.
+
+### Fixed
+
+- v2: in Claude Code `auto` mode the guard refused `SubagentHandback`, so role reports were lost and review
+  results were never recorded. A report now counts only for the launch it belongs to and after the harness
+  confirms its delivery.
+- v2: simultaneous hook processes lost records of a run.
+- v2 `/v2-spec`: empty or unrelated messages counted as assessments, evidence survived attachment and
+  specification changes, mediation advanced without a comparison, and guidance did not mention `attach`.
+- v2: a later review could lower or overwrite an open finding. A finding is now its ID, rule and location.
+- v2: a delivery confirmation was accepted without a comparison of the delivered text.
+- v2: an earlier reviewer result satisfied the gate while a later or parallel one was pending or withheld.
+- v2: with parallel reviewers the last delivery decided the result, so a `pass` replaced a `fail`. The worst
+  criterion result and an open finding now stay, in any delivery order.
+- v2: `ai-dev doctor` did not report a missing or changed project hook (`project_hooks`).
+
+### Added
+
+- `ai-dev flow compare` and `ai-dev flow reassess`.
+- A hint when a `/v2-` command does not expand (issue #3).
+
+### Changed
+
+- A role result of a 2.0.0 run does not satisfy a gate; launch the role again.
+- A role result counts only from a role that the run launched.
+- Install the `ai-dev` of the same release before you use an upgraded project: an older `ai-dev` does not
+  know the new hook events.
+- To go back to 2.0.0, move `.ai-dev-state/session.json` aside: 2.0.0 cannot read a run state that 2.0.1
+  wrote ([steps](cli/README.md#upgrade-from-200)).
+
+### Known limitations
+
+- `ai-dev check` of 2.0.0 reports `ok` on an upgraded project.
+- Simulated only: combined criterion results of parallel reviewers, a rejected content comparison, a
+  pending or withheld reviewer, and a closure with a reused finding ID.
+- The hint for a pasted command was not tested in the VS Code extension.
+- A review launched after another result was recorded replaces that result.
+- Specification 001 has an independent technical review, but no `/v2-approve` workflow approval.
+- The 2.0.0 limitations stay.
+
 ## [2.0.0] - 2026-12-17
+
+The first stable release of My-Skills v2. It changes the architecture: the process moves from
+instructions in Claude Code plugins to a harness-independent core (`core/`), rendered into a project by
+the `ai-dev` CLI from a pinned release, with hooks and gates that code checks. The code is the same as
+the accepted candidate `v2.0.0-rc.1`.
+
+### Highlights
+
+- Eight agent roles and seven workflows, plus `/v2-approve` and `/v2-stop`.
+- Approved specifications before product changes, and independent review before delivery.
+- Per-project version pins with integrity checks, upgrade and rollback.
+- Guide: [README](README.md).
+
+### Compatibility and migration
+
+- The v1 marketplace plugins stay supported. v2 is opt-in for each project and converts no v1 run.
+- To add v2 to a project, read [Migration](docs/migration.md).
+- A multi-epic run stays in v1 only.
+
+### Known limitations
+
+- Claude Code is the only natively validated harness. GitHub Copilot is deferred and not validated.
+- The accepted limitations U-1 to U-5 are listed in [Security](docs/security.md#known-limitations-of-v2).
+- The hooks are not an operating-system sandbox.
+
+The entries below are the development record. They are written from the state before publication.
+`v2.0.0` was published on 2026-12-17.
 
 ### Added
 
@@ -275,7 +402,9 @@ Initial migration of the command set that lived in `limaj-framework` (`.claude/c
 - `flow.md`: the mechanism of "read `arquiteto.md`/`analyst.md` with Read and use it as a prompt prefix" was replaced by direct `Agent(subagent_type: "arquiteto")` / `Agent(subagent_type: "analyst")` calls. The mediation logic (independent opinions, cross-check, one counter-argument round, escalation, epic formalization) is unchanged.
 - `analyst.md`, `qa.md`: migrated with minimal adjustment — they were already generic enough.
 
-[0.4.0]: https://github.com/thalleslima8/my-skills/releases/tag/v0.4.0
-[0.3.0]: https://github.com/thalleslima8/my-skills/releases/tag/v0.3.0
-[0.2.0]: https://github.com/thalleslima8/my-skills/releases/tag/v0.2.0
-[0.1.0]: https://github.com/thalleslima8/my-skills/releases/tag/v0.1.0
+[Unreleased]: https://github.com/thalleslima8/my-skills/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/thalleslima8/my-skills/releases/tag/v2.0.1
+[2.0.0]: https://github.com/thalleslima8/my-skills/releases/tag/v2.0.0
+[0.12.0]: https://github.com/thalleslima8/my-skills/tree/v0.12.0
+[0.11.0]: https://github.com/thalleslima8/my-skills/tree/v0.11.0
+[0.10.0]: https://github.com/thalleslima8/my-skills/tree/v0.10.0

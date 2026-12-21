@@ -1,5 +1,8 @@
 # my-skills 2.0 architecture specification
 
+> Historical record. The approved design is [specs/architecture.md](../../specs/architecture.md).
+> For the current implementation, read [Architecture](../architecture.md).
+
 Status: accepted for implementation on the feature branch; not approved for
 release or merge. Baselines: my-skills `b6f85c1`, ai-starter-kit `50f7ce8`.
 

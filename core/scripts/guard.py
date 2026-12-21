@@ -33,6 +33,7 @@ FREE_TOOLS = {"TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList", "T
 READ_TOOLS = {"Read", "Grep", "Glob", "LS", "NotebookRead"}
 WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 AGENT_TOOLS = {"Agent", "Task"}
+HANDBACK_TOOL = "SubagentHandback"
 SECRET_FILE = re.compile(r"(?i)(^|/)(\.env(\.(?!example$|sample$|template$)[^/]*)?|id_(rsa|ed25519|ecdsa)|"
                          r"[^/]*\.(pem|key|pfx|p12)|credentials(\.json)?|secrets?\.(json|ya?ml)|\.netrc|\.npmrc)$")
 PROTECTED = re.compile(r"(?i)(^|/)((\.git|\.ai-dev|\.ai-dev-state|\.claude|\.vscode|\.devcontainer)(/|$)|\.mcp\.json$)")
@@ -43,7 +44,7 @@ READ_GH = {("pr", "view"), ("pr", "checks"), ("pr", "diff"), ("run", "list"), ("
            ("auth", "status"), ("repo", "view"),
            ("api",)}
 MAIN_FLOW = {"status", "next", "diff", "select", "attach", "round", "fix", "block", "diagnose", "triage",
-             "verify", "classify", "deliver", "ci", "rerun", "branch", "usage"}
+             "verify", "classify", "deliver", "ci", "rerun", "branch", "usage", "compare", "reassess"}
 SUB_FLOW = {"status", "diff", "verify", "classify"}
 WALK_LIMIT = 20000
 # Grep `type` values whose file patterns are known. Another type leaves the scope unknown.
@@ -121,6 +122,16 @@ def pre_tool(root, event):
             reason = shell_reason(root, state, role, str(data.get("command") or ""))
         elif tool in AGENT_TOOLS:
             reason = agent_reason(state, role, data)
+            if reason is None:
+                workflow.open_launch(root, call_id=event.get("tool_use_id"),
+                                     role=str(data.get("subagent_type")).removeprefix("v2-"),
+                                     session_id=event.get("session_id"), turn_id=event.get("prompt_id"),
+                                     transcript=event.get("transcript_path"))
+        elif tool == HANDBACK_TOOL and role:
+            # Returns text to the caller of a role that this run launched. It grants nothing else.
+            reason = workflow.handback(root, agent_id=event.get("agent_id"), role=role,
+                                       session_id=event.get("session_id"), call_id=event.get("tool_use_id"),
+                                       text=str(data.get("message") or ""))
         else:
             reason = f"the tool {tool} is not available during a run (deny by default)"
     except (ValueError, OSError) as error:
@@ -591,6 +602,30 @@ def agent_reason(state, role, data):
     if workflow.leaks_assessment(state, wanted, str(data.get("prompt") or "")):
         return "the two first assessments must stay independent: remove the other assessment from the brief"
     return None
+
+
+PASTED = re.compile(r"<pasted_content\b[^>]*>(.*?)</pasted_content\b", re.S)
+
+
+def unexpanded_command(prompt):
+    """True when a `/v2-` command opens the prompt or a pasted block but did not expand.
+
+    A command that expands starts at the first character. A mention in a sentence, a quote or a code
+    block does not open a line with the command, so it is not reported. Nothing is run or stored.
+    """
+    text = str(prompt or "")
+    if text.startswith("/"):
+        return False
+    known = {"approve", "stop", *workflow.definitions()}
+    for part in [text, *PASTED.findall(text)]:
+        first = part.strip().split("\n", 1)[0].split()
+        if first and first[0].startswith("/v2-") and first[0][4:] in known:
+            return True
+    return False
+
+
+HINT = ("my-skills v2: a /v2- command in this message did not run. Type the command at the beginning of an "
+        "empty prompt, select it, then paste only the arguments.")
 
 
 def command(root, event):

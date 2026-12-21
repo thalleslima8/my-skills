@@ -73,10 +73,18 @@ def finding(name="F-1", level="must", severity="high", status="open", location="
             "evidence": "observed", "correction": "fix it", "status": status}
 
 
+def assessment(text="The greeting returns hi."):
+    """A report that meets the assessment contract. `text` is kept for the independence check."""
+    value = {"assessment": {"outcome": "findings", "items": [text]}}
+    return text + "\n\n```json\n" + json.dumps(value) + "\n```"
+
+
 class Project(unittest.TestCase):
     CHECK = "import sys; sys.path.insert(0, 'src'); import greet; assert greet.hello() == 'hi'"
 
     def setUp(self):
+        self.handed = {}  # agent -> the message of its last permitted handback
+        self.finals = {}  # agent -> the message of its last stop
         self.env = Cli().setup_home(self)
         self.env.publish(VERSION)
         self.env.trust(VERSION)
@@ -138,9 +146,76 @@ class Project(unittest.TestCase):
         answer = self.hook("pre-tool", **data)
         return None if answer is None else answer["hookSpecificOutput"]["permissionDecisionReason"]
 
-    def stop(self, role, message="done"):
-        return self.hook("subagent-stop", agent_type="v2-" + role, agent_id=role + "-1",
-                         last_assistant_message=message)
+    # One role run is a launch, a start, a report and a launch result, as the harness sends them.
+    _calls = 0
+
+    def launch(self, role, *, background=False, turn="p1", prompt="Do the work."):
+        """PreToolUse of the launch and SubagentStart. Return the identifiers, or None if refused."""
+        Project._calls += 1
+        number = Project._calls
+        ids = {"role": "v2-" + role, "call": f"toolu_launch{number}", "agent": f"agent-{number}",
+               "turn": turn, "background": background}
+        data = {"tool_name": "Agent", "tool_use_id": ids["call"], "prompt_id": turn, "permission_mode": "default",
+                "tool_input": {"subagent_type": ids["role"], "prompt": prompt},
+                "transcript_path": str(self.transcript)}
+        if self.hook("pre-tool", **data) is not None:
+            return None
+        self.hook("subagent-start", agent_type=ids["role"], agent_id=ids["agent"], prompt_id=turn)
+        if background:
+            self.result(ids, status="async_launched")
+        return ids
+
+    @property
+    def transcript(self):
+        return self.env.base / "main-transcript.jsonl"
+
+    def sent_back(self, ids, **report):
+        """The foreground launch result of a delivered handback, with the text that the caller received."""
+        report = {"text": self.handed[ids["agent"]], "toolUseId": "toolu_hb_" + ids["agent"], **report}
+        return self.result(ids, handback="send", handbackReport=report)
+
+    def result(self, ids, **response):
+        response = {"agentId": ids["agent"], "status": "completed", **response}
+        if response["status"] == "completed" and "handback" not in response:
+            content = [{"type": "text", "text": self.finals.get(ids["agent"]) or ""}]
+            response.setdefault("content", content)
+        return self.hook("post-tool", tool_name="Agent", tool_use_id=ids["call"], tool_response=response)
+
+    def stopped(self, ids, message, mode="default"):
+        self.finals[ids["agent"]] = message
+        return self.hook("subagent-stop", agent_type=ids["role"], agent_id=ids["agent"],
+                         permission_mode=mode, last_assistant_message=message)
+
+    def hand_back(self, ids, message, *, success=True, call=None):
+        """PreToolUse and PostToolUse of the handback. Return the refusal, or None."""
+        call = call or "toolu_hb_" + ids["agent"]
+        data = {"tool_name": "SubagentHandback", "tool_use_id": call, "agent_id": ids["agent"],
+                "agent_type": ids["role"], "tool_input": {"message": message}, "permission_mode": "auto"}
+        answer = self.hook("pre-tool", **data)
+        if answer is not None:
+            return answer["hookSpecificOutput"]["permissionDecisionReason"]
+        self.handed[ids["agent"]] = message
+        if success:
+            self.hook("post-tool", tool_name="SubagentHandback", tool_use_id=call, agent_id=ids["agent"],
+                      agent_type=ids["role"], tool_response={"success": True})
+        return None
+
+    def delivered(self, ids, *, call=None, **extra):
+        """The record that the harness writes in the main transcript when a report reaches the caller."""
+        origin = {"kind": "peer", "handback": True, "senderTaskId": ids["agent"],
+                  "handbackToolUseId": call or "toolu_hb_" + ids["agent"],
+                  "handbackReportText": self.handed.get(ids["agent"]), **extra}
+        with self.transcript.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"type": "user", "isSidechain": False, "origin": origin}) + "\n")
+
+    def stop(self, role, message=None):
+        if message is None:
+            message = assessment() if role in {"analyst", "architect"} else "done"
+        ids = self.launch(role)
+        if ids is None:
+            return None
+        answer = self.stopped(ids, message)
+        return self.result(ids) or answer
 
     def write(self, name, text):
         path = self.root / name
@@ -437,13 +512,13 @@ class OtherEntriesTest(Project):
         self.typed("v2-spec", "Greet the caller")
         self.ok("spec", "new", "greeting", "--reduced", "--root", str(self.root))
         secret = "The analyst expects a polite greeting that names the caller in the reply text."
-        self.stop("analyst", secret)
+        self.stop("analyst", assessment(secret))
         self.assertIn("independent", self.tool("Agent", subagent_type="v2-architect", prompt="See:\n" + secret))
         self.assertIsNone(self.tool("Agent", subagent_type="v2-architect", prompt="Greet the caller"))
         self.assertIn("G1", self.tool("Write", role="v2-developer", file_path="src/greet.py"))
         self.assertIsNone(self.tool("Write", file_path="specs/001-greeting/spec.md"))
         self.assertIn("v2-architect", self.flow_refused("next"))
-        self.stop("architect", "One function.")
+        self.stop("architect", assessment("One function."))
         self.assertEqual(self.flow("next")["phase"], "mediate")
         self.assertEqual(self.flow("round", "mediation")["counters"]["mediation"], 1)
         self.flow("round", "mediation")
@@ -606,6 +681,7 @@ class OtherEntriesTest(Project):
 
     def test_a_first_pass_of_another_role_is_not_late(self):
         self.to_review()
+        self.flow("select", "security", "handles input")
         self.stop("reviewer", review())
         self.stop("security", review([finding("S-1", level="should", severity="low")]))
         self.assertFalse(self.state()["review"]["findings"][0]["late"])
@@ -902,7 +978,7 @@ class SettingsTest(Project):
     def test_user_settings_survive_install_drift_check_and_rollback(self):
         settings = self.root / ".claude/settings.json"
         value = json.loads(settings.read_text())
-        self.assertEqual(sorted(value["hooks"]), ["PreToolUse", "SubagentStop", "UserPromptExpansion"])
+        self.assertEqual(sorted(value["hooks"]), ["PostToolUse", "PreToolUse", "SubagentStart", "SubagentStop", "UserPromptExpansion", "UserPromptSubmit"])
         value["permissions"] = {"deny": ["Read(./secret.txt)"]}
         value["hooks"]["PreToolUse"].append({"matcher": "Bash", "hooks": [{"type": "command", "command": "mine"}]})
         settings.write_text(json.dumps(value))
@@ -914,6 +990,15 @@ class SettingsTest(Project):
         kept = json.loads(settings.read_text())
         self.assertEqual(kept["permissions"], value["permissions"])
         self.assertEqual(kept["hooks"], {"PreToolUse": [value["hooks"]["PreToolUse"][-1]]})
+
+    def test_doctor_reports_a_missing_hook(self):
+        doctor = lambda: self.ok("doctor", "--root", str(self.root))["project_hooks"]
+        self.assertEqual(doctor(), {"status": "ok"})
+        settings = self.root / ".claude/settings.json"
+        value = json.loads(settings.read_text())
+        del value["hooks"]["SubagentStart"]
+        settings.write_text(json.dumps(value))
+        self.assertEqual(doctor(), {"status": "differ", "events": ["SubagentStart"]})
 
     def test_removed_hook_is_drift(self):
         settings = self.root / ".claude/settings.json"

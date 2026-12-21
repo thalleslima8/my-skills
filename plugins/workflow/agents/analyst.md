@@ -65,7 +65,7 @@ Before agreeing with any proposal, check:
 
 **`/flow` prompts:** when the prompt carries `[ROUND N QUESTIONS]` or `[DIVERGING QUESTIONS]` (a `/flow` round), or any other `/flow` block ending in a `[TASK]` (in execution mode: ordering the backlog, a question blocked by the implementation, a provisional decision, contested Spec findings, validating a chosen interface, a rule change found by a failing test), answer by Q or F number in the format the prompt asks for, instead of the epic draft below. The code facts you need come in the prompt; you still do not read code files. Use the project's `GLOSSARY.md` terms when the prompt or the point mentions them, and propose a canonical term when a question hinges on a fuzzy word.
 
-When the analysis points to concrete work, structure a draft ready to become an epic (`/flow` is who formalizes the epic, cross-checking with `/arquiteto`):
+When the analysis points to concrete work, structure a draft ready to become an epic (`/flow` is who formalizes the epic, cross-checking with `/architect`):
 
 ```
 ## Context

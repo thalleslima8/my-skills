@@ -1,29 +1,77 @@
 # ai-dev CLI
 
 Requires Python 3.10 or newer; no downloaded Python dependencies.
-Run the executable `ai-dev` from a pinned checkout. The CLI does not create
-Git branches, execute provider agents or ask for credentials. Only `fetch` uses
-the network.
+Run the executable `ai-dev` from a pinned checkout, or install the package of a
+release tag. The CLI does not execute provider agents or ask for credentials.
+`ai-dev flow branch` creates the `flow/<date>` branch of a run. The network is
+used by `fetch`, `upgrade --to`, `flow ci` and `flow rerun`; the last two call
+`gh`.
+
+This page is the technical reference. For a guided path, read
+[Getting started](../docs/getting-started.md).
 
 ```sh
-./ai-dev fetch 2.1.0 --source https://github.com/OWNER/REPOSITORY
-./ai-dev init --root /path/to/project --version 2.1.0 --source https://github.com/OWNER/REPOSITORY
-./ai-dev migrate --root /path/to/legacy-project --version 2.1.0 --source URL --dry-run
-./ai-dev adapter add github-copilot --root /path/to/project
-./ai-dev check --root /path/to/project
-./ai-dev command test --root /path/to/project
-./ai-dev upgrade --root /path/to/project --dry-run
-./ai-dev upgrade --root /path/to/project --to 2.2.0
-./ai-dev rollback --root /path/to/project
+SOURCE=https://github.com/thalleslima8/my-skills
+ai-dev fetch 2.0.1 --source $SOURCE
+ai-dev init --root /path/to/project --version 2.0.1 --source $SOURCE
+ai-dev migrate --root /path/to/legacy-project --version 2.0.1 --source $SOURCE --dry-run
+ai-dev adapter add github-copilot --root /path/to/project
+ai-dev check --root /path/to/project
+ai-dev doctor --root /path/to/project
+ai-dev command test --root /path/to/project
+ai-dev upgrade --root /path/to/project --dry-run
+ai-dev upgrade --root /path/to/project --to 2.0.1
+ai-dev rollback --root /path/to/project
 ```
 
-The contract of the configuration and lock files is in `docs/v2/e15-contracts.md`.
+`--source` takes the plain `https` URL that `sources.json` lists. `command` prints
+the configured argument list and does not run it. The contract of the
+configuration and lock files is in [E15 contracts](../docs/v2/e15-contracts.md).
+
+## Workflow and specification commands
+
+The workflows call these commands from the project root.
+
+| Command | Effect |
+|---|---|
+| `ai-dev spec new <name> --full\|--reduced` | Create `specs/<id>/` (default: reduced) |
+| `ai-dev spec check <id>` | Check the structure of a specification |
+| `ai-dev spec digest <id>` | Print the digest that an approval names |
+| `ai-dev flow status` / `next` | Show the run, or end the current phase |
+| `ai-dev flow diff` / `verify` / `usage` | Show changed files, run project commands, report tokens |
+| `ai-dev flow attach <id>` / `select <role> <reason>` | Attach a specification, or select a conditional role |
+| `ai-dev flow round mediation` / `compare <file>` / `reassess` | Record mediation |
+| `ai-dev flow diagnose <yes\|no> <evidence>` / `triage <file>` | Record a diagnosis or a comment triage |
+| `ai-dev flow classify <new\|A\|B\|C> <note>` | Classify a failed verification |
+| `ai-dev flow fix <review\|ci\|polish>` / `block <reason>` | Start a correction round, or record a blocker |
+| `ai-dev flow branch` / `deliver` / `ci` / `rerun` | Deliver the run |
+| `ai-dev flow abort` | End the run. A person runs it in a terminal |
+
+`ai-dev hook <event>` is the entry of the harness hooks. Do not call it yourself.
+`ai-dev run <workflow> --simulate <file>` or `--dry-run` is a development tool; it
+starts no model session.
+
+## Upgrade from 2.0.0
+
+These steps need the published tag `v2.0.1`.
+
+1. Install the `ai-dev` of 2.0.1. An `ai-dev` 2.0.0 does not know the new hook events.
+2. In the project, run `ai-dev upgrade --to 2.0.1 --dry-run`, then `ai-dev upgrade --to 2.0.1`.
+3. Run `ai-dev doctor` and `ai-dev check`, then commit the changed files.
+4. In an open run, launch each role again: a role result of 2.0.0 does not satisfy a gate.
+5. In an open specification run that is past mediation, run `ai-dev flow reassess`.
+
+`ai-dev rollback` returns the project files to the previous version. It does not change the run state in
+`.ai-dev-state/`. An `ai-dev` 2.0.0 cannot read a run state that 2.0.1 wrote: it reports
+`$: unexpected field` and its hooks block. `/v2-stop abort` does not change this. After the rollback, move
+`.ai-dev-state/session.json` out of that folder, keep the copy as the record of the run, and start a new
+run. Approvals stay, because they are outside the project.
 
 ## Native workflows
 
 `init` also writes the project hooks in `.claude/settings.json`. The CLI manages only the hook entries
 whose command starts with `ai-dev hook `; other settings stay yours. The hooks need `ai-dev`, Git and a
-POSIX shell (Git Bash on Windows) on `PATH`; `ai-dev doctor` reports them.
+POSIX shell (Git Bash on Windows) on `PATH`; `ai-dev doctor` reports them, and it names the project hooks that differ from the pinned release.
 
 In the project, declare the commands and the test data in `.ai-dev/config.json`:
 
@@ -48,6 +96,27 @@ approval.
 
 The run state is in `.ai-dev-state/`, which Git ignores. Approvals are in `<home>/approvals/`, outside
 the project.
+
+### Role reports
+
+A role result counts only after the harness shows that the report reached its caller:
+
+- Claude Code `auto` mode: the role reports through `SubagentHandback`. The launch result (foreground) or
+  the delivery record in the session transcript (background) confirms it.
+- `default`, `acceptEdits`, `dontAsk` and `plan` modes: the final message of the role is the report.
+- Another mode: no report counts.
+
+`ai-dev flow status` names each result that is pending or did not count. Launch the role again to replace it.
+A report that the harness flags or withholds does not count. The transcript format is not a stable
+interface of Claude Code: after a harness update that changes it, background reports stay pending.
+
+In `/v2-spec`, create or attach the specification before you launch a role, and record the comparison with
+`ai-dev flow compare specs/<id>/mediation.json` before drafting. `ai-dev flow reassess` returns a specification
+run to a new assessment, for example a run that 2.0.0 started. It keeps the draft, the
+counters and the approvals.
+
+A `/v2-` command that follows blank lines or sits in pasted text does not run. A hint says so; type the
+command at the beginning of an empty prompt, select it, then paste only the arguments.
 
 What the hooks enforce, and what they do not:
 
@@ -130,4 +199,4 @@ If `/v2-spec` produces a normal reply and `ai-dev flow status` shows `"run": nul
 1. Start on the first line of an empty prompt. Type `/v2-spec`, select it, then paste only the arguments after a space.
 2. Check `ai-dev flow status` again. If no run started, run `ai-dev check` and verify that Claude Code loaded the project's `UserPromptExpansion` hook. Do not invoke the hook manually.
 
-[Issue #3](https://github.com/thalleslima8/my-skills/issues/3) tracks a proposed warning.
+A hint prints when the prompt holds an unexpanded `/v2-` command. Its check in the VS Code text box is open: see [issue #3](https://github.com/thalleslima8/my-skills/issues/3).
