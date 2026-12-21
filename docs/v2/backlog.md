@@ -151,3 +151,6 @@ Not required for its acceptance.
 - Mark a finding as raised by security when security reports again a finding of the reviewer.
 - Close a finding whose location text changed: today the closure needs the original ID, rule and location.
 
+## Open follow-up of issue 3
+
+- [ ] Native check of the `/v2-` command warning in the VS Code text box. The warning exists (specification 001, REQ-009 and AC-013; `guard.unexpanded_command`) and was tested with `claude -p` and the VS Code entry point. The extension interface was not driven. Tracked in specification 008 (epic C5) of the workflow lifecycle initiative. See [issue 3](https://github.com/thalleslima8/my-skills/issues/3) and [CLI troubleshooting](../../cli/README.md#when-a-v2-command-does-not-start-a-run).
