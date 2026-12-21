@@ -118,6 +118,37 @@ class Refusals(Exceptions):
         self.assertRefused(self.approve("REQ/001 accepted"), "malformed")
         self.assertNotIn("REQ/001", self.approve("NOPE-9 accepted")["reason"])
 
+    def test_the_refusal_names_the_gate_that_blocks_not_the_gate_of_the_targets(self):
+        self.failing()  # a failure is unclassified; no finding exists
+        answer = self.approve("REQ-001 accepted")
+        self.assertRefused(answer, "classification of the failed test run", "TEST-B")
+        self.assertNotIn("delivery gate", answer["reason"])
+
+    def test_the_refusal_names_every_blocked_gate(self):
+        self.to_review()
+        self.stop("reviewer", review([finding()]))
+        self.write("src/greet.py", "def hello():\n    return 'no'\n")
+        self.assertFalse(self.flow("verify")["passed"])
+        self.assertRefused(self.approve("NOPE-9 accepted"), "classification of the failed test run",
+                           "delivery gate")
+
+    def test_the_refusal_says_when_no_gate_waits_on_an_exception(self):
+        self.to_review()
+        self.stop("reviewer", review())
+        self.assertRefused(self.approve("NOPE-9 accepted"), "none: no gate waits")
+
+    def test_the_triage_gate_is_named_for_a_comment_rule(self):
+        self.feedback([comment("c1", "STD-1")])
+        self.assertRefused(self.approve("NOPE-9 accepted"), "comment triage", "STD-1")
+
+    def test_a_comment_rule_that_the_command_cannot_take_is_not_suggested(self):
+        self.feedback([comment("c1", "STD/1"), comment("c2", "STD-2")])
+        text = " ".join(self.flow("status")["needs"])
+        self.assertNotIn("/v2-approve exception STD/1", text)
+        self.assertIn("cannot take this rule", text)
+        self.assertIn("/v2-approve exception STD-2", text)
+        self.assertNotIn("STD/1", self.approve("NOPE-9 accepted")["reason"])
+
     def test_a_refusal_with_no_eligible_target_says_so(self):
         self.to_review()
         self.stop("reviewer", review())
@@ -223,6 +254,20 @@ class Eligible(Exceptions):
         self.assertFalse(self.flow("verify")["passed"])
         self.flow("classify", "B", "the rule changed on purpose")  # run-level, as in 2.0.1
 
+    def test_test_b_made_during_a_legacy_failure_without_an_instance_matches_by_run(self):
+        self.failing()
+        path = self.root / ".ai-dev-state/session.json"
+        value = json.loads(path.read_text())
+        del value["failure"]["instance"]  # a failure recorded by 2.0.1; disposable fixture
+        path.write_text(json.dumps(value))
+        self.assertRecorded(self.approve("TEST-B the rule changed from hi to no"))
+        self.assertEqual(self.records()[0]["targets"], {"test-b": None})
+        self.assertEqual(self.exceptions()[0]["effect"], "applies")
+        self.write("src/greet.py", "def hello():\n    return 'again'\n")
+        self.assertFalse(self.flow("verify")["passed"])
+        self.assertEqual(self.exceptions()[0]["effect"], "applies")  # run-level, never bound later
+        self.flow("classify", "B", "the rule changed on purpose")
+
     def test_a_legacy_record_does_not_cover_a_critical_finding_or_other_content(self):
         self.to_review()
         self.stop("reviewer", review([finding(), finding("F-2", severity="critical")]))
@@ -321,6 +366,21 @@ class CriterionDiagnostics(Exceptions):
         self.flow("verify")
         self.assertIn("reviewer", self.needs())
 
+    def test_missing_criterion_without_a_bound_review(self):
+        self.to_review()
+        text = self.needs()
+        self.assertIn("criterion AC-001 is missing (no bound review)", text)
+        self.assertIn("v2-reviewer result", text)
+        self.assertNoExceptionAdvice(text)
+
+    def test_missing_criterion_when_the_pass_has_no_reference(self):
+        self.to_review()
+        value = {"review": {"findings": [], "criteria": [{"id": "AC-001", "status": "pass", "reference": ""}]}}
+        self.stop("reviewer", "Reviewed.\n\n```json\n" + json.dumps(value) + "\n```")
+        text = self.needs()
+        self.assertIn("criterion AC-001 is missing (the review gives the criterion no reference)", text)
+        self.assertNoExceptionAdvice(text)
+
     def test_mixed_blockers_have_their_own_advice(self):
         self.to_review()
         self.stop("reviewer", review([finding("F-1"), finding("F-2", severity="critical")], status="fail"))
@@ -369,6 +429,59 @@ class Concurrency(Exceptions):
             [t.join() for t in threads]
         self.assertEqual(errors, [])
         self.assertEqual(sorted(r["rule"] for r in self.records()), ["REQ-001", "REQ-002"])
+
+
+class ConcurrentApprovals(Exceptions):
+    """An exception and a specification approval write the same file; neither may drop the other."""
+
+    def race(self, first, second):
+        import threading
+        import time
+        workflow = self.workflow()
+        original = workflow.approvals
+
+        def slow(root):
+            rows = original(root)
+            time.sleep(0.3)
+            return rows
+
+        errors = []
+
+        def call(function):
+            try:
+                function()
+            except Exception as error:  # reported below
+                errors.append(error)
+
+        with mock.patch.dict("os.environ", {"AI_DEV_HOME": str(self.env.home)}), \
+                mock.patch.object(workflow, "approvals", slow):
+            threads = [threading.Thread(target=call, args=(f,)) for f in (first(workflow), second(workflow))]
+            [t.start() for t in threads]
+            [t.join(60) for t in threads]
+            self.assertFalse(any(t.is_alive() for t in threads), "deadlock")
+        self.assertEqual(errors, [])
+        rows = [r for path in (self.env.home / "approvals").glob("*.json") for r in json.loads(path.read_text())]
+        return rows
+
+    def test_exception_and_spec_approval_both_survive(self):
+        self.to_review()
+        self.stop("reviewer", review([finding()]))
+        digest = self.digest()
+        rows = self.race(
+            lambda w: lambda: w.approve_exception(self.root, "REQ-001", "accepted", session_id="s1"),
+            lambda w: lambda: w.approve_spec(self.root, "001-greeting", digest[:12], session_id="s2"))
+        self.assertEqual(sorted(r["type"] for r in rows).count("exception"), 1)
+        self.assertEqual(sorted(r["type"] for r in rows).count("spec"), 2)  # the run approval and the new one
+
+    def test_spec_approvals_do_not_drop_each_other(self):
+        self.to_review()
+        digest = self.digest()
+        before = len(self.records()) + len([1 for p in (self.env.home / "approvals").glob("*.json")
+                                            for r in json.loads(p.read_text()) if r["type"] == "spec"])
+        rows = self.race(
+            lambda w: lambda: w.approve_spec(self.root, "001-greeting", digest[:12], session_id="a"),
+            lambda w: lambda: w.approve_spec(self.root, "001-greeting", digest[:12], session_id="b"))
+        self.assertEqual(len([r for r in rows if r["type"] == "spec"]), before + 2)
 
 
 class NoRelaxedGate(Exceptions):

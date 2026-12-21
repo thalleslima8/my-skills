@@ -29,21 +29,31 @@ All tests are native-contract evidence: hook events and the `ai-dev flow` CLI wi
 
 ## Commands and results
 
-- `cd tests/v2 && python -m unittest test_exception_targets`: 32 tests, OK.
-- `python -m unittest discover -s tests/v2` from the repository root: 487 tests, OK, 8 skipped (master baseline 455 and 8 skipped, plus the 32 new tests).
+- `cd tests/v2 && python -m unittest test_exception_targets`: 42 tests, OK.
+- `python -m unittest discover -s tests/v2` from the repository root: 497 tests, OK, 8 skipped (master baseline 455 and 8 skipped, plus the 42 new tests).
 - `python scripts/legacy_guard.py check`: legacy surface matches the lock (41 files).
 
 ## Review
 
 An independent reviewer (fresh agent, neutral briefing, read-only) reviewed f084849. Result and the one fix round:
 
-1. Medium, accepted as a documented limit. The approved spec refuses a malformed token first. A finding or comment whose rule has a space-free character outside `A-Za-z0-9._-` or is longer than 64 characters therefore cannot be excepted by the command, which was possible in 2.0.1. The fix keeps such rules out of the refusal listing and out of the suggested `/v2-approve exception` lines (test `test_a_rule_that_the_command_cannot_take_is_not_suggested`). The limit itself needs a decision of the user if it is to change: see the PR.
+1. Medium, accepted as a documented limit. The approved spec refuses a malformed token first. A finding or comment whose rule has a space-free character outside `A-Za-z0-9._-` or is longer than 64 characters therefore cannot be excepted by the command, which was possible in 2.0.1. The fix keeps such rules out of the refusal listing and out of the suggested `/v2-approve exception` lines (test `test_a_rule_that_the_command_cannot_take_is_not_suggested`). The user decided to keep this validation as approved.
 2. Low, fixed. `test_a_forged_record_cannot_release_a_critical_finding` also asserts that `delivery_evidence` returns no `must_exceptions` and no `approvals`.
-3. Low, fixed or narrowed. Added a test for one record that covers two types and a content change for the legacy record. Criterion causes other than "other content" and "no current passing verify" (no bound review, no reference) are covered by code reading only, not by a test.
+3. Low, fixed. Added a test for one record that covers two types and a content change for the legacy record. The criterion causes `no bound review` and `no reference` got tests in the second round.
 4. Low, fixed. The blocked gate in a refusal names the gates of the eligible types.
+
+## Second round (user decisions of 2026-12-21)
+
+The user kept the identifier validation as approved: no amendment of spec 009. One consolidated round:
+
+1. Comment triage no longer prints an exception command for a rule that the command cannot take. It says so (test `test_a_comment_rule_that_the_command_cannot_take_is_not_suggested`).
+2. A refusal names the gates that block the run now (classification, triage, delivery), from the run state. It no longer depends on which targets are eligible. Tests: `test_the_refusal_names_the_gate_that_blocks_not_the_gate_of_the_targets`, `..._names_every_blocked_gate`, `..._says_when_no_gate_waits_on_an_exception`, `test_the_triage_gate_is_named_for_a_comment_rule`.
+3. `_store_approval` takes an approvals-file lock (`_approvals_locked`, a lock file next to the approvals, outside the project). `approve_spec` and `approve_exception` both write through it. Order: the run lock first when a caller holds it, then this lock; nothing is taken while it is held, so no cycle exists. Tests: `ConcurrentApprovals` (exception with spec approval, two spec approvals; a join timeout detects a deadlock). A mutation that removes the lock makes both fail.
+4. New tests for the two criterion causes `no bound review` and `no reference`, and for a `TEST-B` record made during a legacy failure without an instance (stored context `None`, run-level matching, never bound later).
+
+Checks run locally: `python -m unittest discover -s tests/v2` (497 OK, 8 skipped); `legacy_guard check`; `plugins/workflow/skills/api/tests` (147 OK, 9 skipped); `tests/isolation` (7 skipped: no container runtime); `tests/packaging/smoke.py` (passed, but it ran against the installed package, not a wheel of this branch). The GitHub workflow `v2-validation.yml` runs only for pull requests to `master` or `main`. PR #10 targets the integration branch, so no GitHub check runs for it. The same workflow runs when the integration branch goes to `master`.
 
 ## Limitations
 
 - The concurrency test widens the race with a slow read and uses threads of one process. It does not prove a lock between two operating system processes. That property comes from `locked` in `runtime.py`, which this change reuses.
-- A `test-b` record made when a failure had no instance identifier is covered through the legacy path (a record without `targets`). A state file with a failure that lacks `instance` was not synthesized.
 - The status text of a legacy record reports the effect that the present consumer rules give. It does not name a type.

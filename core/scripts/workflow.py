@@ -7,6 +7,7 @@ project commands and harness hook events, never from a model statement.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from contextlib import contextmanager
 import functools
 import hashlib
 import json
@@ -20,8 +21,11 @@ import subprocess
 import delivery
 import flowpolicy
 import specs
-from runtime import (CORE, atomic_write, delivery_errors, locked, migration_safe_path, schema_check,
-                     state_read, state_write)
+import threading
+import time
+
+from runtime import (CORE, LOCK_SECONDS, _try_lock, atomic_write, delivery_errors, locked, migration_safe_path,
+                     schema_check, state_read, state_write)
 
 LIMITS = {"mediation": 2, "review_fix": 2, "ci_fix": 2, "polish": 1, "ci_rerun": 1}
 BLOCK = re.compile(r"```json\s*\n(.*?)\n```", re.S)
@@ -210,12 +214,45 @@ def approvals(root):
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
 
 
+_APPROVAL_HELD = set()
+
+
+@contextmanager
+def _approvals_locked(root):
+    """One read, change and write of the approvals file at a time, across processes.
+
+    The lock file lives next to the approvals, outside the project. The order is always the run lock first
+    (when a caller holds it), then this lock, and nothing is taken while this lock is held. So no cycle exists.
+    """
+    path = _approval_path(root).with_suffix(".flock")
+    key = (str(path), threading.get_ident())
+    if key in _APPROVAL_HELD:
+        yield
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        deadline = time.monotonic() + LOCK_SECONDS
+        while not _try_lock(fd):
+            if time.monotonic() > deadline:
+                raise Refused("the approvals are busy; the approval was not recorded")
+            time.sleep(0.02)
+        _APPROVAL_HELD.add(key)
+        try:
+            yield
+        finally:
+            _APPROVAL_HELD.discard(key)
+    finally:
+        os.close(fd)
+
+
 def _store_approval(root, record):
     path = _approval_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     record = {**record, "at": now()}
     record["id"] = sha(json.dumps(record, sort_keys=True).encode())
-    atomic_write(path, (json.dumps(approvals(root) + [record], indent=2, sort_keys=True) + "\n").encode())
+    with _approvals_locked(root):
+        atomic_write(path, (json.dumps(approvals(root) + [record], indent=2, sort_keys=True) + "\n").encode())
     return record
 
 
@@ -261,20 +298,28 @@ def _eligible_rules(state):
             "triage-must": sorted({i["rule"] for i in _triage_items(state) if well_formed(i["rule"])})}
 
 
-GATES = {"must-finding": "the delivery gate", "test-b": "the classification of the failed test run",
-         "triage-must": "the comment triage"}
+GATES = {"classification": "the classification of the failed test run", "triage": "the comment triage",
+         "delivery": "the delivery gate"}
 
 
-def _blocked_gate(eligible):
-    """The gates that an eligible exception could unblock, or the delivery gate when none is."""
-    return " and ".join(GATES[k] for k, rules in eligible.items() if rules) or GATES["must-finding"]
+def _blocked_gates(root, state):
+    """The gates that block the run now. It does not depend on which exception targets are eligible."""
+    found = []
+    if state.get("failure", {}).get("unclassified"):
+        found.append(GATES["classification"])
+    if state["phase"] == "triage":
+        found.append(GATES["triage"])
+    if state["phase"] in {"review", "deliver"} and state.get("spec_id") and state["entry"] != "review" and (
+            open_findings(state) or _criterion_lines(root, state)):
+        found.append(GATES["delivery"])
+    return " and ".join(found) or "none: no gate waits on an exception now"
 
 
 def resolve_exception_target(root, state, rule):
     """Resolve what an exception can take effect for. Return {type: context}, or raise Refused (REQ-025)."""
     eligible = _eligible_rules(state)
     listing = "; ".join(f"{kind}: {', '.join(rules)}" for kind, rules in eligible.items() if rules) or "no eligible rule"
-    gate = _blocked_gate(eligible)
+    gate = _blocked_gates(root, state)
 
     def refuse(reason):
         return Refused(f"the exception is refused: {reason}. Blocked gate: {gate}. Eligible rules: {listing}")
@@ -1400,7 +1445,9 @@ def missing(root, state):
             need.append("record the comment triage with `ai-dev flow triage`")
         else:
             records = _exceptions_of(root, state)
-            need += [f"comment {i['id']} breaks MUST rule {i.get('rule')}: /v2-approve exception {i.get('rule')} <reason>"
+            need += [f"comment {i['id']} breaks MUST rule {i.get('rule')}: " + (
+                     f"/v2-approve exception {i['rule']} <reason>" if RULE_TOKEN.fullmatch(i.get("rule") or "")
+                     else "the command cannot take this rule; correct the code or change the comment")
                      for i in _triage_items(state, ruled=False)
                      if not any(a["rule"] == i.get("rule") and ("targets" not in a or i["id"] in
                                                             a["targets"].get("triage-must", []))
