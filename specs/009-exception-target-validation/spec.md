@@ -71,7 +71,7 @@ A later plan shall not broaden these paths without a recorded scope decision. Ga
 
 ### AC-025 [MUST] (REQ-025)
 
-Given a nonexistent, incompatible, ambiguous or prohibited exception target
+Given a nonexistent, malformed, incompatible or prohibited exception target
 When the user enters the approval command
 Then refuse it before recording an operational approval, record no state change, and explain why, which gate remains blocked and which targets are eligible
 And an earlier record that has no effect appears in `status` with its reason and gains no retroactive effect
