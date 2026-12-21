@@ -42,6 +42,7 @@ Out: Mandatory support claims for unverified harnesses; invented token numbers; 
 ## Business rules
 
 - Begin capability discovery and baseline measurements during D0; final release readiness follows all approved increments.
+- Carry forward the residual risks RR-009-1 to RR-009-6 of C6-A (see the [initiative progress](../../docs/v2/workflow-lifecycle/README.md)): a two-process test of the locks, a GitHub run of `v2-validation.yml` on the integration branch, native harness evidence for `/v2-approve exception`, and a wheel build of the candidate.
 - Distinguish simulator/test fixtures from actual installed native harness evidence. Unsupported capabilities are explicit.
 - Do not weaken the core guard to recover a blocked handback, invocation or local operation.
 - Preserve compatible legacy surface, existing commands and approved project state; migrators fail safely when context is uncertain.

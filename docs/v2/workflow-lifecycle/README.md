@@ -24,6 +24,24 @@ The C identifiers are initiative-local epic labels, not replacements for E01–E
 
 All 44 original acceptance criteria appear exactly once as primary criteria and all 20 edges are referenced. Cross-epic dependencies do not duplicate ownership.
 
+## Progress
+
+| Epic | State | Record |
+|---|---|---|
+| D0 | Accepted 2026-12-21 | [decisions](decisions.md) |
+| C6-A | Closed 2026-12-21. Merged by PR #10 into the integration branch as `a301d2d2e70dd88cf6593b08533bd2d01c4aa20c`. 497 tests OK, 8 skipped; two independent reviews. No merge to `master`. | [evidence](../../../specs/009-exception-target-validation/evidence.md) |
+| C7 | Specification in progress (spec 002) | [spec](../../../specs/002-workflow-context-isolation/spec.md) |
+| C6-B, C1, C3, C2, C4, C5 | Not started | — |
+
+### Residual risks carried to integrated validation (C5, spec 008)
+
+- RR-009-1: the cross-process property of the approvals lock and the run lock is not tested with two operating system processes. The tests use threads of one process.
+- RR-009-2: no GitHub check ran for PR #10 (`v2-validation.yml` runs only for pull requests to `master` or `main`). It must run when the integration branch goes to `master`.
+- RR-009-3: the evidence is native-contract and scripted, not harness evidence. No real Claude Code session exercised `/v2-approve exception`.
+- RR-009-4: a rule with a character outside `A-Za-z0-9._-`, or over 64 characters, cannot be excepted by the command (accepted by the maintainer; no spec amendment).
+- RR-009-5: wording and robustness items accepted without a round: `_blocked_gates` can name a gate that no exception unblocks; `_criterion_lines` raises a non-`Refused` error if the spec file is deleted while `spec_id` is set; a triage item without a rule prints `rule None`; one test computes its baseline in a fragile way.
+- RR-009-6: `tests/packaging/smoke.py` ran against the installed package, not a wheel of this branch.
+
 ## Delivery order
 
 D0 validates all field observations and confirms scope/contract decisions. C7 and the narrow C6-A correction are urgent; C7 must coordinate its run identity contracts with C3. C6-A is an independent corrective specification and must be approved separately; C6-B remains conditional on explicit policy decisions. C1, C3 and C2 follow shared-contract readiness; C4 depends on all three. C6-B follows acceptance policy and state contracts. C5 starts discovery and measurement at D0, and final integrated validation follows implementation of all approved increments.
