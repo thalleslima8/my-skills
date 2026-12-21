@@ -254,25 +254,27 @@ def _triage_items(state, *, ruled=True):
 def _eligible_rules(state):
     """The rule IDs that an exception can take effect for now, by target type."""
     findings = open_findings(state, blocking_only=False)
-    return {"must-finding": sorted({f["rule"] for f in findings
-                                    if f["level"] == "must" and f["severity"] != "critical" and f.get("rule")}),
+    well_formed = lambda rule: bool(rule) and RULE_TOKEN.fullmatch(rule) is not None  # noqa: E731
+    return {"must-finding": sorted({f["rule"] for f in findings if f["level"] == "must"
+                                    and f["severity"] != "critical" and well_formed(f.get("rule"))}),
             "test-b": ["TEST-B"] if state.get("failure", {}).get("unclassified") else [],
-            "triage-must": sorted({i["rule"] for i in _triage_items(state)})}
+            "triage-must": sorted({i["rule"] for i in _triage_items(state) if well_formed(i["rule"])})}
 
 
-def _blocked_gate(state):
-    if state.get("failure", {}).get("unclassified"):
-        return "the classification of the failed test run"
-    if state["phase"] == "triage":
-        return "the comment triage"
-    return "the delivery gate"
+GATES = {"must-finding": "the delivery gate", "test-b": "the classification of the failed test run",
+         "triage-must": "the comment triage"}
+
+
+def _blocked_gate(eligible):
+    """The gates that an eligible exception could unblock, or the delivery gate when none is."""
+    return " and ".join(GATES[k] for k, rules in eligible.items() if rules) or GATES["must-finding"]
 
 
 def resolve_exception_target(root, state, rule):
     """Resolve what an exception can take effect for. Return {type: context}, or raise Refused (REQ-025)."""
     eligible = _eligible_rules(state)
     listing = "; ".join(f"{kind}: {', '.join(rules)}" for kind, rules in eligible.items() if rules) or "no eligible rule"
-    gate = _blocked_gate(state)
+    gate = _blocked_gate(eligible)
 
     def refuse(reason):
         return Refused(f"the exception is refused: {reason}. Blocked gate: {gate}. Eligible rules: {listing}")
@@ -1204,7 +1206,7 @@ def _finding_lines(root, state):
     return [f"finding {f['id']} (must/{f['severity']}) breaks rule {f['rule']}: correct it with "
             f"`ai-dev flow fix review`, or ask the user to type /v2-approve exception {f['rule']} <reason>"
             for f in open_findings(state) if f["level"] == "must" and f["severity"] != "critical"
-            and f.get("rule") not in covered]
+            and f.get("rule") not in covered and RULE_TOKEN.fullmatch(f.get("rule") or "")]
 
 
 def _uncounted_reviews(state):

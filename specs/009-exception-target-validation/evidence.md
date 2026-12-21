@@ -1,6 +1,6 @@
 # Evidence
 
-Status: Implemented, verified by native-contract tests. Independent review: pending (T-10). Baseline: master `f19b522`, core code identical to v2.0.1.
+Status: Implemented, verified by native-contract tests. Independent review of f084849: no blocking defect; one consolidated fix round applied (see Review). Baseline: master `f19b522`, core code identical to v2.0.1.
 
 ## Evidence class
 
@@ -29,9 +29,18 @@ All tests are native-contract evidence: hook events and the `ai-dev flow` CLI wi
 
 ## Commands and results
 
-- `cd tests/v2 && python -m unittest test_exception_targets`: 30 tests, OK.
-- `python -m unittest discover -s tests/v2` from the repository root: 485 tests, OK, 8 skipped (master baseline 455 and 8 skipped, plus the 30 new tests).
+- `cd tests/v2 && python -m unittest test_exception_targets`: 32 tests, OK.
+- `python -m unittest discover -s tests/v2` from the repository root: 487 tests, OK, 8 skipped (master baseline 455 and 8 skipped, plus the 32 new tests).
 - `python scripts/legacy_guard.py check`: legacy surface matches the lock (41 files).
+
+## Review
+
+An independent reviewer (fresh agent, neutral briefing, read-only) reviewed f084849. Result and the one fix round:
+
+1. Medium, accepted as a documented limit. The approved spec refuses a malformed token first. A finding or comment whose rule has a space-free character outside `A-Za-z0-9._-` or is longer than 64 characters therefore cannot be excepted by the command, which was possible in 2.0.1. The fix keeps such rules out of the refusal listing and out of the suggested `/v2-approve exception` lines (test `test_a_rule_that_the_command_cannot_take_is_not_suggested`). The limit itself needs a decision of the user if it is to change: see the PR.
+2. Low, fixed. `test_a_forged_record_cannot_release_a_critical_finding` also asserts that `delivery_evidence` returns no `must_exceptions` and no `approvals`.
+3. Low, fixed or narrowed. Added a test for one record that covers two types and a content change for the legacy record. Criterion causes other than "other content" and "no current passing verify" (no bound review, no reference) are covered by code reading only, not by a test.
+4. Low, fixed. The blocked gate in a refusal names the gates of the eligible types.
 
 ## Limitations
 

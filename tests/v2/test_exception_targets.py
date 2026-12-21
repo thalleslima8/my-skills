@@ -110,6 +110,14 @@ class Refusals(Exceptions):
         self.assertNotIn("observed", answer["reason"])
         self.assertNotIn("fix it", answer["reason"])
 
+    def test_a_rule_that_the_command_cannot_take_is_not_suggested(self):
+        self.to_review()
+        self.stop("reviewer", review([{**finding(), "rule": "REQ/001"}]))
+        text = " ".join(self.flow("status")["needs"])
+        self.assertNotIn("/v2-approve exception REQ/001", text)
+        self.assertRefused(self.approve("REQ/001 accepted"), "malformed")
+        self.assertNotIn("REQ/001", self.approve("NOPE-9 accepted")["reason"])
+
     def test_a_refusal_with_no_eligible_target_says_so(self):
         self.to_review()
         self.stop("reviewer", review())
@@ -215,13 +223,15 @@ class Eligible(Exceptions):
         self.assertFalse(self.flow("verify")["passed"])
         self.flow("classify", "B", "the rule changed on purpose")  # run-level, as in 2.0.1
 
-    def test_a_legacy_record_does_not_cover_a_finding_of_another_content_or_a_critical_one(self):
+    def test_a_legacy_record_does_not_cover_a_critical_finding_or_other_content(self):
         self.to_review()
         self.stop("reviewer", review([finding(), finding("F-2", severity="critical")]))
         self.approve("REQ-001 accepted")
         self.strip_targets()
         self.assertEqual(self.exceptions()[0]["effect"], "applies")
         self.assertIn("F-2", self.flow_refused("next"))
+        self.write("src/greet.py", "def hello():\n    return 'hi'\n\n# changed\n")
+        self.assertIn("content changed", self.exceptions()[0]["effect"])
 
     def test_triage_record_covers_its_comment_only(self):
         self.feedback([comment("c1", "STD-1"), comment("c2", "STD-2")])
@@ -253,6 +263,15 @@ class Eligible(Exceptions):
         self.feedback([comment("c1", "REQ-001")])
         self.assertRecorded(self.approve("REQ-001 accepted"))
         self.assertEqual(self.exceptions()[0]["types"], ["triage-must"])
+
+    def test_one_record_covers_a_finding_and_a_failure_with_the_same_rule(self):
+        self.to_review()
+        self.stop("reviewer", review([{**finding(), "rule": "TEST-B"}]))
+        self.write("src/greet.py", "def hello():\n    return 'no'\n")
+        self.assertFalse(self.flow("verify")["passed"])
+        self.assertRecorded(self.approve("TEST-B accepted"))
+        self.assertEqual(self.exceptions()[0]["types"], ["must-finding", "test-b"])
+        self.assertEqual(self.exceptions()[0]["effect"], "applies")
 
     def test_should_comments_and_other_kinds_are_not_eligible(self):
         self.feedback([comment("c1", "STD-1", level="should"), comment("c2", "STD-3", kind="change")])
@@ -371,6 +390,10 @@ class NoRelaxedGate(Exceptions):
                 "content": workflow.sha(json.dumps(workflow.snapshot(self.root, state), sort_keys=True).encode()),
                 "session_id": "s1", "targets": {"must-finding": "x"}})
         self.assertIn("flow fix review", self.flow_refused("next"))
+        with mock.patch.dict("os.environ", {"AI_DEV_HOME": str(self.env.home)}):
+            state, _ = workflow.load(self.root)
+            evidence = workflow.delivery_evidence(self.root, state, workflow.load_spec(self.root, state))[1]
+        self.assertEqual((evidence["must_exceptions"], evidence["approvals"]), ([], []))
 
 
 if __name__ == "__main__":
