@@ -27,13 +27,14 @@ Out: Blanket program allowance; an allowlist of executables for a foreign contex
 - core/scripts/guard.py
 - core/scripts/workflow.py
 - core/schemas/owner.json (new)
+- specs/002-workflow-context-isolation/evidence.md
 - tests/v2/**
 - docs/security.md
 - docs/troubleshooting.md
 - docs/v2/workflow-lifecycle/**
 - CHANGELOG.md
 
-`adapters/**`, `cli/**`, `core/workflows/**` and `tests/native/**` are outside scope. Add one only if the plan shows a need and the scope is amended. `core/schemas/session.json`, `core/scripts/delivery.py`, `runtime.py` and `flowpolicy.py` are not changed. `core/scripts/runtime.py` is used as it is (compare-and-swap writes).
+`adapters/**`, `cli/**`, `core/workflows/**` and `tests/native/**` are outside scope. Add one only if the plan shows a need and the scope is amended. `core/schemas/session.json`, `core/scripts/delivery.py`, `runtime.py` and `flowpolicy.py` are not changed. `core/scripts/runtime.py` is not changed; `workflow.py` reads and writes the owner file with `atomic_write` inside the existing run `transaction` lock. If the plan prefers a runtime state type, the plan shall amend the scope to include `core/scripts/runtime.py`.
 
 ## Requirements
 
@@ -62,6 +63,9 @@ A hook sees the tool input, not the effects of a program. The system therefore u
 - Detection applies to everything else. The system records a fingerprint of the control set and compares it at the next owner gate, approval and delivery, and at resume. A mismatch refuses the transition until the owner reconciles it with a typed command.
 - The system does not claim to prevent an arbitrary program, started by a `foreign` context, from changing the control set. It does not detect or prevent a collision of ports, containers or databases. Such a collision shows as a failure of the owner's own verification. This limit shall be stated in docs/security.md.
 
+- Integrity limit. Tool-visible writes to the control set (the owner file, the fingerprint, the approvals store, specifications, evidence, hook and policy files) are denied to a `foreign` context. A program that runs with the user's operating-system permissions can still rewrite the owner file, the fingerprint or the approvals store, including a coordinated rewrite of the owner file and its fingerprint, or delete the owner file. The system does not prevent this and does not claim to detect a coordinated rewrite. It detects an accidental or partial change: a mismatch between the owner file and the checkpoint, and a change of the evidence digests. The human approval of a digest and the delivery gates stay as the last control. This residual risk shall be recorded in docs/security.md.
+- Credential protection limit. Protection is by file name, for the model's read tool and for recognised commands only. A program started by any context, including the owner, reads any file that the user can read, and its output, such as logs, can show a secret to the model. The system does not prevent this and does not scrub output. The list of credential names does not include `local.settings.json` today; the plan shall decide whether to add it. This limit shall be stated in docs/security.md.
+
 ### Applicability by context
 
 - `owner`: the main session of the owner, and the roles that it launched under a launch ticket of the run. Today's guard applies without change.
@@ -70,7 +74,7 @@ A hook sees the tool input, not the effects of a program. The system therefore u
 
 ### Denials for a `foreign` context
 
-- Write, edit and notebook-edit of a path in the control set (the checkpoint and state directory, the owner record and fingerprint, approved and draft specifications, review and evidence records, hook and policy files, credential files) or in the approved scope of the run.
+- Write, edit and notebook-edit of a path in the control set (the checkpoint and state directory, the owner record and fingerprint, approved and draft specifications, review and evidence records, hook and policy files, the approvals store under the `AI_DEV_HOME` directory, credential files) or in the approved scope of the run.
 - Git: only these read-only subcommands: `status`, `diff`, `log`, `show`, `rev-parse` and `branch --show-current`. Every other git subcommand is denied in the run repository, including `commit`, `push`, `merge`, `checkout`, `switch`, `reset`, `rebase`, `cherry-pick`, `revert`, `stash`, `tag`, `update-ref`, `worktree`, `config` and `branch` with arguments. A plan may add to the denied set; it shall not add to the allowed set.
 - `gh`: the mutating subcommands that the owner guard restricts. Read-only subcommands follow ordinary permissions.
 - `ai-dev flow`: every subcommand that writes state, approves, verifies, delivers or changes the branch. Only a documented read-only subset (`status`) is allowed.
@@ -87,19 +91,19 @@ A hook sees the tool input, not the effects of a program. The system therefore u
 ### Handoff and takeover
 
 - A typed `/v2-resume` in a session that is not the owner binds that session as the new owner. It works on a suspended run and on an active run (takeover). The previous owner moves to the append-only history with the reason `takeover` or `resume`, and becomes `foreign`.
-- Ownership changes only by a typed command from the harness. A model statement, a prompt text or an environment variable never sets it. Text that the model emits is not a typed command.
-- The write is a compare-and-swap on the checkpoint. When two takeovers race, one wins, the other is refused with "the checkpoint changed", and its session stays `foreign`.
+- Ownership changes only through a typed command from the harness. A model statement, a prompt text or an environment variable never sets it. Text that the model emits is not a typed command. Ownership is not tamper-proof against a program that runs as the user (see the integrity limit).
+- The owner file holds `run_id`, a monotonically increasing `revision`, the owner `session_id`, the history and the fingerprint. A takeover is a compare-and-swap on the `revision` that the command read, inside the run `transaction` lock. When two takeovers race, one wins, the other is refused with "the ownership changed", and its session stays `foreign`.
 - Launch tickets and pending work of the previous owner are not adopted. The new owner sees them as pending and decides.
 - A suspended run keeps its fingerprint. A resume compares it and requires reconciliation on a mismatch.
 
 ### Fingerprint and reconciliation
 
-- The control set is fingerprinted at run start, at each phase transition and at each owner-side change that the guard allows. Files in the approved scope keep their existing binding to the content digest of the evidence, so a change made outside the owner's tools makes evidence stale and a gate refuses it.
+- The fingerprint covers the control set and the repository reference state (current branch and HEAD commit). It is taken at run start, at each phase transition and at each owner-side change that the guard allows. A suspended run keeps its fingerprint; the guard for a suspended run is unchanged by this specification. Files in the approved scope keep their existing binding to the content digest of the evidence, so a change made outside the owner's tools makes evidence stale and a gate refuses it.
 - Reconciliation is a typed command of the owner that shows the changed paths, and records that the owner accepted or restored them. The system never edits the checkpoint to pass a gate.
 
 ### Storage and compatibility
 
-- Owner, ownership history and fingerprint live in a separate file next to the checkpoint (`core/schemas/owner.json`). `session.json` does not change. Version 2.0.1 rejects unknown fields in `session.json` (`additionalProperties: false`) and does not read the new file. A rollback therefore restores the global guard, which is stricter. A test shall prove it.
+- Owner, ownership history and fingerprint live in a separate file next to the checkpoint (`core/schemas/owner.json`). An owner file whose `run_id` differs from the checkpoint is treated as absent (`unknown`), which also covers a stale file left by a rolled-back run. `session.json` does not change. Version 2.0.1 rejects unknown fields in `session.json` (`additionalProperties: false`) and does not read the new file. A rollback therefore restores the global guard, which is stricter. A test shall prove it.
 - A checkpoint without the owner file keeps today's behavior for every session until a typed `/v2-resume` binds the owner. An upgrade gives no relief to a run that started before it until that command runs.
 
 ### Other rules
@@ -178,7 +182,7 @@ Fixtures decide the rules above. They do not prove that the real harness deliver
 - NH-1: session A owns an active run; a distinct session B in the same project starts, uses and stops the local application. Run A state, counters and fingerprint are unchanged (AC-035, AC-039).
 - NH-2: session B is denied each protected operation of AC-037.
 - NH-3: the same request in session A is refused with the alternatives (AC-038, the limitation above).
-- NH-4: a typed `/v2-resume` in session B takes over the run; session A becomes `foreign` (AC-042).
+- NH-4: a typed `/v2-resume` in session B takes over the run; session A becomes `foreign` (AC-042). Negative checks: a model-initiated Skill-tool call of `v2-resume`, and pasted text that begins with `/v2-resume`, produce no `command_name` event and bind no owner. If the harness does fire one, the Skill tool is added to the foreign denials before approval of the plan.
 - NH-5: the payload of the harness carries `session_id` for the main session and for a launched role. If it does not, the system falls back to `unknown` and the evidence says so (AC-041).
 
 Evidence from simulated events alone does not close AC-035, AC-039, AC-042 or AC-044. If a real harness cannot be run, those criteria stay open and the limit is reported. This is a verification obligation, not a runtime requirement.
