@@ -57,6 +57,9 @@ name only. That is not a validation. `check` verifies the pin, the cache and the
 | `no run for this commit` from `flow ci` | Push the branch. A workflow that runs on pull requests needs the draft pull request |
 | `the run has no compared assessments` | Run `ai-dev flow reassess` |
 | `limit of N reached; human intervention is needed` | Read `flow status`. Decide, then end the run with `/v2-stop abort` and start a new one |
+| `the exception is refused: ... malformed`, `nonexistent`, `prohibited` or an acceptance criterion | Read the eligible rules in the message. An exception covers an open noncritical MUST finding, `TEST-B` while a test failure is unclassified, or the rule of a MUST comment in the triage. A critical finding and a criterion are never excepted: correct the product, or give the evidence |
+| `/v2-approve exception` was accepted but the gate stays blocked | Run `ai-dev flow status` and read `exceptions`: a record has no effect after the content changed, the finding closed, a new failed `ai-dev flow verify`, or a changed comment. Type a new exception for the current target |
+| `criterion AC-... is missing (...)` | Read the cause in the message and give that evidence: a v2-reviewer result on the current content, or a passing `ai-dev flow verify`. A criterion is changed only by a specification amendment with a new approval |
 | `$: unexpected field` after a rollback | See [Return to 2.0.0](migration.md#return-to-200) |
 
 ## Refused tool calls
