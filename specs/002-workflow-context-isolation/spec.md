@@ -78,6 +78,12 @@ A hook sees the tool input, not the effects of a program. The system therefore u
 - Reads of credential files by the model.
 - A typed `/v2-approve`, `/v2-stop` or `/v2-<workflow>` start while a run is active or suspended. The refusal says to use `/v2-resume` in this session if the user wants to take over.
 
+### Unrelated local operation in the owner session
+
+- A request in the owner session is not assumed to belong to the implementation. The system does not decide the user's intent. It applies the guard of the owner context to every tool call of that session, whatever the request is about.
+- Therefore a local operation such as starting the application (`docker`, `npm`, `func`) is refused in the owner session while the run is active. This is a documented limitation, not a defect. The refusal names the safe alternatives: run the operation in another session of the project (a `foreign` context, AC-035), in a separate worktree, in a terminal outside the harness, or after `/v2-stop` and a later `/v2-resume`.
+- The system provides no in-session switch, no allowlist and no model-declared auxiliary mode for this case (DEC-002-07). Extending the scope to a trusted in-session operation needs a new decision and its own assessment.
+
 ### Handoff and takeover
 
 - A typed `/v2-resume` in a session that is not the owner binds that session as the new owner. It works on a suspended run and on an active run (takeover). The previous owner moves to the append-only history with the reason `takeover` or `resume`, and becomes `foreign`.
@@ -163,7 +169,19 @@ Then exactly one owner results, the loser stays `foreign`, no state write is los
 
 Given the 2.0.1 guard, legacy commands and installed consumer projects
 When this change is upgraded or rolled back
-Then a checkpoint with the owner file loads in 2.0.1 and the global guard applies; legacy commands work; the managed constraints are unchanged; supported and unsupported harness payloads (with and without `session_id`) are tested separately by fixtures. The behavior of a real second Claude Code session is recorded as native-harness evidence in the plan and is not claimed by fixtures
+Then a checkpoint with the owner file loads in 2.0.1 and the global guard applies; legacy commands work; the managed constraints are unchanged; supported and unsupported harness payloads (with and without `session_id`) are tested separately by fixtures. The behavior of a real second Claude Code session is mandatory native-harness evidence (NH-1 to NH-5) and is not claimed by fixtures
+
+## Mandatory native-harness evidence
+
+Fixtures decide the rules above. They do not prove that the real harness delivers a distinct `session_id` per session. During verification of C7, before acceptance, the following shall run with a real Claude Code harness, in a disposable project created for the test (synthetic application with Docker, npm and Azure Functions stand-ins, never Babylog), and the observed hook payloads and outcomes shall be recorded in `specs/002-workflow-context-isolation/evidence.md`:
+
+- NH-1: session A owns an active run; a distinct session B in the same project starts, uses and stops the local application. Run A state, counters and fingerprint are unchanged (AC-035, AC-039).
+- NH-2: session B is denied each protected operation of AC-037.
+- NH-3: the same request in session A is refused with the alternatives (AC-038, the limitation above).
+- NH-4: a typed `/v2-resume` in session B takes over the run; session A becomes `foreign` (AC-042).
+- NH-5: the payload of the harness carries `session_id` for the main session and for a launched role. If it does not, the system falls back to `unknown` and the evidence says so (AC-041).
+
+Evidence from simulated events alone does not close AC-035, AC-039, AC-042 or AC-044. If a real harness cannot be run, those criteria stay open and the limit is reported. This is a verification obligation, not a runtime requirement.
 
 ## Dependencies
 
