@@ -52,6 +52,15 @@ v2, after the tag `v2.1.0` exists. The CLI and the schemas do not change.
 
 ### Fixed
 
+- `/v2-approve exception <rule> <reason>` recorded an approval that no gate used when the rule was a criterion ID,
+  an unknown rule or a critical finding. The command now resolves the target first and refuses before it records
+  anything. It names the blocked gate and the eligible rule IDs.
+- A `TEST-B` exception is bound to the failure that was unclassified when it was made. A new failed
+  `ai-dev flow verify` creates a new failure instance. A comment-triage exception covers the comment IDs of its
+  record. Records of earlier versions keep exactly their present effect.
+- `ai-dev flow status` lists the exception records of the run with their types and effect, and `status` and `next`
+  give each blocked criterion its own state and evidence. They no longer suggest an exception or a reviewer rerun
+  as a remedy for a criterion or a critical finding.
 - `cli/README.md` said that the CLI creates no Git branch and that only `fetch` uses the network.
 - `docs/v2/e15-contracts.md` said that `extensions` must be empty.
 - This changelog had release links to tags that do not exist, and no note that 2.0.0 was published.

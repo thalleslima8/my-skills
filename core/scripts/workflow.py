@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 
@@ -236,14 +237,80 @@ def approve_spec(root, spec_id, digest_prefix, *, session_id, basis="command"):
     return record
 
 
+RULE_TOKEN = re.compile(r"[A-Za-z0-9._-]{1,64}")
+TARGET_TYPES = ("must-finding", "test-b", "triage-must")
+
+
+def _content_digest(root, state):
+    return sha(json.dumps(snapshot(root, state), sort_keys=True).encode())
+
+
+def _triage_items(state, *, ruled=True):
+    """The confirmed MUST contradictions. An item without a rule blocks, and no record can cover it."""
+    return [i for i in state.get("triage") or []
+            if i.get("kind") == "contradicts-standard" and i.get("level") == "must" and (i.get("rule") or not ruled)]
+
+
+def _eligible_rules(state):
+    """The rule IDs that an exception can take effect for now, by target type."""
+    findings = open_findings(state, blocking_only=False)
+    return {"must-finding": sorted({f["rule"] for f in findings
+                                    if f["level"] == "must" and f["severity"] != "critical" and f.get("rule")}),
+            "test-b": ["TEST-B"] if state.get("failure", {}).get("unclassified") else [],
+            "triage-must": sorted({i["rule"] for i in _triage_items(state)})}
+
+
+def _blocked_gate(state):
+    if state.get("failure", {}).get("unclassified"):
+        return "the classification of the failed test run"
+    if state["phase"] == "triage":
+        return "the comment triage"
+    return "the delivery gate"
+
+
+def resolve_exception_target(root, state, rule):
+    """Resolve what an exception can take effect for. Return {type: context}, or raise Refused (REQ-025)."""
+    eligible = _eligible_rules(state)
+    listing = "; ".join(f"{kind}: {', '.join(rules)}" for kind, rules in eligible.items() if rules) or "no eligible rule"
+    gate = _blocked_gate(state)
+
+    def refuse(reason):
+        return Refused(f"the exception is refused: {reason}. Blocked gate: {gate}. Eligible rules: {listing}")
+
+    if not RULE_TOKEN.fullmatch(rule):
+        raise refuse("the rule is malformed (use 1 to 64 characters of A-Z a-z 0-9 . _ -)")
+    found = {}
+    if rule in eligible["must-finding"]:
+        found["must-finding"] = _content_digest(root, state)
+    if rule in eligible["test-b"]:
+        found["test-b"] = state["failure"].get("instance")
+    if rule in eligible["triage-must"]:
+        found["triage-must"] = sorted(i["id"] for i in _triage_items(state) if i["rule"] == rule)
+    if found:
+        return found
+    if any(f["rule"] == rule for f in open_findings(state, blocking_only=False) if f["severity"] == "critical"):
+        raise refuse(f"rule {rule} is prohibited: it names only an open critical finding, which no exception releases. "
+                     "Correct it with `ai-dev flow fix review`")
+    if state.get("spec_id") and rule in load_spec(root, state)["acceptance"]:
+        raise refuse(f"{rule} is an acceptance criterion, not a rule: an exception does not waive a criterion. "
+                     "Give the evidence, or amend the specification (new approval and new review)")
+    raise refuse(f"rule {rule} is nonexistent: no open finding, test failure or comment uses it")
+
+
+@transaction
 def approve_exception(root, rule, reason, *, session_id):
     """G2: the user accepts one MUST rule violation for the current content of the run."""
     state, _ = require(root)
     if not reason.strip():
         raise Refused("give the reason of the exception")
+    targets = resolve_exception_target(root, state, rule)
     return _store_approval(root, {
         "type": "exception", "rule": rule, "reason": reason.strip(), "run_id": state["run_id"],
-        "content": sha(json.dumps(snapshot(root, state), sort_keys=True).encode()), "session_id": session_id})
+        "content": _content_digest(root, state), "session_id": session_id, "targets": targets})
+
+
+def _exceptions_of(root, state):
+    return [a for a in approvals(root) if a["type"] == "exception" and a["run_id"] == state["run_id"]]
 
 
 def is_approved(root, spec_id):
@@ -978,7 +1045,7 @@ def _keep_verification(root, run_id, passed, results, log):
     save_state = {**state, "verification": {"passed": passed, "at": now(), "revision": head(root),
                                             "snapshot": snapshot(root, state), "results": results}}
     if not passed:
-        save_state["failure"] = {"unclassified": True}
+        save_state["failure"] = {"unclassified": True, "instance": secrets.token_hex(6)}
     elif "failure" in save_state:
         save_state["failure"] = {**save_state["failure"], "resolved": True}
     save(root, save_state, digest)
@@ -994,8 +1061,10 @@ def classify(root, kind, note):
         raise Refused("there is no unclassified test failure")
     if kind not in CLASSES or len(note.strip()) < 10:
         raise Refused("classify as new, A (regression), B (rule change) or C (flaky or infrastructure) with a note")
-    if kind == "B" and not any(a["type"] == "exception" and a["rule"] == "TEST-B" and a["run_id"] == state["run_id"]
-                               for a in approvals(root)):
+    instance = state["failure"].get("instance")
+    if kind == "B" and not any(a["rule"] == "TEST-B" and ("targets" not in a or (
+            "test-b" in a["targets"] and a["targets"]["test-b"] in {None, instance}))
+                               for a in _exceptions_of(root, state)):
         raise Refused("a changed rule needs the user: /v2-approve exception TEST-B <previous and new rule>")
     save(root, {**state, "failure": {"unclassified": False, "classification": kind, "note": note.strip()}}, digest)
 
@@ -1019,8 +1088,8 @@ def delivery_evidence(root, state, spec):
         criteria.append({"id": name, "status": status,
                          "references": [row["reference"], "ai-dev flow verify"] if status == "pass" else []})
     digest = sha(json.dumps(content, sort_keys=True).encode())
-    granted = [a for a in approvals(root) if a["type"] == "exception" and a["run_id"] == state["run_id"]
-               and a["content"] == digest]
+    granted = [a for a in _exceptions_of(root, state)
+               if a["content"] == digest and ("targets" not in a or "must-finding" in a["targets"])]
     violated = {f["rule"] for f in open_findings(state) if f["level"] == "must" and f["severity"] != "critical"}
     records = [{"rule": a["rule"], "decision": "DA-000", "maintainer": "user", "repository": str(root),
                 "revision": revision, "reason": a["reason"], "signature": a["id"]}
@@ -1042,6 +1111,100 @@ def delivery_evidence(root, state, spec):
         if failure["classification"] == "B":
             evidence["test_failures"][0]["decision"] = "DA-000"
     return {"version": 1, "mandatory": mandatory}, evidence, {a["id"] for a in granted}
+
+
+def _effect_of(root, state, record, digest, kind):
+    """None when the record takes effect for `kind` now, else the reason that it does not."""
+    rule, legacy = record["rule"], "targets" not in record
+    context = None if legacy else record["targets"][kind]
+    if kind == "must-finding":
+        rows = [f for f in open_findings(state, blocking_only=False) if f.get("rule") == rule and f["level"] == "must"]
+        if not rows:
+            return "finding closed or absent"
+        if all(f["severity"] == "critical" for f in rows):
+            return "finding critical"
+        return "content changed" if record["content"] != digest else None
+    if kind == "test-b":
+        failure = state.get("failure", {})
+        if not failure.get("unclassified"):
+            return "failure classified or absent"
+        return "a later failure instance" if context not in {None, failure.get("instance")} else None
+    items = [i["id"] for i in _triage_items(state) if i["rule"] == rule]
+    if legacy:
+        return None if items else "comment absent or changed"
+    return None if set(context) & set(items) else "comment absent or changed"
+
+
+def exception_rows(root, state):
+    """AC-025: every exception record of the active run, with its types and whether it still has an effect."""
+    digest = _content_digest(root, state)
+    rows = []
+    for record in _exceptions_of(root, state):
+        legacy = "targets" not in record
+        kinds = [k for k in TARGET_TYPES if legacy and (k != "test-b" or record["rule"] == "TEST-B")] \
+            if legacy else [k for k in TARGET_TYPES if k in record["targets"]]
+        reasons = {k: _effect_of(root, state, record, digest, k) for k in kinds}
+        if all(v is None for v in reasons.values()) or (legacy and any(v is None for v in reasons.values())):
+            effect = "applies"
+        elif all(reasons.values()):
+            text = "; ".join(v if len(kinds) == 1 else f"{k}: {v}" for k, v in reasons.items())
+            effect = "no effect: " + text
+        else:
+            effect = "applies for " + ", ".join(k for k, v in reasons.items() if v is None) + "; no effect for " \
+                + "; ".join(f"{k}: {v}" for k, v in reasons.items() if v)
+        rows.append({"rule": record["rule"], "types": "legacy, no target type" if legacy else kinds,
+                     "effect": effect, "at": record["at"]})
+    return rows
+
+
+def _criterion_lines(root, state):
+    """AC-033: for each mandatory criterion without a pass, its state and the evidence that clears it."""
+    review, verification = state.get("review", {}), state.get("verification", {})
+    content = snapshot(root, state)
+    verified = verification.get("passed") is True and verification.get("snapshot") == content
+    bound = bool(review.get("bound")) and "reviewer" in review.get("by", [])
+    current = bound and review.get("reviewed") == content
+    lines = []
+    for name, row in load_spec(root, state)["acceptance"].items():
+        if row["level"] != "MUST":
+            continue
+        result = review.get("criteria", {}).get(name) if current else None
+        if result and result["status"] == "fail":
+            lines.append(f"criterion {name} fails: fix the product, then run `ai-dev flow verify` and "
+                         "v2-reviewer on the new content")
+        elif result and result["status"] == "pass" and result["reference"] and verified:
+            continue
+        else:
+            if result and result["status"] == "pass" and result["reference"]:
+                cause = "no current passing `ai-dev flow verify`"
+            elif not bound:
+                cause = "no bound review"
+            elif not current:
+                cause = "the review describes other content"
+            elif result:
+                cause = "the review gives the criterion no reference"
+            else:
+                cause = "the review has no result for it"
+            need = ["a v2-reviewer result for this criterion on the current content"] if not (
+                result and result["status"] == "pass" and result["reference"]) else []
+            if not verified:
+                need.append("a passing `ai-dev flow verify` on the current content")
+            lines.append(f"criterion {name} is missing ({cause}): " + " and ".join(need))
+    if lines:
+        lines.append("a criterion is never waived: to change one, amend the specification, approve it again "
+                     "and have the new criteria reviewed")
+    return lines
+
+
+def _finding_lines(root, state):
+    """An exception is suggested only for an open noncritical MUST finding that no record covers."""
+    digest = _content_digest(root, state)
+    covered = {a["rule"] for a in _exceptions_of(root, state)
+               if a["content"] == digest and ("targets" not in a or "must-finding" in a["targets"])}
+    return [f"finding {f['id']} (must/{f['severity']}) breaks rule {f['rule']}: correct it with "
+            f"`ai-dev flow fix review`, or ask the user to type /v2-approve exception {f['rule']} <reason>"
+            for f in open_findings(state) if f["level"] == "must" and f["severity"] != "critical"
+            and f.get("rule") not in covered]
 
 
 def _uncounted_reviews(state):
@@ -1234,11 +1397,12 @@ def missing(root, state):
         if "triage" not in state:
             need.append("record the comment triage with `ai-dev flow triage`")
         else:
-            granted = {a["rule"] for a in approvals(root)
-                       if a["type"] == "exception" and a["run_id"] == state["run_id"]}
+            records = _exceptions_of(root, state)
             need += [f"comment {i['id']} breaks MUST rule {i.get('rule')}: /v2-approve exception {i.get('rule')} <reason>"
-                     for i in state["triage"] if i["kind"] == "contradicts-standard" and i.get("level") == "must"
-                     and i.get("rule") not in granted]
+                     for i in _triage_items(state, ruled=False)
+                     if not any(a["rule"] == i.get("rule") and ("targets" not in a or i["id"] in
+                                                            a["targets"].get("triage-must", []))
+                                for a in records)]
     elif phase == "implement":
         if not ran(state, "developer"):
             need.append("launch v2-developer for the slice")
@@ -1260,18 +1424,16 @@ def missing(root, state):
         if ("reviewer" not in review.get("by", []) or not review.get("bound")
                 or review.get("reviewed") != snapshot(root, state)):
             need.append("launch v2-reviewer; its JSON result must describe the current content")
+            if entry != "review" and state.get("spec_id"):
+                need += _criterion_lines(root, state)
         elif entry != "review":
             need += [f"open finding {f['id']} ({f['level']}/{f['severity']}): `ai-dev flow fix review`"
                      + (", or v2-architect accepts a justified deviation" if f["level"] == "should"
                         and f["severity"] != "critical" else "")
                      for f in open_findings(state) if f["level"] != "must" or f["severity"] == "critical"]
-            if not need:
-                need += delivery_problems(root, state)
-                if need and open_findings(state):
-                    need.append("correct with `ai-dev flow fix review`, or ask the user to type "
-                                "/v2-approve exception <rule> <reason>")
-                elif need:
-                    need.append("if the review has no result for a criterion, launch v2-reviewer again")
+            problems = [] if need else delivery_problems(root, state)
+            need += [p for p in problems if not p.startswith("mandatory criterion lacks passing evidence: ")]
+            need += _finding_lines(root, state) + _criterion_lines(root, state)
     elif phase == "deliver":
         need += _uncounted_reviews(state)
         if "delivery" not in state or state["delivery"]["snapshot"] != snapshot(root, state):
@@ -1379,6 +1541,7 @@ def status(root):
                                   "current": verification["snapshot"] == snapshot(root, state),
                                   "results": [{"command": r["command"], "exit_code": r["exit_code"]}
                                               for r in verification["results"]]}
+    result["exceptions"] = exception_rows(root, state)
     if state["status"] == "active":
         row = phase_of(state)
         entry = definitions()[state["entry"]]

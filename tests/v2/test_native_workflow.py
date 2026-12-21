@@ -404,7 +404,10 @@ class ReviewAndLimitTest(Project):
     def test_critical_finding_cannot_be_excepted(self):
         self.to_review()
         self.stop("reviewer", review([finding(severity="critical")]))
-        self.typed("v2-approve", "exception REQ-001 accepted")
+        # C6-A (AC-026), a deliberate change: the command refuses early, and the block is independent of it.
+        refusal = self.typed("v2-approve", "exception REQ-001 accepted")
+        self.assertEqual(refusal.get("decision"), "block")
+        self.assertIn("prohibited", refusal["reason"])
         self.assertIn("flow fix review", self.flow_refused("next"))
 
     def test_optional_finding_does_not_block_and_polish_runs_once(self):

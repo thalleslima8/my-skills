@@ -639,8 +639,9 @@ def command(root, event):
     words = argument.split()
     if name == "approve":
         if words[:1] == ["exception"] and len(words) >= 3:
-            workflow.approve_exception(root, words[1], " ".join(words[2:]), session_id=session)
-            return f"The user approved an exception for rule {words[1]} on the current content."
+            record = workflow.approve_exception(root, words[1], " ".join(words[2:]), session_id=session)
+            return (f"The user approved an exception for rule {words[1]} on the current content. "
+                    f"It covers: {', '.join(record['targets'])}.")
         if len(words) == 2:
             workflow.approve_spec(root, words[0], words[1], session_id=session)
             return (f"The user approved specification {words[0]} (baseline {words[1]}). "
