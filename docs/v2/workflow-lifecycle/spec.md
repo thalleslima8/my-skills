@@ -37,6 +37,18 @@ Out: Babylog code or data; blanket permission grants; generalized parallel workf
 - Lifecycle: one runnable governed context for each protected resource set; recoverable parent/successor lineage; safe checkpoints for amendment and decision handoff; independent operational requests remain subject to ordinary authority and shared-resource safety.
 - Diagnostics: distinguish unsupported capabilities, missing evidence, conflict, prohibited authority, optional findings and valid next actions; do not report an unperformed action as successful.
 
+### Minimum identity contract (shared by C7 and C3)
+
+Status: proposed by the Architect under the delegation of PD-C07 and PD-C08 (2026-12-21); reversible; it changes no approved behavior. Source: `workflow.start` stores no owner today; `guard.pre_tool` applies to every session while the run is active; `delivery` already binds launches to the `session_id` of the harness event.
+
+- Owner: the checkpoint records `owner = {session_id, bound_by, bound_at}` and an append-only `owners` history. The value comes only from the harness event of a typed `/v2-` command (`/v2-<workflow>` at start, `/v2-resume` at handoff). A prompt, a model statement or an environment variable never sets it.
+- Context resolution of a tool event, in this order: `owner` when the event `session_id` equals the owner and the call is the main session or a launched role of the run (the launch ticket binds `agent_id`); `foreign` when the event has a `session_id` that differs from the owner; `unknown` when the `session_id` is missing, or the checkpoint has no owner (legacy run).
+- Legacy and unknown: a checkpoint without `owner` keeps today's behavior for every session until a typed `/v2-resume` binds the owner. An `unknown` context never gets more authority than today.
+- Handoff: ownership changes only by a typed `/v2-resume` in another session. The previous owner is kept in `owners`. A second run cannot start while one is active or suspended (unchanged).
+- Additive data: `session.json` gains optional fields `owner` and `owners`. Rollback to 2.0.1 ignores them and restores the global guard, which is the stricter behavior.
+
+Both epics use this contract and nothing else for identity. C3 adds lineage and decision records on top of it. C7 uses it for applicability.
+
 These are observable data and behavior contracts. Physical storage, command syntax, schema evolution and implementation design require a plan and applicable decisions.
 
 ## Acceptance and traceability

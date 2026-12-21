@@ -52,6 +52,7 @@ Out: Amendment transitions owned by C4; severity and authority policy owned by C
 
 ## Business rules
 
+- Run identity and ownership follow the [minimum identity contract](../../docs/v2/workflow-lifecycle/spec.md) shared with C7. Lineage, archive and decision records extend it and do not redefine it.
 - Run, baseline, product artifacts and evidence are related but have different identities.
 - A changed criterion's meaning invalidates dependent evidence even if its ID is unchanged. Unknown provenance stays unknown.
 - Preserve prior committed, uncommitted and unrelated work; no implicit adoption, deletion or evidence promotion.

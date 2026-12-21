@@ -24,17 +24,17 @@ Out: Blanket program allowance; weakening managed roles or host permissions; gen
 
 - core/scripts/guard.py
 - core/scripts/workflow.py
-- core/scripts/delivery.py
-- core/scripts/runtime.py
-- core/scripts/flowpolicy.py
-- core/schemas/**
-- core/policies/**
+- core/schemas/session.json
 - core/workflows/**
-- core/skills/**
 - adapters/**
+- cli/**
 - tests/v2/**
 - tests/native/**
 - docs/v2/**
+- docs/security.md
+- docs/troubleshooting.md
+
+The plan shall justify each path against the approved requirements and shall not broaden them. `core/scripts/delivery.py`, `runtime.py` and `flowpolicy.py` are not changed unless the plan shows a need and the scope is amended.
 
 ## Requirements
 
@@ -54,6 +54,9 @@ Out: Blanket program allowance; weakening managed roles or host permissions; gen
 - An authenticated execution context is not the same as project identity or model-declared intent.
 - Ordinary host/project authority applies to independent work; shared resource protection still applies.
 - Local commands may run scripts, change files/data, or use ports. Do not classify them as safe solely by executable name.
+- Identity comes from the [minimum identity contract](../../docs/v2/workflow-lifecycle/spec.md): the owner session is bound by a typed command; contexts are `owner`, `foreign` or `unknown`.
+- Protected resources of a run: the checkpoint and state directory, approved and draft specifications, review and evidence records, the run branch and its worktree files in the approved scope, Git operations that change history or publish (commit, push, merge), credential files, and the hook and policy files.
+- A foreign context keeps the ordinary permissions of the harness for anything outside the protected resources. A foreign context does not receive the owner's role authority.
 - Unknown identity or unsupported enforcement shall not promote access. Coordinate or isolate before allowing conflicting work.
 - The parent checkpoint, review evidence, plan and counters shall not be reset to start a local service.
 - Preserve existing restrictions for managed execution, including access to secrets, unauthorized writes, edits outside scope and delivery controls.
@@ -138,9 +141,8 @@ See the [roadmap and ownership matrix](../../docs/v2/workflow-lifecycle/README.m
 
 ## Open questions
 
-- PD-C07 — resolve the applicable decision in the [consolidated decision register](../../docs/v2/workflow-lifecycle/decisions.md) before approving this specification.
-- PD-C08 — resolve the applicable decision in the [consolidated decision register](../../docs/v2/workflow-lifecycle/decisions.md) before approving this specification.
-- PD-C13 — resolve the applicable decision in the [consolidated decision register](../../docs/v2/workflow-lifecycle/decisions.md) before approving this specification.
+- None for approval. PD-C13 is approved (option C); PD-C07 and PD-C08 are delegated to the Architect for reversible detail (see the [decision register](../../docs/v2/workflow-lifecycle/decisions.md)).
+- Plan question, not a blocker: the form of a declared local operation profile for AC-039 (project configuration and who runs it) needs a design in the plan and shall not introduce a general shell allowance.
 
 ## Approval
 
