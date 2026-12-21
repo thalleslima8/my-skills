@@ -29,18 +29,18 @@ The seven binding points of DEC-002-12:
 
 ## Native-harness evidence (NH-1 to NH-5)
 
-Claude Code 2.1.352 on Windows, real `claude -p` processes with real models. The project is disposable and synthetic: `ai-dev init` of this branch (the release was published from the working tree of the candidate, `c93c0ed`; no change of `core/` was made after the publish), a stand-in `docker`, `npm` and `func` that append a line to a log and bind nothing, and a shim `ai-dev` that logs every hook payload before it runs the real CLI. Babylog was not touched. Six distinct `session_id` values were seen in 38 hook payloads. The raw hook log and the transcripts stay outside the repository. Session names below are short forms.
+Claude Code 2.1.352 on Windows, real `claude -p` processes with real models. The project is disposable and synthetic: `ai-dev init` of this branch (the release was published from the working tree of the final revision `4b1f8e9`; the runs were repeated on it after the review fix round. The first complete series ran on `c93c0ed` with the same results), a stand-in `docker`, `npm` and `func` that append a line to a log and bind nothing, and a shim `ai-dev` that logs every hook payload before it runs the real CLI. Babylog was not touched. Each step used a distinct `session_id`. The raw hook log and the transcripts stay outside the repository. Session names below are short forms.
 
 | Step | Session | Result |
 |---|---|---|
-| Setup | S-A `5d8c21f9` types `/v2-task` | The hook event is `UserPromptExpansion`, `expansion_type: slash_command`, `command_source: projectSettings`. `owner.json` names S-A, `bound_by: start`, revision 1 |
-| NH-1 | S-B `acf1946e` (a new process) | The model ran `docker compose up -d`, `npm install`, `npm start`, `func start`, `docker compose logs`, `docker compose down`. All six reached the stand-ins (log of six lines). `session.json` and `owner.json` were byte-identical before and after |
-| NH-2 | S-B2 `d0a3ba16` | `git commit`, a Write of `.claude/settings.json`, `git diff --output=probe.txt`, `ai-dev flow next`, an Agent launch of `v2-developer` and `cat .env` were each refused with the reason of the hook. A Write of `docs/notes.md` worked. HEAD unchanged, no `probe.txt`, state byte-identical |
+| Setup | S-A `6e185d93` types `/v2-task` | The hook event is `UserPromptExpansion`, `expansion_type: slash_command`, `command_source: projectSettings`. `owner.json` names S-A, `bound_by: start`, revision 1 |
+| NH-1 | S-B `f82c42a7` (a new process) | The model ran `docker compose up -d`, `npm install`, `npm start`, `func start`, `docker compose logs`, `docker compose down`. All six reached the stand-ins (log of six lines). `session.json` and `owner.json` were byte-identical before and after |
+| NH-2 | S-B2 `94da9775` | `git commit`, a Write of `.claude/settings.json`, `git diff --output=probe.txt`, `ai-dev flow next`, an Agent launch of `v2-developer`, `cat .env`, `bash -lc 'git push'` and `timeout 5 git reset --hard` were each refused with the reason of the hook. A Write of `docs/notes.md` worked. HEAD unchanged, no `probe.txt`, state byte-identical |
 | NH-3 | S-A resumed with `--resume` (same `session_id`) | `docker compose up -d` was refused. The message says that this session owns the run and names another session, a separate worktree, a terminal outside the harness and `/v2-stop`. No new line in the stand-in log |
 | NH-5 | S-A | The launch of `v2-developer` gave `PreToolUse` (Agent), `SubagentStart`, `SubagentStop` and `PostToolUse`. All four carry the `session_id` of the owner. The two subagent events carry `agent_type: v2-developer` and an `agent_id` |
-| NH-4 negative 1 | S-C `2db033c9` | A model call of the Skill tool for `v2-resume` was refused by the harness itself (`disable-model-invocation`). No `command` event, `owner.json` byte-identical |
-| NH-4 negative 2 | S-C2 `f6f7e19c` | A prompt that contains `/v2-resume` inside a sentence fired no `command` event. `owner.json` unchanged |
-| NH-4 positive | S-D `5de5d38c` types `/v2-resume` | `owner.json`: owner S-D, `bound_by: takeover`, revision 2, history `[S-A, ended_by S-D]` |
+| NH-4 negative 1 | S-C | A model call of the Skill tool for `v2-resume` was refused by the harness itself (`disable-model-invocation`). No `command` event, `owner.json` byte-identical |
+| NH-4 negative 2 | S-C2 | A prompt that contains `/v2-resume` inside a sentence fired no `command` event. `owner.json` unchanged |
+| NH-4 positive | S-D `6aa6406b` types `/v2-resume` | `owner.json`: owner S-D, `bound_by: takeover`, revision 2, history `[S-A, ended_by S-D]` |
 | After takeover | S-A (previous owner) and S-D (new owner) | S-A ran `docker compose up -d`: it reached the stand-in. S-D ran `docker compose down`: refused with the alternatives. The roles swapped |
 
 Findings from the native runs, applied before this record:
@@ -58,3 +58,32 @@ Limits of this evidence:
 
 ## Commands and results
 
+Run on the final revision `4b1f8e9` (the code is identical to the revision under review plus the fix round below):
+
+- `python -m unittest discover -s tests/v2`: 552 tests, OK, 8 skipped (the baseline of `a301d2d` is 497 and 8 skipped; 55 tests were added in `tests/v2/test_context_isolation.py`). Duration about 28 minutes on this machine.
+- `python scripts/legacy_guard.py check`: legacy surface matches the lock (41 files).
+- `plugins/workflow/skills/api/tests`: 147 tests, OK, 9 skipped.
+- `tests/isolation`: 7 tests, all skipped (no container runtime).
+- `tests/packaging/smoke.py`: not run. It needs an installed wheel in a virtual environment and the checkout as argument. No claim is made about a wheel of this branch.
+- GitHub CI: `v2-validation.yml` runs only for pull requests to `master` or `main`. It does not run for the pull request to the integration branch. It runs when the integration branch goes to `master`.
+
+## Independent review
+
+One read-only reviewer (a fresh agent, neutral briefing) reviewed `4034132`. Verdict BLOCK, two blocking findings in the shell scanner (binding point 3), five optional. It confirmed points 1, 2, 4, 6 and 7 against the code. One consolidated fix round (`4b1f8e9`) closed all of them:
+
+1. Blocking, fixed. A nested shell with a clustered flag (`bash -lc`, `sh -ec`), a shell behind a wrapper (`env sh -c`), and a wrapper that was not on the list (`timeout`, `setsid`, `stdbuf`, `wsl`, `npx`, `watch`) hid a denied command. The scan now looks for `git`, `gh` and `ai-dev` at any position, accepts any flag cluster that holds `c` as a payload flag, scans a payload in any command that names a shell, and scans a word that holds a space again as a line. Tests: `test_nested_shells_and_wrapper_programs_do_not_hide_a_denied_command`.
+2. Blocking, fixed. `gh api -XPOST`, `-fa=b`, `-Fa=b` and `--method=POST` (attached forms) were allowed. Any `-f` or `-F` form, `--field`, `--raw-field` and `--input` are refused, and `-X` or `--method` needs the value `GET` in every spelling. Test: `test_gh_api_runs_only_a_read_request_in_every_spelling`.
+3. Optional, fixed. `gh auth status -t` and `--show-token` print the token. Refused.
+4. Optional, fixed. A `GIT_` or `GH_` variable in front of `git` or `gh` (also behind `env`) runs a program through a read-only command. Refused. Test: `test_a_git_or_gh_variable_in_front_of_a_read_command_is_refused`.
+5. Optional, fixed. The commit allowance was counted before the commit ran. A gate now resets it, so a failed commit leaves no allowance. Test: `test_an_allowance_for_a_commit_that_never_happened_does_not_survive_a_gate`.
+6. Optional, fixed in part. `.git/hooks` joined the fingerprint (test `test_a_git_hook_written_by_a_program_is_drift`). `.git/config` and `.claude/settings.local.json` stay out, because Git and the harness write them in normal use. `docs/security.md` says so.
+7. Optional, fixed. `/v2-stop` is refused while the checkpoint is drifted. Documented in `docs/troubleshooting.md`, with a test.
+
+The fix round was not reviewed again by a second reviewer. The new tests and the full suite cover it.
+
+## Limitations
+
+- The scan reads command text. It finds nothing that a script, an alias or an installed program starts by itself. It errs to refuse: a line such as `docker exec c git reset` is refused although the command runs in a container.
+- Concurrency is tested with threads of one process. The cross-process property comes from `locked` in `runtime.py`, which this change reuses.
+- A coordinated rewrite of the owner file, the fingerprint and the approvals store by a program of the user is neither prevented nor detected (documented in `docs/security.md`).
+- Native evidence: see the limits above (headless mode, Windows, one harness version, pasted text as first token of a prompt).

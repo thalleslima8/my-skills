@@ -30,7 +30,7 @@ All 44 original acceptance criteria appear exactly once as primary criteria and 
 |---|---|---|
 | D0 | Accepted 2026-12-21 | [decisions](decisions.md) |
 | C6-A | Closed 2026-12-21. Merged by PR #10 into the integration branch as `a301d2d2e70dd88cf6593b08533bd2d01c4aa20c`. 497 tests OK, 8 skipped; two independent reviews. No merge to `master`. | [evidence](../../../specs/009-exception-target-validation/evidence.md) |
-| C7 | Specification in progress (spec 002) | [spec](../../../specs/002-workflow-context-isolation/spec.md) |
+| C7 | Spec approved 2026-12-21 (digest `fb2230b42cae`). Implemented on `feature/c7-context-isolation`: 552 tests OK, 8 skipped; NH-1 to NH-5 with real sessions; one independent review and one fix round. Draft pull request to the integration branch. Not merged. | [evidence](../../../specs/002-workflow-context-isolation/evidence.md) |
 | C6-B, C1, C3, C2, C4, C5 | Not started | — |
 
 ### Residual risks carried to integrated validation (C5, spec 008)

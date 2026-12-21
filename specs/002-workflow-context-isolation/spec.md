@@ -2,7 +2,7 @@
 
 Spec: 002-workflow-context-isolation
 Kind: full
-Status: Draft
+Status: Approved at digest fb2230b42caec5f0b0354ed51bcca8b54c73026ae37203a1962697390b341777 (DEC-002-12); implemented on feature/c7-context-isolation
 
 ## Context
 
