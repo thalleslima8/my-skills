@@ -65,6 +65,7 @@ name only. That is not a validation. `check` verifies the pin, the cache and the
 | `only ai-dev, git and gh run during a run` in the session that owns the run | The owner session keeps the shell limits. Start the application in another session, in a separate worktree, in a terminal outside the harness, or after `/v2-stop` |
 | `docker`, `npm` or `func` is refused in every session | The run has no owner file (it started before spec 002, or the harness gave no session identifier). Type `/v2-resume` in the session that should own it. If the refusal stays, the harness does not give a session identifier: use a terminal outside the harness |
 | `the control set changed outside the framework: ...` | A program or a person changed a hook file, the approvals store, the checkpoint, the branch or HEAD. Check the listed paths. Restore them, or type `/v2-resume reconcile` in the owner session to accept them. The framework does not accept them by itself |
+| `/v2-stop` or another command says `the checkpoint changed outside the framework` | Every write of the run state first checks that `session.json` is the one that the framework wrote. Check the file, then type `/v2-resume reconcile` in the owner session, then repeat the command |
 | `the ownership changed while this command ran` | Two sessions typed `/v2-resume` at the same time. One won. Type it again if you still want the run |
 | `$: unexpected field` after a rollback | See [Return to 2.0.0](migration.md#return-to-200) |
 

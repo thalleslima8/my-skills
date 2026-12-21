@@ -82,8 +82,13 @@ A foreign session is refused:
 - Any `git` subcommand other than `status`, `diff`, `log`, `show`, `rev-parse` and `branch --show-current`, and any
   option of these that can write or run a program (`--output`, `--ext-diff`, `--textconv`, `-c`, `-C`, `--git-dir`).
   An option that is not on the list is refused.
-- `gh` commands that change a repository or a pull request, and `gh api` with a method other than `GET`.
+- `gh` commands that change a repository or a pull request, `gh api` with a method other than `GET` or with a
+  field or input option in any spelling, and `gh auth status` with a token option.
 - `ai-dev` commands other than `flow status`, `check`, `--version` and `--help`.
+- A `GIT_` or `GH_` variable in front of `git` or `gh`.
+- The same commands inside `sh -c`, `bash -lc`, `eval`, a quoted payload or a wrapper (`env`, `timeout`, `sudo`,
+  `xargs`, `setsid` and others): the scan looks for these programs at any position of a command line. It reads
+  text. It finds nothing that a script, an alias or a program that the user installed starts by itself.
 - The launch of a `v2-` role, and any call by a `v2-` role of a previous owner.
 - A read of a credential file by a read tool, by `git show` and by a program that prints files (`cat`, `type`,
   `grep` and others on the list).
@@ -116,6 +121,8 @@ not read detection as prevention.**
     wrong one.
   - A suspended run has no hook restriction, as before. Its fingerprint is checked at `/v2-resume`.
   - `git` or `gh` that a script (`npm run`, a Makefile) starts inside a foreign command.
+  - A change of `.git/config` and of `.claude/settings.local.json`. The fingerprint covers `.git/hooks` and the
+    hook and policy files, not these two (the harness and Git write them in normal use).
 - **Takeover.** `/v2-resume` typed in another session takes the run over, also while it is active. The previous
   owner stays in the history and becomes a foreign context. Its roles are refused at once. Its open launches are
   listed in the history and are not adopted. A Skill-tool call of the model does not fire the event of a typed

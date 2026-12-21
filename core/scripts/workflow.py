@@ -194,7 +194,7 @@ OWNER_FILE = ".ai-dev-state/owner.json"
 MAX_OWNER_BYTES = 1_000_000
 # Hook and policy files. `.claude/settings.local.json` is left out: the harness rewrites it when the user grants a permission.
 CONTROL_PATHS = (".claude/settings.json", ".claude/agents", ".claude/commands", ".claude/skills", ".mcp.json",
-                 ".ai-dev")
+                 ".ai-dev", ".git/hooks")
 CONTROL_FILE_LIMIT = 5000
 DRIFT_HELP = ("Check the changes. To accept them, type /v2-resume reconcile in the owner session. "
               "The framework never accepts them by itself.")
@@ -316,9 +316,10 @@ def require_clean(root, state):
     if changed:
         raise Refused("the control set changed outside the framework: " + ", ".join(changed[:12])
                       + (" and more" if len(changed) > 12 else "") + ". " + DRIFT_HELP)
-    if owner["fingerprint"]["allowed_commits"] and head(root) != owner["fingerprint"]["head"]:
+    if owner["fingerprint"]["allowed_commits"]:
+        # The only writer of `head`: the commits that the owner ran. A commit that failed leaves no allowance.
         owner["fingerprint"]["head"], owner["fingerprint"]["allowed_commits"] = head(root), 0
-        write_owner(root, owner)  # the only writer of `head`: commits that the owner ran
+        write_owner(root, owner)
 
 
 @transaction

@@ -470,8 +470,19 @@ def program_of(word):
     return name
 
 
+SHELL_FLAG = re.compile(r"-[A-Za-z]*c[A-Za-z]*|/c|-command|-encodedcommand", re.I)
+ENV_PREFIX = re.compile(r"(?i)(GIT|GH)_[A-Z0-9_]*=")
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+CHECKED = {"git", "gh", "ai-dev"}
+
+
 def simple_commands(command, depth=0):
-    """Split at every separator, also inside quotes (more scrutiny, never less). Scan `sh -c` payloads again."""
+    """Every command that a foreign shell line can start, as lists of words.
+
+    The line is split at every separator, also inside quotes (more scrutiny, never less). A word that holds
+    a space is scanned again as a line, and the payload of a nested shell too. A program that this module
+    restricts is found at any position, so a wrapper (`env`, `timeout`, `sudo`, `xargs`) does not hide it.
+    """
     found = []
     for part in SEPARATORS.split(command):
         part = part.replace("\\", "/")  # a Windows path keeps its meaning; an escape is lost, which only adds scrutiny
@@ -479,29 +490,41 @@ def simple_commands(command, depth=0):
             words = shlex.split(part)
         except ValueError:
             words = part.replace('"', " ").replace("'", " ").split()
-        while words and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0]):
-            words = words[1:]
         if not words:
             continue
-        if program_of(words[0]) in FOREIGN_WRAPPERS | {"xargs", "find"}:
-            # A wrapper takes options and values that are not program names: check every later word that names a
-            # program that this module restricts.
-            found += [words[i:] for i in range(1, len(words)) if program_of(words[i]) in {"git", "gh", "ai-dev"}]
         found.append(words)
-        if depth < 3 and program_of(words[0]) in FOREIGN_SHELLS:
-            for index, word in enumerate(words[1:], 1):
-                if word.lower() in SHELL_PAYLOAD and index + 1 < len(words):
+        for index, word in enumerate(words):
+            if index and program_of(word) in CHECKED and len(words) > index + 1:
+                found.append(["\0" + " ".join(words[:index])] + words[index:])  # the words before it, as a prefix
+            if depth < 3 and index and (" " in word or "\t" in word):
+                found += simple_commands(word, depth + 1)
+        if depth < 3 and any(program_of(w) in FOREIGN_SHELLS for w in words):
+            for index, word in enumerate(words):
+                if index and SHELL_FLAG.fullmatch(word) and index + 1 < len(words):
                     found += simple_commands(" ".join(words[index + 1:]), depth + 1)
-        if depth < 3 and program_of(words[0]) == "eval":
+        if depth < 3 and any(program_of(w) == "eval" for w in words):
             found += simple_commands(" ".join(words[1:]), depth + 1)
     return found
 
 
 def foreign_shell_reason(root, state, command):
     for words in simple_commands(command):
+        prefix = ""
+        if words[0].startswith("\0"):
+            prefix, words = words[0][1:], words[1:]
+        leading = []
+        for word in words:
+            if not ASSIGNMENT.fullmatch(word):
+                break
+            leading.append(word)
+        words = words[len(leading):]
+        if not words:
+            continue
         program = program_of(words[0])
         reason = None
-        if program == "git":
+        if program in CHECKED and any(ENV_PREFIX.match(w) for w in leading + prefix.split()):
+            reason = "a GIT_ or GH_ variable changes what the program runs; set none in front of " + program
+        elif program == "git":
             reason = foreign_git_reason(root, words)
         elif program == "gh":
             reason = foreign_gh_reason(root, words)
@@ -568,15 +591,18 @@ def foreign_gh_reason(root, words):
     if pair == ("api",):
         flags = words[1:]
         for index, word in enumerate(flags):
-            name = word.split("=", 1)[0]
-            if name in {"-f", "-F", "--field", "--raw-field", "--input"}:
+            if re.match(r"-[fF]", word) or word.split("=", 1)[0] in {"--field", "--raw-field", "--input"}:
                 return "gh api runs only a read request here"
-            if name in {"-X", "--method"}:
-                value = word.split("=", 1)[1] if "=" in word else (flags[index + 1] if index + 1 < len(flags) else "")
-                if value.upper() != "GET":
+            if word.startswith("-X") or word.split("=", 1)[0] == "--method":
+                value = word[2:] if word.startswith("-X") and len(word) > 2 else \
+                    word.split("=", 1)[1] if "=" in word else (flags[index + 1] if index + 1 < len(flags) else "")
+                if value.upper().lstrip("=") != "GET":
                     return "gh api runs only a GET request here"
         if any(re.search(r"\bmutation\b", w) for w in words):
             return "gh api runs only a read request here"
+    if pair == ("auth", "status") and any(w in {"-t", "--show-token"} or re.fullmatch(r"-[a-z]*t[a-z]*", w)
+                                          for w in words[1:]):
+        return "gh auth status does not print the token here"
     if pair == ("pr", "diff") and "--name-only" not in words:
         return "`gh pr diff` runs only with --name-only: a patch can print a credential file"
     return None

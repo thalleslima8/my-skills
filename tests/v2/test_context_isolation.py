@@ -159,6 +159,42 @@ class ForeignOperations(Isolation):
             with self.subTest(command=command):
                 self.assertIsNotNone(self.bash(B, command))
 
+    def test_nested_shells_and_wrapper_programs_do_not_hide_a_denied_command(self):
+        self.start_run()
+        for command in ['bash -lc "git push"', 'sh -ec "git push"', 'env sh -c "git push"', "timeout 5 git push",
+                        'docker exec c sh -c "git reset --hard"', "setsid git push", "stdbuf -o0 git commit -m x",
+                        "wsl git push", "npx git push", "watch git reset", 'time sh -xc "git stash"',
+                        'pwsh -c "git push"', 'cmd /c "git push"', "nohup git checkout x &"]:
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.bash(B, command))
+        for command in ["npm install -g gh", "docker run --rm alpine/git status", "timeout 5 npm test",
+                        "GIT_TERMINAL_PROMPT=0 npm install", "docker compose up -d && npm start"]:
+            with self.subTest(command=command):
+                self.assertIsNone(self.bash(B, command))
+
+    def test_gh_api_runs_only_a_read_request_in_every_spelling(self):
+        self.start_run()
+        for command in ["gh api -XPOST repos/a/b/issues", "gh api -X POST repos/a/b/issues", "gh api -XDELETE repos/a/b",
+                        "gh api --method=POST repos/a/b", "gh api --method POST repos/a/b",
+                        "gh api -fa=b repos/a/b/issues", "gh api -f a=b repos/a/b/issues", "gh api -Fa=b repos/a/b",
+                        "gh api --field a=b repos/a/b", "gh api --raw-field=a=b repos/a/b",
+                        "gh api --input body.json repos/a/b", "gh api graphql -f query='mutation { x }'",
+                        "gh auth status -t", "gh auth status --show-token"]:
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.bash(B, command))
+        for command in ["gh api repos/a/b/pulls", "gh api -XGET repos/a/b", "gh api --method GET repos/a/b",
+                        "gh auth status", "gh pr view 1", "gh pr diff 1 --name-only"]:
+            with self.subTest(command=command):
+                self.assertIsNone(self.bash(B, command))
+
+    def test_a_git_or_gh_variable_in_front_of_a_read_command_is_refused(self):
+        self.start_run()
+        for command in ["GIT_EXTERNAL_DIFF=x git diff", "GIT_PAGER=x git log", "env GIT_PAGER=x git log",
+                        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor git status", "GH_TOKEN=x gh pr view 1",
+                        "env -i GIT_DIR=x git status"]:
+            with self.subTest(command=command):
+                self.assertIn("variable", self.bash(B, command) or "")
+
     def test_read_only_git_runs_and_no_option_turns_it_into_a_write(self):
         self.start_run()
         for command in ["git status", "git status --porcelain -b", "git log --oneline -5", "git log -n 3 --stat",
@@ -466,6 +502,34 @@ class Drift(Isolation):
         store = workflow_module._approval_path(self.root)
         store.write_text("[]", encoding="utf-8")
         self.assertEqual(self.drift(), ["the approvals store"])
+
+    def test_a_git_hook_written_by_a_program_is_drift(self):
+        self.start_run()
+        hook = self.root / ".git/hooks/pre-commit"
+        hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        self.assertEqual(self.drift(), [".git/hooks/pre-commit"])
+        self.assertIn(".git/hooks/pre-commit", self.flow_refused("next"))
+
+    def test_an_allowance_for_a_commit_that_never_happened_does_not_survive_a_gate(self):
+        self.start_run()
+        workflow().expect_commit(self.root)  # the owner ran `git commit`, which then failed: HEAD did not move
+        self.assertEqual(self.owner()["fingerprint"]["allowed_commits"], 1)
+        self.new_spec()
+        self.flow("next")  # a gate with no HEAD change closes the allowance
+        self.assertEqual(self.owner()["fingerprint"]["allowed_commits"], 0)
+        self.git("commit", "-q", "--allow-empty", "-m", "outside")
+        self.assertEqual(self.drift(), ["HEAD"])
+
+    def test_the_owner_cannot_stop_a_run_whose_checkpoint_changed_until_it_reconciles(self):
+        self.start_run()
+        path = self.root / ".ai-dev-state/session.json"
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value["counters"]["mediation"] = 1
+        path.write_text(json.dumps(value, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        self.assertIn("checkpoint changed outside the framework", self.refused_command(A, "v2-stop"))
+        self.typed_by(A, "v2-resume", "reconcile")
+        self.typed_by(A, "v2-stop")
+        self.assertEqual(self.state()["status"], "suspended")
 
     def test_a_branch_or_head_move_outside_the_owner_is_drift(self):
         self.start_run()
