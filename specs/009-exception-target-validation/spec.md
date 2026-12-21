@@ -14,9 +14,9 @@ Audit of the consumers of the typed exception record on master `f19b522` (core c
 |---|---|---|
 | Noncritical MUST finding | `workflow.delivery_evidence` selects records whose rule matches an open noncritical MUST finding; `runtime.delivery_errors` checks the authentic approval | `must-finding` |
 | Changed-rule authorization | `workflow.classify` requires a record for `TEST-B` in the run before it accepts class B | `test-b` |
-| Comment triage | `workflow.next_needs` (triage phase) and `flowpolicy` require a record for the rule of each confirmed MUST contradiction | `triage-must` |
+| Comment triage | `workflow.next_needs` (triage phase) requires a record for the rule of each confirmed MUST contradiction. This is the PR-feedback exception | `triage-must` |
 
-No other consumer exists. The `approve-must-exception` signed-challenge path of `approvals.py` is a separate mechanism and does not change.
+The payload field `must_exceptions` read by `flowpolicy.comment_round_errors` is a separate path and does not change. No other consumer exists. The `approve-must-exception` signed-challenge path of `approvals.py` is a separate mechanism and does not change.
 
 Initiative: [docs/v2/workflow-lifecycle/spec.md](../../docs/v2/workflow-lifecycle/spec.md). Epic C6-A. Source edges: 19; related 03, 04, 09, 15, 18. Evidence sources: S13–S16 in [discovery assessment](../../docs/v2/workflow-lifecycle/discovery.md). No independent runtime reproduction or review approval is claimed.
 
@@ -43,8 +43,8 @@ A later plan shall not broaden these paths without a recorded scope decision. Ga
 
 ## Requirements
 
-- REQ-025 [MUST]: When an exception command names a nonexistent, ambiguous, incompatible or prohibited target, the system shall refuse it before recording an operational approval, identify the applicable blocked gate and list the targets that are currently eligible. The system shall keep each earlier record as history and report in `status` every record that no longer has an effect and why, without giving it effect retroactively.
-- REQ-026 [MUST]: When an authentic exception for an eligible noncritical MUST rule, TEST-B authorization or PR-feedback rule is supplied, the system shall preserve its intended effect only for the authorized target and context.
+- REQ-025 [MUST]: When an exception command names a nonexistent, malformed, incompatible or prohibited target, the system shall refuse it before recording an operational approval, identify the applicable blocked gate and list the targets that are currently eligible. The system shall keep each earlier record as history and report in `status` every record that no longer has an effect and why, without giving it effect retroactively.
+- REQ-026 [MUST]: When an authentic exception for an eligible noncritical MUST rule, TEST-B authorization or PR-feedback rule is supplied, the system shall preserve its intended effect only for the authorized target and context. A PR-feedback exception is the `triage-must` target.
 - REQ-033 [MUST]: When a criterion-only blocker is reported, the system shall identify the evidence state and valid next actions without recommending inapplicable exception commands or guaranteed evidence-free reruns.
 
 ## Business rules
@@ -54,14 +54,18 @@ A later plan shall not broaden these paths without a recorded scope decision. Ga
   - `must-finding`: the rule of an open finding of level MUST and a severity other than critical.
   - `test-b`: the literal rule `TEST-B` while the run has an unclassified test failure.
   - `triage-must`: the rule of a recorded triage comment of kind `contradicts-standard` and level MUST.
-  - A rule that matches no type is nonexistent. A rule that matches an open critical finding is prohibited. A rule that is an acceptance criterion ID is incompatible. A rule that matches more than one type with different effects is ambiguous.
-- A refused command records no approval and changes no state. The refusal message names the reason, the gate that stays blocked and the eligible targets.
-- `status` lists each exception record of the run with its target type and effect: applies, or no effect with the reason (target absent, target critical, content changed, run ended).
+- Resolution order. (1) The rule token is malformed when it is empty, longer than 64 characters or has a character outside `A-Za-z0-9._-`: refuse. (2) When at least one type is eligible, accept. One record covers every eligible type that matches, and `status` names the types. (3) Otherwise, when the rule matches an open critical finding, refuse as prohibited. (4) Otherwise, when the rule is an acceptance criterion ID of the run spec, refuse as incompatible. (5) Otherwise refuse as nonexistent. A criterion ID or a critical finding that shares a rule with an eligible target does not block the eligible target. A command with no active run keeps today's refusal. A run with no spec skips step 4.
+- A record stores the resolved target types and the context of each: the content digest for `must-finding`, the unclassified failure instance for `test-b`, and the comment ID for `triage-must`. Each consumer accepts a record only when its type and context match. A record created before this change has no target types and keeps exactly its present effect; `status` marks it `legacy, no target type`. Nothing gives it a new effect.
+- A refused command writes nothing: no approval, no attempt log, no state change. The refusal text names the reason, the blocked gate and the eligible targets as rule IDs only. The text never repeats reviewer or comment prose.
+- The check and the write of an exception use one lock, so that the eligibility read and the record cannot interleave with another writer.
+- `status` lists the exception records of the active run with their types and effect: applies, or no effect with a reason by type. `must-finding`: finding closed or absent, finding critical, content changed. `test-b`: failure classified or absent. `triage-must`: comment absent or changed. Records of earlier runs are not listed.
 - Preserve valid noncritical MUST finding, TEST-B and PR-feedback authorization paths and their scope.
-- A criterion ID is not a finding or rule authorization. An invalid, prohibited or incompatible command must not create an operational approval, even if it may be recorded as a refused attempt.
+- A criterion ID is not a finding or rule authorization. An invalid, prohibited or incompatible command must not create an operational approval.
 - A prior ineffective record remains historical, never retroactively grants an effect. Report stale/no-effect applicability precisely.
 - Mandatory criterion pass evidence remains required. Critical findings remain blocking; extend tests to assert both early refusal where applicable and the independent critical guard.
 - User may investigate or add evidence; do not recommend a reviewer rerun without new evidence as a guaranteed fix.
+- Criterion blocker states and the action that each allows: `fail` (fix the product, then verify and review again); `missing` because no review, an unbound review, a review of other content or no current passing `ai-dev flow verify` (name which cause applies and require that evidence). With a mix of blockers, each blocker has its own advice; an exception is suggested only for an eligible finding and never for a critical finding or a criterion.
+- A change of a criterion is a specification amendment: it needs a new approval of the spec and a new review of the new criteria. It is never a waiver.
 
 ## Acceptance
 
@@ -69,7 +73,7 @@ A later plan shall not broaden these paths without a recorded scope decision. Ga
 
 Given a nonexistent, incompatible, ambiguous or prohibited exception target
 When the user enters the approval command
-Then reject it before recording an operational approval, record no state change, and explain why, which gate remains blocked and which targets are eligible
+Then refuse it before recording an operational approval, record no state change, and explain why, which gate remains blocked and which targets are eligible
 And an earlier record that has no effect appears in `status` with its reason and gains no retroactive effect
 
 ### AC-026 [MUST] (REQ-026)
@@ -84,7 +88,7 @@ And an exception for an open critical finding is refused at the command, and the
 Given criterion-only blocking diagnostics
 When status/next reports the failure
 Then name the type, evidence state and allowed corrective action, and do not suggest a finding-only exception or rerun without new evidence as a guaranteed remedy
-And the text for a criterion that is `missing` says that new evidence is required: a reviewer result for that criterion, a passing `ai-dev flow verify` on the current content, or a spec amendment
+And the text for a `missing` criterion names the cause and the evidence that is required: a reviewer result for that criterion on the current content, a passing `ai-dev flow verify` on the current content, or a spec amendment with new approval and review
 
 ## Dependencies
 
