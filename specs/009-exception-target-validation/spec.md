@@ -55,8 +55,9 @@ A later plan shall not broaden these paths without a recorded scope decision. Ga
   - `test-b`: the literal rule `TEST-B` while the run has an unclassified test failure.
   - `triage-must`: the rule of a recorded triage comment of kind `contradicts-standard` and level MUST.
 - Resolution order. (1) The rule token is malformed when it is empty, longer than 64 characters or has a character outside `A-Za-z0-9._-`: refuse. (2) When at least one type is eligible, accept. One record covers every eligible type that matches, and `status` names the types. (3) Otherwise, when the rule matches an open critical finding, refuse as prohibited. (4) Otherwise, when the rule is an acceptance criterion ID of the run spec, refuse as incompatible. (5) Otherwise refuse as nonexistent. A criterion ID or a critical finding that shares a rule with an eligible target does not block the eligible target. A command with no active run keeps today's refusal. A run with no spec skips step 4.
-- A record stores the resolved target types and the context of each: the content digest for `must-finding`, the unclassified failure instance for `test-b` (the failure record gains an instance identifier when it is recorded; a failure without one matches by run, as a legacy record does), and the comment ID for `triage-must`. Each consumer accepts a record only when its type and context match. A record created before this change has no target types and keeps exactly its present effect; `status` marks it `legacy, no target type`. Nothing gives it a new effect.
+- A record stores the resolved target types and the context of each: the content digest for `must-finding`, the unclassified failure instance for `test-b` (the failure record gains an instance identifier when it is recorded; a failure without one matches by run, as a legacy record does), and the comment ID for `triage-must`. Each consumer accepts a record only when its type and context match. A record created before this change has no target types or contexts and keeps exactly its present effect, never a wider one; `status` marks it `legacy, no target type`. Nothing gives it a new effect.
 - A refused command writes nothing: no approval, no attempt log, no state change. The refusal text names the reason, the blocked gate and the eligible targets as rule IDs only. The text never repeats reviewer or comment prose.
+- Every failed `ai-dev flow verify` creates a new failure instance. A `test-b` record is valid only for the instance that was unclassified when it was made.
 - The check and the write of an exception use one lock, so that the eligibility read and the record cannot interleave with another writer.
 - `status` lists the exception records of the active run with their types and effect: applies, or no effect with a reason by type. `must-finding`: finding closed or absent, finding critical, content changed. `test-b`: failure classified or absent. `triage-must`: comment absent or changed. Records of earlier runs are not listed.
 - Preserve valid noncritical MUST finding, TEST-B and PR-feedback authorization paths and their scope.
@@ -81,7 +82,9 @@ And an earlier record of the active run that has no effect appears in `status` w
 Given an eligible noncritical MUST finding, TEST-B authorization or PR-feedback exception
 When a valid authenticated approval is submitted
 Then preserve the existing intended effect only in its applicable context; stale, wrong-target or mismatched receipts cannot substitute for it
-And an exception for an open critical finding is refused at the command, and the delivery gate still blocks that finding independently
+And an exception for a rule that names only open critical findings is refused at the command
+And when one rule names both an eligible noncritical MUST finding and an open critical finding, the record covers only the noncritical finding, and the delivery gate keeps blocking every critical finding whatever records exist
+And a `TEST-B` record made for one failure instance has no effect for a later failure instance, including after a new failed `ai-dev flow verify`; a legacy record without a context keeps its present effect and gains no wider one
 
 ### AC-033 [MUST] (REQ-033)
 
