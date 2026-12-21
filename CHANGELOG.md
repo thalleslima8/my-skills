@@ -17,6 +17,18 @@ v2, after the tag `v2.1.0` exists. The CLI and the schemas do not change.
 3. In the project, run `ai-dev upgrade --to 2.1.0 --dry-run`, then `ai-dev upgrade --to 2.1.0`.
 4. Run `ai-dev doctor` and `ai-dev check`, then commit the changed files.
 
+### Added
+
+- Execution context for a native run (spec 002). `.ai-dev-state/owner.json` records the session that owns the run.
+  The session that types a workflow command, or `/v2-resume`, owns it. Another session of the project keeps the
+  ordinary permissions of the harness for local work (`docker`, `npm`, `func`) and is refused on the control set,
+  the repository history, `ai-dev flow` and the launch of roles. A run without an owner file keeps the global guard.
+  `session.json` and the schemas of the checkpoint do not change.
+- A fingerprint of the control set. A gate refuses while a hook file, the approvals store, the checkpoint, the
+  approved sections of the specification, the branch or HEAD changed outside the framework. `/v2-resume reconcile`
+  accepts the change. This detects a change. It does not prevent one made by a program. See
+  `docs/security.md#execution-context-and-its-limits`.
+
 ### Renamed
 
 - v1 `workflow` plugin: `/architect` and the `architect` agent are the canonical names. `/arquiteto` and
