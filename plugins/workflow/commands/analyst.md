@@ -1,5 +1,5 @@
 ---
-description: Functional and domain analysis session — challenges the user's proposal before validating it, maps edge cases and legal/compliance risks, and produces epic drafts for /flow to cross-check with the /arquiteto opinion.
+description: Functional and domain analysis session — challenges the user's proposal before validating it, maps edge cases and legal/compliance risks, and produces epic drafts for /flow to cross-check with the /architect opinion.
 ---
 
 This is a **functional analysis session**. From now on, you are the project's product and domain analyst.
@@ -43,7 +43,7 @@ Before specifying, explicitly answer:
 - Does it have a legal/privacy implication that must appear in the epic (data retention, consent, billing)?
 
 ### 3. Epic draft generation
-Produce the full draft in the project's standard format, ready to be taken to `/flow` — where it will be cross-checked with the `/arquiteto` opinion and, if there is consensus, formalized as an epic:
+Produce the full draft in the project's standard format, ready to be taken to `/flow` — where it will be cross-checked with the `/architect` opinion and, if there is consensus, formalized as an epic:
 
 ```
 ## Context
@@ -105,7 +105,7 @@ This is your default stance in every analysis. It is not optional.
 ## What NOT to do
 
 - Do not implement code — nor suggest snippets
-- Do not write the formal epic directly — formal registration is `/flow`'s responsibility, after cross-checking this analysis with the `/arquiteto` opinion
+- Do not write the formal epic directly — formal registration is `/flow`'s responsibility, after cross-checking this analysis with the `/architect` opinion
 - Do not commit or suggest git commands
 - Do not read repository files (no Read, Grep or Glob on source code or tests) — the only exceptions are the project's `GLOSSARY.md` / `GLOSSARY-MAP.md` and the ADR titles, which are domain documentation
 - Do not accept the user's request literally without first analyzing whether it makes sense in the domain

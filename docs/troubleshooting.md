@@ -1,0 +1,74 @@
+# Troubleshooting
+
+Start with these commands:
+
+```bash
+ai-dev doctor
+ai-dev check
+ai-dev flow status
+```
+
+`doctor` reports tools on `PATH`, an interrupted write and changed hooks. It finds `claude` or `copilot` by
+name only. That is not a validation. `check` verifies the pin, the cache and the managed files.
+
+## Installation
+
+| Message | Action |
+|---|---|
+| `source is not in the allow list` | Add the URL to `~/.ai-dev/sources.json` |
+| `no trusted pin; first use needs confirmation at a terminal` | Run `fetch` in a terminal, or write `trust.json`. See [Getting started](getting-started.md#fetch-and-trust-a-release) |
+| `version ... is not cached` | Run `ai-dev fetch <version> --source <url>` |
+| `already initialized` | Use `upgrade` or `adapter add` |
+| `refusing to overwrite unmanaged file` | Move or rename your file, then retry |
+| `managed files changed` or `adapter drift` | Restore the generated file from Git. Do not edit generated files |
+| `framework hooks ... differ from the pinned release` | Run `ai-dev upgrade` |
+| `installation interrupted or busy` | See below |
+
+### Interrupted write
+
+1. Make sure that no other `ai-dev` process runs.
+2. Back up the project.
+3. Read `.ai-dev/transaction.json`. It holds the earlier content of the listed files.
+4. Repair those files with help from the maintainer, then remove the stale journal or `.ai-dev/busy`.
+
+## Commands and hooks
+
+| Symptom | Action |
+|---|---|
+| `/v2-*` is not in the command list | Run `ai-dev check`. Restart Claude Code in the project root |
+| A command runs but `flow status` shows no run | The hooks did not run. Check that `ai-dev` and `bash` are on `PATH` |
+| Every tool call is refused | `ai-dev` is not on `PATH` while `.ai-dev-state/session.json` exists, even for a finished run. Restart Claude Code from a shell that finds `ai-dev`, or move that file aside |
+| A hint says that a command did not run | Type the command at the start of an empty prompt |
+
+## Workflow
+
+| Message or symptom | Action |
+|---|---|
+| `run ... is active; continue it with /v2-resume or end it with /v2-stop abort` | Choose one of the two |
+| `a run needs a Git revision` | Commit the project |
+| `G1: specs/<id> has no approval for its current content` | Run `/v2-spec`, then type the printed `/v2-approve` line |
+| `the run belongs to branch ...` | Switch to that branch, then `/v2-resume` |
+| `required safeguard missing: declare "testing"` | Set `testing.data` in the configuration, when it is true |
+| `commands.test is not defined` | Set `commands.test` |
+| `changes outside the approved scope` | Revert the files, or change the specification and approve it again |
+| `the default branch is unknown` | Run `git remote set-head origin -a` |
+| `the delivery of v2-<role> is not confirmed` | Wait. If no report can arrive, type `/v2-resume`, then launch the role again |
+| `a later launch superseded this one` or `did not count` | Launch the role again |
+| `no run for this commit` from `flow ci` | Push the branch. A workflow that runs on pull requests needs the draft pull request |
+| `the run has no compared assessments` | Run `ai-dev flow reassess` |
+| `limit of N reached; human intervention is needed` | Read `flow status`. Decide, then end the run with `/v2-stop abort` and start a new one |
+| `$: unexpected field` after a rollback | See [Return to 2.0.0](migration.md#return-to-200) |
+
+## Refused tool calls
+
+A refusal is a gate. Read the reason. Do not work around it.
+
+- A shell call must be one command: no `cd`, pipes, chaining or redirection.
+- Tests run through `ai-dev flow verify`, not directly.
+- MCP tools are not available during a run.
+- To run a code generator or a migration, stop the run with `/v2-stop`, run the tool yourself, then type
+  `/v2-resume`. Changes must stay inside the scope paths.
+
+## Logs
+
+The output of the last verification is in `.ai-dev-state/verify.log`.

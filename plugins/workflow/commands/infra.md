@@ -52,13 +52,13 @@ The project may have an automation script implementing the pipeline: **issue →
 
 ### 3. Commands, agents and skills of this set
 
-This set of commands (`/analyst`, `/arquiteto`, `/flow`, `/spike`, `/qa`, `/infra`) and the associated agents/skills come from an installed plugin — they are not duplicated in the project repository. Each one has an exclusive responsibility:
+This set of commands (`/analyst`, `/architect`, `/flow`, `/spike`, `/qa`, `/infra`) and the associated agents/skills come from an installed plugin — they are not duplicated in the project repository. Each one has an exclusive responsibility:
 
 | Command | Responsibility |
 |---|---|
 | `/analyst` | Functional business rules, edge cases, scope, and legal/compliance risks of a proposal. Produces epic drafts. |
-| `/arquiteto` | Technical design, stack, TDD, security/DevSecOps. Produces documentation only (Markdown). |
-| `/flow` | Mediates discussions between `/arquiteto` and `/analyst` — independent opinions, cross-check, at most 1 counter-argument round, escalation to the user if conflict persists. Formalizes the consensus as an epic. On an explicit request to implement, plans each epic with its `planner` agent and conducts its `spike` agent, the architect and the analyst through the epics, commits one epic at a time on a `flow/<date>` branch and stops at a single pull request. |
+| `/architect` | Technical design, stack, TDD, security/DevSecOps. Produces documentation only (Markdown). `/arquiteto` is its deprecated alias. |
+| `/flow` | Mediates discussions between `/architect` and `/analyst` — independent opinions, cross-check, at most 1 counter-argument round, escalation to the user if conflict persists. Formalizes the consensus as an epic. On an explicit request to implement, plans each epic with its `planner` agent and conducts its `spike` agent, the architect and the analyst through the epics, commits one epic at a time on a `flow/<date>` branch and stops at a single pull request. |
 | `/spike` | The only command that changes product code — investigates, implements, fixes bugs and reviews, always implementing the formalized epic/instruction. Under `/flow`'s execution mode the implementer is the plugin's `spike` agent, which never commits. |
 | `/qa` | Independent execution of tests and suites, driven by epics/documentation/code; autonomy over local test data. |
 | `/infra` | **This session** — local infrastructure of the current project. |

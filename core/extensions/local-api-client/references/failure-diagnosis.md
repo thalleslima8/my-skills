@@ -13,5 +13,5 @@ First read the project's `CLAUDE.md` section **"API"** for what its status codes
 - **429** → rate limit; the runner already prints `Retry-After`.
 - **5xx** → `host logs`, then the handler.
 
-If the cause is not obvious, follow the normal investigation/bug-fix flow of `/spike` — this skill does not fix code, it only exercises the API.
+If the cause is not obvious, follow the normal investigation/bug-fix flow of a development session (with the v1 plugin, `/spike`) — this skill does not fix code, it only exercises the API.
 
