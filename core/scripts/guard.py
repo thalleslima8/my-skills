@@ -124,6 +124,8 @@ def pre_tool(root, event):
             reason = shell_reason(root, state, role, str(data.get("command") or ""))
             if reason is None and commits(str(data.get("command") or "")):
                 workflow.expect_commit(root)
+            elif reason and reason.startswith(ALLOWLIST_REASON):
+                reason += local_work_help(root, state, event)
         elif tool in AGENT_TOOLS:
             reason = agent_reason(state, role, data)
             if reason is None:
@@ -383,6 +385,25 @@ FOREIGN_GH = {("pr", "view"), ("pr", "list"), ("pr", "status"), ("pr", "checks")
               ("run", "watch"), ("repo", "view"), ("auth", "status"), ("workflow", "list"), ("workflow", "view"),
               ("release", "list"), ("release", "view"), ("api",)}
 FOREIGN_AI_DEV = {("flow", "status"), ("check",), ("--version",), ("--help",), ("-h",)}
+
+
+ALLOWLIST_REASON = "only ai-dev, git and gh run during a run"
+ALTERNATIVES = ("use another session of this project, a separate worktree, a terminal outside the harness, "
+                "or stop the run with /v2-stop and type /v2-resume later")
+
+
+def local_work_help(root, state, event):
+    """What to do instead, for a local operation that the shell limits of the run refuse."""
+    owner = workflow.read_owner(root, state["run_id"])
+    if owner and event.get("session_id") and event.get("session_id") == owner["owner"]["session_id"]:
+        return ("; this session owns the run, so its shell limits apply to every request in it, related to the "
+                "work or not. To run a local operation such as docker, npm or func, " + ALTERNATIVES)
+    if owner:
+        return ("; the harness did not give a session identifier, so this call cannot be told from the owner. "
+                "To run a local operation, use a terminal outside the harness, a separate worktree, "
+                "or a harness that gives a session identifier")
+    return ("; this run has no recorded owner, so the limits apply to every session. Type /v2-resume in the session "
+            "that should own the run, and another session can then run local operations. Or " + ALTERNATIVES)
 
 
 def commits(command):

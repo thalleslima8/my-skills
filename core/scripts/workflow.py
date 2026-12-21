@@ -808,9 +808,16 @@ def _active(root):
     return (state, digest) if state and state["status"] == "active" else (None, None)
 
 
+def _of_current_owner(root, state, ticket):
+    """A report of a role that a previous owner launched is not applied by the new owner (spec 002)."""
+    owner = read_owner(root, state["run_id"])
+    return not owner or ticket.get("session") == owner["owner"]["session_id"]
+
+
 def _commit(root, state, digest):
     """Apply every report that is complete now, then save once."""
-    problems = [_apply(root, state, t) for t in delivery.tickets(state) if delivery.ready(t)]
+    problems = [_apply(root, state, t) for t in delivery.tickets(state)
+                if delivery.ready(t) and _of_current_owner(root, state, t)]
     for ticket in delivery.tickets(state):
         key = [ticket["reason"], (ticket["report"] or {}).get("digest")]
         if ticket["reason"] and ticket.get("noted") != key:

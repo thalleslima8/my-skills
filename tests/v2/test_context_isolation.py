@@ -6,6 +6,7 @@ project. No model runs here. The behavior of real sessions is recorded separatel
 from pathlib import Path
 import json
 import shutil
+import subprocess
 import sys
 import threading
 import unittest
@@ -117,7 +118,22 @@ class ForeignOperations(Isolation):
     def test_the_owner_keeps_the_allowlist_and_the_limit_is_explicit(self):
         self.start_run()
         for command in self.COMMANDS[:6]:
-            self.assertIn("only ai-dev, git and gh", self.bash(A, command))
+            reason = self.bash(A, command)
+            self.assertIn("only ai-dev, git and gh", reason)
+            for alternative in ("another session of this project", "separate worktree", "terminal outside the harness",
+                                "/v2-stop"):
+                self.assertIn(alternative, reason)
+
+    def test_an_unknown_context_is_told_how_to_bind_the_owner_or_that_the_harness_lacks_identity(self):
+        self.hook("command", session_id=A, command_name="v2-task", command_args=REQUEST)  # no owner file
+        self.assertIn("no recorded owner", self.bash(B, "npm start"))
+        self.assertIn("/v2-resume", self.bash(B, "npm start"))
+        self.assertIn("terminal outside the harness", self.bash(B, "npm start"))
+        shutil.rmtree(self.root / ".ai-dev-state")
+        self.start_run()
+        reason = self.bash(None, "npm start")
+        self.assertIn("did not give a session identifier", reason)
+        self.assertIn("terminal outside the harness", reason)
 
     def test_the_run_denials_apply_to_a_foreign_session(self):
         self.start_run()
@@ -293,6 +309,27 @@ class Handoff(Isolation):
         self.typed_by(B, "v2-resume")
         self.assertEqual(self.owner()["owners"][0]["open_tickets"], [ids["call"]])
         self.assertEqual({t["session"] for t in self.state()["tickets"]}, {"s1"})
+
+    def developer_report(self):
+        self.start_run("s1")
+        self.new_spec()
+        self.flow("next")
+        ids = self.launch("developer")
+        self.assertIsNotNone(ids)
+        return ids
+
+    def test_the_report_of_a_role_of_the_current_owner_is_applied(self):
+        ids = self.developer_report()
+        self.stopped(ids, "done")
+        self.result(ids)
+        self.assertIn("developer", self.flow("status")["roles_run"])
+
+    def test_the_report_of_a_role_of_a_previous_owner_is_not_applied_by_the_new_owner(self):
+        ids = self.developer_report()
+        self.typed_by(B, "v2-resume")
+        self.stopped(ids, "done")
+        self.result(ids)
+        self.assertNotIn("developer", self.flow("status")["roles_run"])
 
     def test_a_second_takeover_that_read_an_old_revision_is_refused(self):
         self.start_run()
@@ -516,6 +553,49 @@ class Compatibility(Isolation):
         self.assertIn("G1", self.as_session(A, "Write", file_path=str(self.root / "src/greet.py")))
         self.assertIn("not available", self.as_session(A, "Mystery", x="y"))
         self.assertIn("permission bypass", self.as_session(A, "Bash", mode="bypassPermissions", command="git status"))
+
+
+class Rollback(Isolation):
+    """The tag v2.0.1 holds the guard and the state code of the release. It must ignore the owner file."""
+
+    def old_scripts(self):
+        repo = Path(CORE_SCRIPTS).parents[1]
+        if subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "-q", "v2.0.1^{commit}"],
+                          capture_output=True).returncode:
+            self.skipTest("no v2.0.1 tag in this clone")
+        folder = self.env.base / "v201"
+        if folder.exists():
+            return folder / "core/scripts"
+        folder.mkdir()
+        archive = subprocess.run(["git", "-C", str(repo), "archive", "v2.0.1", "core"], capture_output=True,
+                                 check=True).stdout
+        subprocess.run(["tar", "-x", "-C", str(folder)], input=archive, check=True)
+        return folder / "core/scripts"
+
+    def run_old(self, code):
+        script = ("import sys, json\nsys.path.insert(0, %r)\nimport guard, workflow\nroot = %r\n"
+                  % (str(self.old_scripts()), str(self.root))) + code
+        done = subprocess.run([sys.executable, "-B", "-c", script], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_the_release_guard_loads_the_checkpoint_and_applies_the_global_guard_to_every_session(self):
+        self.start_run()
+        self.assertTrue(self.owner_file.exists())
+        script = "\n".join([
+            "out = []",
+            "for session in (%r, %r):" % (A, B),
+            "    event = {'session_id': session, 'tool_name': 'Bash', 'tool_input': {'command': 'npm start'},",
+            "             'permission_mode': 'default'}",
+            "    out.append(guard.pre_tool(root, event)['hookSpecificOutput']['permissionDecision'])",
+            "out.append(workflow.status(root)['run'])",
+            "print(json.dumps(out))"])
+        decisions = self.run_old(script)
+        self.assertEqual(decisions[:2], ["deny", "deny"])
+        self.assertEqual(decisions[2], self.state()["run_id"])
+        before = self.owner_file.read_bytes()
+        self.run_old("workflow.block(root, 'rollback check')\nprint('[]')")
+        self.assertEqual(self.owner_file.read_bytes(), before)  # the release ignores the file and keeps it
 
 
 if __name__ == "__main__":
