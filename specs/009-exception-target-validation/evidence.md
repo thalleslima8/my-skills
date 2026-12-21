@@ -53,6 +53,15 @@ The user kept the identifier validation as approved: no amendment of spec 009. O
 
 Checks run locally: `python -m unittest discover -s tests/v2` (497 OK, 8 skipped); `legacy_guard check`; `plugins/workflow/skills/api/tests` (147 OK, 9 skipped); `tests/isolation` (7 skipped: no container runtime); `tests/packaging/smoke.py` (passed, but it ran against the installed package, not a wheel of this branch). The GitHub workflow `v2-validation.yml` runs only for pull requests to `master` or `main`. PR #10 targets the integration branch, so no GitHub check runs for it. The same workflow runs when the integration branch goes to `master`.
 
+## Delta review of the second round
+
+A second independent read-only reviewer checked only the delta `f3a5ca2..46bff14`. No high or medium finding. It confirmed the lock order (run lock, then approvals lock; nothing taken while the approvals lock is held), reentrancy and file-descriptor safety, the lock file outside the project, and that removing the lock makes both `ConcurrentApprovals` tests fail. Gate code, schemas and policies are unchanged. Low findings, accepted without a new round:
+
+- `_blocked_gates` can name a gate that no exception unblocks (for example a delivery gate with only a criterion open), and the text `none: no gate waits on an exception now` is exact only when no gate waits. Wording only.
+- `_criterion_lines` raises a non-`Refused` error if the spec file is deleted while `spec_id` is set. `missing()` has the same pre-existing exposure.
+- A triage item without a rule prints `rule None`. Cosmetic and pre-existing.
+- `test_spec_approvals_do_not_drop_each_other` computes its baseline in a fragile way. It is correct today.
+
 ## Limitations
 
 - The concurrency test widens the race with a slow read and uses threads of one process. It does not prove a lock between two operating system processes. That property comes from `locked` in `runtime.py`, which this change reuses.
