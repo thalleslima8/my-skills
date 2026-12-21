@@ -24,8 +24,8 @@ import specs
 import threading
 import time
 
-from runtime import (CORE, LOCK_SECONDS, _try_lock, atomic_write, delivery_errors, locked, migration_safe_path,
-                     schema_check, state_read, state_write)
+from runtime import (CORE, LOCK_SECONDS, _read_bytes, _try_lock, atomic_write, delivery_errors, locked,
+                     migration_safe_path, schema_check, state_read, state_write)
 
 LIMITS = {"mediation": 2, "review_fix": 2, "ci_fix": 2, "polish": 1, "ci_rerun": 1}
 BLOCK = re.compile(r"```json\s*\n(.*?)\n```", re.S)
@@ -170,13 +170,195 @@ def load(root):
     return state, digest
 
 
-def save(root, state, digest):
+def save(root, state, digest, *, rebaseline=False):
+    """Write the checkpoint. With an owner file, the checkpoint on disk must be the one that this module wrote last."""
     folder = migration_safe_path(root, ".ai-dev-state")
     folder.mkdir(exist_ok=True)
     ignore = folder / ".gitignore"
     if not ignore.exists():
         atomic_write(ignore, b"*\n", mode=0o644)
-    return state_write(root, state, digest, "session")
+    owner = read_owner(root, state["run_id"])
+    if owner and not rebaseline and digest != owner["fingerprint"]["checkpoint"]:
+        raise Refused("the checkpoint changed outside the framework. Check it, then type /v2-resume reconcile "
+                      "in the owner session to accept it. The framework does not accept it by itself.")
+    new = state_write(root, state, digest, "session")
+    if owner:
+        owner["fingerprint"]["checkpoint"] = new
+        write_owner(root, owner)
+    return new
+
+
+# Execution context: owner, fingerprint and drift (spec 002) -------------------
+
+OWNER_FILE = ".ai-dev-state/owner.json"
+MAX_OWNER_BYTES = 1_000_000
+# Hook and policy files. `.claude/settings.local.json` is left out: the harness rewrites it when the user grants a permission.
+CONTROL_PATHS = (".claude/settings.json", ".claude/agents", ".claude/commands", ".claude/skills", ".mcp.json",
+                 ".ai-dev", ".git/hooks")
+CONTROL_FILE_LIMIT = 5000
+DRIFT_HELP = ("Check the changes. To accept them, type /v2-resume reconcile in the owner session. "
+              "The framework never accepts them by itself.")
+
+
+def read_owner(root, run_id=None):
+    """The owner record of a run, or None. A missing, unreadable, invalid or other-run file is no owner (unknown)."""
+    try:
+        path = migration_safe_path(root, OWNER_FILE)
+        if not path.is_file() or path.stat().st_size > MAX_OWNER_BYTES:
+            return None
+        value = json.loads(_read_bytes(path))
+        schema_check("owner", value)
+    except (OSError, ValueError):
+        return None
+    return value if run_id is None or value["run_id"] == run_id else None
+
+
+def write_owner(root, value):
+    schema_check("owner", value)
+    folder = migration_safe_path(root, ".ai-dev-state")
+    folder.mkdir(exist_ok=True)
+    atomic_write(migration_safe_path(root, OWNER_FILE), (json.dumps(value, sort_keys=True, indent=2) + "\n").encode())
+
+
+def context_of(root, state, event):
+    """owner, foreign or unknown. Only the session identifier of the harness event counts."""
+    owner = read_owner(root, state["run_id"])
+    session = event.get("session_id")
+    if not owner or not session or not isinstance(session, str):
+        return "unknown"
+    return "owner" if session == owner["owner"]["session_id"] else "foreign"
+
+
+def _control_files(root):
+    found = {}
+    base = Path(root)
+    for relative in CONTROL_PATHS:
+        top = base / relative
+        if top.is_file() and not top.is_symlink():
+            found[relative] = file_digest(root, relative)
+        elif top.is_dir() and not top.is_symlink():
+            for folder, names, files in os.walk(top):
+                names[:] = [n for n in names if not (Path(folder) / n).is_symlink()]
+                for name in files:
+                    relative_name = (Path(folder) / name).relative_to(base).as_posix()
+                    found[relative_name] = file_digest(root, relative_name)
+                    if len(found) > CONTROL_FILE_LIMIT:
+                        raise Refused("the control set holds too many files to fingerprint")
+    return found
+
+
+def _approvals_digest(root):
+    path = _approval_path(root)
+    return sha(path.read_bytes()) if path.is_file() else "absent"
+
+
+def _spec_baselines(root, state):
+    """The approved baseline digest of the governing specification, once an approval exists."""
+    spec_id = state.get("spec_id")
+    if not spec_id or not is_approved(root, spec_id):
+        return {}
+    return {spec_id: specs.baseline_digest(specs.read_spec(root, spec_id))}
+
+
+def _fingerprint(root, state, checkpoint):
+    return {"checkpoint": checkpoint, "files": _control_files(root), "approvals": _approvals_digest(root),
+            "spec": _spec_baselines(root, state), "branch": current_branch(root), "head": head(root),
+            "allowed_commits": 0}
+
+
+def drift_of(root, state, owner):
+    """The parts of the control set that changed since the framework last wrote them."""
+    fingerprint = owner["fingerprint"]
+    changed = []
+    path = migration_safe_path(root, ".ai-dev-state/session.json")
+    if not path.is_file() or sha(_read_bytes(path)) != fingerprint["checkpoint"]:
+        changed.append(".ai-dev-state/session.json")
+    current = _control_files(root)
+    for name in sorted(current.keys() | fingerprint["files"].keys()):
+        if current.get(name) != fingerprint["files"].get(name):
+            changed.append(name)
+    if _approvals_digest(root) != fingerprint["approvals"]:
+        changed.append("the approvals store")
+    for spec_id, value in fingerprint.get("spec", {}).items():
+        try:
+            now_value = specs.baseline_digest(specs.read_spec(root, spec_id))
+        except (OSError, ValueError, KeyError):
+            now_value = None
+        if now_value != value:
+            changed.append(f"the approved sections of specs/{spec_id}/spec.md")
+    if current_branch(root) != fingerprint["branch"]:
+        changed.append("the current branch")
+    moved = _head_moved(root, fingerprint)
+    if moved:
+        changed.append(moved)
+    return changed
+
+
+def _head_moved(root, fingerprint):
+    """Empty when HEAD is the recorded one, or moved forward by no more commits than the owner ran."""
+    now_head = head(root)
+    if now_head == fingerprint["head"]:
+        return ""
+    allowed = fingerprint["allowed_commits"]
+    if allowed and git(root, "merge-base", "--is-ancestor", fingerprint["head"], now_head, check=False) is not None:
+        count = (git(root, "rev-list", "--count", f"{fingerprint['head']}..{now_head}", check=False) or "").strip()
+        if count.isdigit() and 0 < int(count) <= allowed:
+            return ""
+    return "HEAD"
+
+
+def require_clean(root, state):
+    """Refuse a gate while the control set differs from what the framework last wrote."""
+    owner = read_owner(root, state["run_id"])
+    if not owner:
+        return
+    changed = drift_of(root, state, owner)
+    if changed:
+        raise Refused("the control set changed outside the framework: " + ", ".join(changed[:12])
+                      + (" and more" if len(changed) > 12 else "") + ". " + DRIFT_HELP)
+    if owner["fingerprint"]["allowed_commits"]:
+        # The only writer of `head`: the commits that the owner ran. A commit that failed leaves no allowance.
+        owner["fingerprint"]["head"], owner["fingerprint"]["allowed_commits"] = head(root), 0
+        write_owner(root, owner)
+
+
+@transaction
+def expect_commit(root):
+    """The guard let the owner run `git commit`. HEAD may move forward by that many commits."""
+    state, _ = _active(root)
+    owner = read_owner(root, state["run_id"]) if state else None
+    if owner:
+        owner["fingerprint"]["allowed_commits"] += 1
+        write_owner(root, owner)
+
+
+def _note_components(root, state, **parts):
+    """The writer of a component records it after it checked the control set. Other components stay as they were."""
+    owner = read_owner(root, state["run_id"]) if state else None
+    if owner:
+        owner["fingerprint"].update(parts)
+        write_owner(root, owner)
+
+
+def _bind(root, state, checkpoint, session_id, how):
+    """Bind or change the owner. A full fingerprint is taken only here and at reconciliation."""
+    owner = read_owner(root, state["run_id"])
+    stamp = now()
+    if owner and owner["owner"]["session_id"] == session_id:
+        return owner
+    record = {"session_id": session_id, "bound_by": how, "bound_at": stamp}
+    if owner:
+        tickets = [t["call"] for t in delivery.tickets(state) if t.get("session") == owner["owner"]["session_id"]
+                   and t.get("status") == "open"]
+        ended = {**owner["owner"], "ended_at": stamp, "ended_by": session_id}
+        if tickets:
+            ended["open_tickets"] = tickets[-20:]
+        value = {**owner, "revision": owner["revision"] + 1, "owner": record, "owners": owner["owners"] + [ended]}
+    else:
+        value = {"version": 1, "run_id": state["run_id"], "revision": 1, "owner": record, "owners": []}
+    value["fingerprint"] = _fingerprint(root, state, checkpoint)
+    write_owner(root, value)
+    return value
 
 
 def require(root):
@@ -257,6 +439,39 @@ def _store_approval(root, record):
 
 
 def approve_spec(root, spec_id, digest_prefix, *, session_id, basis="command"):
+    with _run_locked(root):
+        return _approve_spec(root, spec_id, digest_prefix, session_id=session_id, basis=basis)
+
+
+@contextmanager
+def _run_locked(root):
+    """The run lock when a run exists, so the order is always the run lock first, then the approvals lock."""
+    if migration_safe_path(root, ".ai-dev-state/session.json").exists():
+        with locked(root):
+            yield
+    else:
+        yield
+
+
+def _note_approval(root, spec_id=None):
+    state, _ = load(root)
+    if not state or state["status"] not in {"active", "suspended"}:
+        return
+    parts = {"approvals": _approvals_digest(root)}
+    if spec_id and spec_id == state.get("spec_id"):
+        parts["spec"] = {**(read_owner(root, state["run_id"]) or {"fingerprint": {}})["fingerprint"].get("spec", {}),
+                         **_spec_baselines(root, state)}
+    _note_components(root, state, **parts)
+
+
+def _checked_run(root):
+    state, _ = load(root)
+    if state and state["status"] in {"active", "suspended"}:
+        require_clean(root, state)
+
+
+def _approve_spec(root, spec_id, digest_prefix, *, session_id, basis="command"):
+    _checked_run(root)
     result = specs.check(root, spec_id)
     if result["errors"]:
         raise Refused("the specification has errors: " + "; ".join(result["errors"]))
@@ -271,6 +486,7 @@ def approve_spec(root, spec_id, digest_prefix, *, session_id, basis="command"):
         specs.set_status(root, spec_id, "Refining")
     if specs.field(specs.read_spec(root, spec_id), "Status") == "Refining":
         specs.set_status(root, spec_id, "Approved")
+    _note_approval(root, spec_id)
     return record
 
 
@@ -348,12 +564,15 @@ def resolve_exception_target(root, state, rule):
 def approve_exception(root, rule, reason, *, session_id):
     """G2: the user accepts one MUST rule violation for the current content of the run."""
     state, _ = require(root)
+    require_clean(root, state)
     if not reason.strip():
         raise Refused("give the reason of the exception")
     targets = resolve_exception_target(root, state, rule)
-    return _store_approval(root, {
+    record = _store_approval(root, {
         "type": "exception", "rule": rule, "reason": reason.strip(), "run_id": state["run_id"],
         "content": _content_digest(root, state), "session_id": session_id, "targets": targets})
+    _note_approval(root)
+    return record
 
 
 def _exceptions_of(root, state):
@@ -390,7 +609,8 @@ def _states_file(request, path):
 # Start, stop and resume: called from the hook of a typed command ------------
 
 @transaction
-def start(root, entry, argument, *, session_id):
+def start(root, entry, argument, *, session_id, typed=False):
+    """`typed` is true only when the harness attested a slash command. Only then does the run get an owner."""
     if entry not in definitions() or entry == "resume":
         raise Refused("unknown workflow")
     existing, digest = load(root)
@@ -421,7 +641,9 @@ def start(root, entry, argument, *, session_id):
                           + specs.baseline_digest(specs.read_spec(root, spec_id))[:12])
         state["spec_id"] = spec_id
         _settle(root, spec_id)
-    save(root, state, digest)
+    new = save(root, state, digest)
+    if typed and session_id:
+        _bind(root, state, new, session_id, "start")
     return state
 
 
@@ -441,8 +663,12 @@ def suspend(root, *, abort=False):
 
 
 @transaction
-def resume(root):
-    """Restore the original workflow from the checkpoint. No chat history is needed."""
+def resume(root, *, session_id="", typed=False, observed_revision=None, reconcile=False):
+    """Restore the original workflow from the checkpoint. No chat history is needed.
+
+    A typed command in a session binds that session as owner, or takes the run over from the previous owner.
+    `observed_revision` is the ownership revision that the caller read before it took the lock.
+    """
     state, digest = load(root)
     if not state or state["status"] not in {"active", "suspended"}:
         raise Refused("there is no run to resume")
@@ -450,8 +676,27 @@ def resume(root):
         raise Refused(f"the run belongs to branch {state['branch']}; switch to it first")
     if git(root, "merge-base", "--is-ancestor", state["base_revision"], "HEAD", check=False) is None:
         raise Refused("the base revision of the run is not in the current history")
+    binding = bool(typed and session_id)
+    owner = read_owner(root, state["run_id"])
+    if reconcile and not binding:
+        raise Refused("only a typed /v2-resume reconcile accepts a change of the control set")
+    if owner and binding and observed_revision is not None and observed_revision != owner["revision"]:
+        raise Refused("the ownership changed while this command ran; type /v2-resume again if you still want it")
+    changed = drift_of(root, state, owner) if owner else []
+    if changed and not reconcile:
+        raise Refused("the control set changed outside the framework: " + ", ".join(changed[:12])
+                      + (" and more" if len(changed) > 12 else "") + ". " + DRIFT_HELP)
     state = {**state, "status": "active"}
-    save(root, state, digest)
+    if changed or (reconcile and not owner):
+        new = save(root, state, digest, rebaseline=True)
+        if owner:
+            owner["reconciled"] = owner.get("reconciled", []) + [{"at": now(), "by": session_id, "paths": changed[:50]}]
+            owner["fingerprint"] = _fingerprint(root, state, new)
+            write_owner(root, owner)
+    else:
+        new = save(root, state, digest)
+    if binding:
+        _bind(root, state, new, session_id, "takeover" if owner else "resume")
     return state
 
 
@@ -473,6 +718,7 @@ def attach(root, spec_id):
 def branch(root):
     """Move the run to its own flow/<date> branch when it sits on the default branch."""
     state, digest = require(root)
+    require_clean(root, state)
     default = default_branch(root)
     if state["branch"] and state["branch"] != default:
         return state["branch"]
@@ -484,6 +730,7 @@ def branch(root):
         name = f"{base}-{number}"
     git(root, "switch", "-c", name)
     save(root, {**state, "branch": name}, digest)
+    _note_components(root, state, branch=name, head=head(root))
     return name
 
 
@@ -562,9 +809,16 @@ def _active(root):
     return (state, digest) if state and state["status"] == "active" else (None, None)
 
 
+def _of_current_owner(root, state, ticket):
+    """A report of a role that a previous owner launched is not applied by the new owner (spec 002)."""
+    owner = read_owner(root, state["run_id"])
+    return not owner or ticket.get("session") == owner["owner"]["session_id"]
+
+
 def _commit(root, state, digest):
     """Apply every report that is complete now, then save once."""
-    problems = [_apply(root, state, t) for t in delivery.tickets(state) if delivery.ready(t)]
+    problems = [_apply(root, state, t) for t in delivery.tickets(state)
+                if delivery.ready(t) and _of_current_owner(root, state, t)]
     for ticket in delivery.tickets(state):
         key = [ticket["reason"], (ticket["report"] or {}).get("digest")]
         if ticket["reason"] and ticket.get("noted") != key:
@@ -1050,6 +1304,7 @@ def command_environment():
 def verify(root):
     """Run the project commands on the current content and keep the real result."""
     state, _ = require(root)
+    require_clean(root, state)
     if state["phase"] not in {"implement", "verify", "review"}:
         raise Refused("verification runs after implementation starts")
     config = project_config(root)
@@ -1289,6 +1544,7 @@ def delivery_problems(root, state):
 def deliver(root):
     """Check the delivery gate and write the pull request body from the recorded facts."""
     state, digest = require(root)
+    require_clean(root, state)
     if state["phase"] != "deliver":
         raise Refused("delivery is not the current phase")
     problems = delivery_problems(root, state)
@@ -1529,6 +1785,7 @@ def _approve_line(root, state):
 def advance(root):
     """End the current phase when its gate passes, and record the lifecycle state."""
     state, digest = require(root)
+    require_clean(root, state)
     need = missing(root, state)
     if need:
         raise Refused("; ".join(need))
@@ -1591,6 +1848,11 @@ def status(root):
                                   "results": [{"command": r["command"], "exit_code": r["exit_code"]}
                                               for r in verification["results"]]}
     result["exceptions"] = exception_rows(root, state)
+    owner = read_owner(root, state["run_id"])
+    if owner:
+        result["owner"] = {"revision": owner["revision"], "bound_by": owner["owner"]["bound_by"],
+                           "bound_at": owner["owner"]["bound_at"], "previous_owners": len(owner["owners"])}
+        result["drift"] = drift_of(root, state, owner)
     if state["status"] == "active":
         row = phase_of(state)
         entry = definitions()[state["entry"]]

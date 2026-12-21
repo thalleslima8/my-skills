@@ -105,6 +105,8 @@ def pre_tool(root, event):
         return None
     tool, data = event.get("tool_name", ""), event.get("tool_input") or {}
     role = event.get("agent_type")
+    if workflow.context_of(root, state, event) == "foreign":
+        return foreign_pre_tool(root, state, event)
     if tool in READ_TOOLS:
         try:
             reason = read_reason(root, tool, data)
@@ -120,6 +122,10 @@ def pre_tool(root, event):
             reason = write_reason(root, state, role, data.get("file_path") or data.get("notebook_path"))
         elif tool == "Bash":
             reason = shell_reason(root, state, role, str(data.get("command") or ""))
+            if reason is None and commits(str(data.get("command") or "")):
+                workflow.expect_commit(root)
+            elif reason and reason.startswith(ALLOWLIST_REASON):
+                reason += local_work_help(root, state, event)
         elif tool in AGENT_TOOLS:
             reason = agent_reason(state, role, data)
             if reason is None:
@@ -334,6 +340,286 @@ def file_arguments(argv):
         elif word.split("=", 1)[0] not in text:
             result.append(word)
     return result
+
+
+# A context that does not own the run (spec 002) -----------------------------------
+#
+# The hook sees the tool input, not what a program does. It denies what the input decides:
+# the path of a write tool, a git, `gh` or `ai-dev` subcommand with its options, the launch of a
+# role and a read of a credential file. Everything else follows the ordinary permissions of the
+# harness. The system does not decide by the name of an executable that any other program is safe.
+# A program that changes the control set is found by the fingerprint at the next gate, not here.
+
+FOREIGN_WRAPPERS = {"sudo", "env", "command", "exec", "time", "nohup", "nice", "builtin", "doas"}
+FOREIGN_SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish", "cmd", "powershell", "pwsh"}
+SHELL_PAYLOAD = {"-c", "/c", "-command", "-c:"}
+PRINTERS = {"cat", "type", "head", "tail", "less", "more", "sed", "awk", "gawk", "grep", "egrep", "fgrep", "rg",
+            "ag", "findstr", "get-content", "gc", "od", "xxd", "strings", "base64", "tac", "nl", "bat", "cut",
+            "sort", "uniq"}
+SEPARATORS = re.compile(r"\|\||&&|\$\(|[;&|()`\n\r]")
+GIT_GLOBAL_OK = {"--no-pager", "--no-optional-locks", "-P"}
+# Long options of the read-only git subcommands that a foreign context may run. Any other option is refused:
+# that covers --output and its abbreviations, --ext-diff, --textconv, --open-files-in-pager and --no-index.
+GIT_SHARED = {"--stat", "--name-only", "--name-status", "--numstat", "--shortstat", "--summary", "--no-patch",
+              "--no-color", "--color", "--no-renames", "--find-renames", "--no-ext-diff", "--no-textconv",
+              "--patch", "--word-diff", "--ignore-all-space", "--ignore-space-change", "--check", "--compact-summary",
+              "--quiet", "--exit-code", "--cached", "--staged", "--abbrev", "--abbrev-commit", "--no-abbrev-commit"}
+GIT_LOG = {"--oneline", "--graph", "--decorate", "--no-decorate", "--all", "--branches", "--tags", "--remotes",
+           "--first-parent", "--merges", "--no-merges", "--reverse", "--relative-date", "--follow", "--root",
+           "--topo-order", "--date-order", "--regexp-ignore-case", "--all-match"}
+GIT_STATUS = {"--short", "--branch", "--porcelain", "--long", "--untracked-files", "--ignored", "--no-renames"}
+GIT_REVPARSE = {"--show-toplevel", "--abbrev-ref", "--short", "--verify", "--is-inside-work-tree", "--git-dir",
+                "--symbolic-full-name", "--quiet", "--abbrev"}
+GIT_FILTER = {"--unified", "--diff-filter"}
+GIT_HISTORY = {"--max-count", "--skip", "--since", "--until", "--after", "--before", "--author", "--committer",
+               "--grep", "--date", "--pretty", "--format"}
+FOREIGN_GIT = {"status": GIT_STATUS, "diff": GIT_SHARED | GIT_FILTER,
+               "show": GIT_SHARED | GIT_LOG | GIT_FILTER | GIT_HISTORY,
+               "log": GIT_SHARED | GIT_LOG | GIT_FILTER | GIT_HISTORY, "rev-parse": GIT_REVPARSE, "branch": set()}
+SHORT_PLAIN = {"diff": set("spzwbq"), "show": set("spzwq"), "log": set("spzwq"), "status": set("sbzuq"),
+               "rev-parse": set("q"), "branch": set()}
+SHORT_VALUE = {"diff": set("UMSG"), "show": set("UMSGn"), "log": set("UMSGn"), "status": set(), "rev-parse": set(),
+               "branch": set()}
+FOREIGN_GH = {("pr", "view"), ("pr", "list"), ("pr", "status"), ("pr", "checks"), ("pr", "diff"),
+              ("issue", "view"), ("issue", "list"), ("issue", "status"), ("run", "list"), ("run", "view"),
+              ("run", "watch"), ("repo", "view"), ("auth", "status"), ("workflow", "list"), ("workflow", "view"),
+              ("release", "list"), ("release", "view"), ("api",)}
+FOREIGN_AI_DEV = {("flow", "status"), ("check",), ("--version",), ("--help",), ("-h",)}
+
+
+ALLOWLIST_REASON = "only ai-dev, git and gh run during a run"
+ALTERNATIVES = ("use another session of this project, a separate worktree, a terminal outside the harness, "
+                "or stop the run with /v2-stop and type /v2-resume later")
+
+
+def local_work_help(root, state, event):
+    """What to do instead, for a local operation that the shell limits of the run refuse."""
+    owner = workflow.read_owner(root, state["run_id"])
+    if owner and event.get("session_id") and event.get("session_id") == owner["owner"]["session_id"]:
+        return ("; this session owns the run, so its shell limits apply to every request in it, related to the "
+                "work or not. To run a local operation such as docker, npm or func, " + ALTERNATIVES)
+    if owner:
+        return ("; the harness did not give a session identifier, so this call cannot be told from the owner. "
+                "To run a local operation, use a terminal outside the harness, a separate worktree, "
+                "or a harness that gives a session identifier")
+    return ("; this run has no recorded owner, so the limits apply to every session. Type /v2-resume in the session "
+            "that should own the run, and another session can then run local operations. Or " + ALTERNATIVES)
+
+
+def commits(command):
+    """True when a plain command is `git commit`."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return False
+    return words[:2] == ["git", "commit"]
+
+
+def foreign_pre_tool(root, state, event):
+    tool, data = event.get("tool_name", ""), event.get("tool_input") or {}
+    role = str(event.get("agent_type") or "")
+    if role.startswith("v2-"):
+        return deny("this role was launched by a previous owner of the run; the owner decides what it does now")
+    try:
+        if tool in READ_TOOLS:
+            reason = read_reason(root, tool, data)
+        elif tool in WRITE_TOOLS:
+            reason = foreign_write_reason(root, state, data.get("file_path") or data.get("notebook_path"))
+        elif tool == "Bash":
+            reason = foreign_shell_reason(root, state, str(data.get("command") or ""))
+        elif tool in AGENT_TOOLS and str(data.get("subagent_type") or "").startswith("v2-"):
+            reason = "a v2 role runs only for the owner of the run"
+        else:
+            reason = None
+    except (ValueError, OSError) as error:
+        reason = f"the request cannot be checked: {error}"
+    return deny(reason + OWNER_HELP) if reason else None
+
+
+OWNER_HELP = ("; this session does not own the active run. Local work that the run does not protect is allowed here. "
+              "To work on the run from this session, type /v2-resume")
+
+
+def foreign_write_reason(root, state, value):
+    if not value:
+        return "the write names no file"
+    real = Path(os.path.realpath(value if Path(value).is_absolute() else Path(root) / value))
+    store = Path(os.path.realpath(workflow.home()))
+    if real == store or store in real.parents:
+        return "the approvals store is protected"
+    name = relative_to_root(root, value)
+    if name is None:
+        return None
+    if PROTECTED.search(name) or SECRET_FILE.search(name):
+        return "protected file: " + name
+    if name.lower() == "specs" or name.lower().startswith("specs/"):
+        return "specification files belong to the run: " + name
+    if state.get("spec_id"):
+        try:
+            if workflow.scope_match(workflow.load_spec(root, state)["scope_paths"], name):
+                return "inside the approved scope of the active run: " + name
+        except (OSError, ValueError, KeyError):
+            return "the scope of the active run cannot be read, so the write is refused: " + name
+    return None
+
+
+def program_of(word):
+    name = posixpath.basename(word.replace("\\", "/")).lower()
+    for suffix in (".exe", ".cmd", ".bat", ".ps1"):
+        name = name.removesuffix(suffix)
+    return name
+
+
+SHELL_FLAG = re.compile(r"-[A-Za-z]*c[A-Za-z]*|/c|-command|-encodedcommand", re.I)
+ENV_PREFIX = re.compile(r"(?i)(GIT|GH)_[A-Z0-9_]*=")
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+CHECKED = {"git", "gh", "ai-dev"}
+
+
+def simple_commands(command, depth=0):
+    """Every command that a foreign shell line can start, as lists of words.
+
+    The line is split at every separator, also inside quotes (more scrutiny, never less). A word that holds
+    a space is scanned again as a line, and the payload of a nested shell too. A program that this module
+    restricts is found at any position, so a wrapper (`env`, `timeout`, `sudo`, `xargs`) does not hide it.
+    """
+    found = []
+    for part in SEPARATORS.split(command):
+        part = part.replace("\\", "/")  # a Windows path keeps its meaning; an escape is lost, which only adds scrutiny
+        try:
+            words = shlex.split(part)
+        except ValueError:
+            words = part.replace('"', " ").replace("'", " ").split()
+        if not words:
+            continue
+        found.append(words)
+        for index, word in enumerate(words):
+            if index and program_of(word) in CHECKED and len(words) > index + 1:
+                found.append(["\0" + " ".join(words[:index])] + words[index:])  # the words before it, as a prefix
+            if depth < 3 and index and (" " in word or "\t" in word):
+                found += simple_commands(word, depth + 1)
+        if depth < 3 and any(program_of(w) in FOREIGN_SHELLS for w in words):
+            for index, word in enumerate(words):
+                if index and SHELL_FLAG.fullmatch(word) and index + 1 < len(words):
+                    found += simple_commands(" ".join(words[index + 1:]), depth + 1)
+        if depth < 3 and any(program_of(w) == "eval" for w in words):
+            found += simple_commands(" ".join(words[1:]), depth + 1)
+    return found
+
+
+def foreign_shell_reason(root, state, command):
+    for words in simple_commands(command):
+        prefix = ""
+        if words[0].startswith("\0"):
+            prefix, words = words[0][1:], words[1:]
+        leading = []
+        for word in words:
+            if not ASSIGNMENT.fullmatch(word):
+                break
+            leading.append(word)
+        words = words[len(leading):]
+        if not words:
+            continue
+        program = program_of(words[0])
+        reason = None
+        if program in CHECKED and any(ENV_PREFIX.match(w) for w in leading + prefix.split()):
+            reason = "a GIT_ or GH_ variable changes what the program runs; set none in front of " + program
+        elif program == "git":
+            reason = foreign_git_reason(root, words)
+        elif program == "gh":
+            reason = foreign_gh_reason(root, words)
+        elif program == "ai-dev":
+            reason = foreign_ai_dev_reason(words)
+        elif program in PRINTERS:
+            named = [w for w in words[1:] if names_secret(w)]
+            if named:
+                reason = "a command does not name a credential file: " + " ".join(named)
+        if reason:
+            return reason
+    return None
+
+
+def foreign_git_reason(root, words):
+    args = words[1:]
+    index = 0
+    while index < len(args) and args[index].startswith("-"):
+        if args[index] not in GIT_GLOBAL_OK:
+            return f"git option {args[index]} before the subcommand is not allowed here"
+        index += 1
+    if index >= len(args):
+        return None
+    sub, rest = args[index], args[index + 1:]
+    if sub not in FOREIGN_GIT:
+        return (f"git {sub} can change the repository of the active run. Only status, diff, log, show, rev-parse "
+                "and `branch --show-current` run in this session")
+    if sub == "branch":
+        return None if rest == ["--show-current"] else "only `git branch --show-current`"
+    skip = False
+    for position, word in enumerate(rest):
+        if skip:
+            skip = False
+            continue
+        if word == "--":
+            break
+        if word.startswith("--"):
+            name = word.split("=", 1)[0]
+            if name not in FOREIGN_GIT[sub]:
+                return f"git {sub} {name} is not allowed here: the option can write or run a program"
+            if name in GIT_HISTORY | {"--diff-filter"} and "=" not in word:
+                skip = True
+        elif word.startswith("-") and len(word) > 1:
+            if re.fullmatch(r"-\d+", word):
+                continue
+            letter = word[1]
+            if letter in SHORT_VALUE[sub]:
+                skip = len(word) == 2 and letter in "SGn"
+            elif not set(word[1:]) <= SHORT_PLAIN[sub]:
+                return f"git {sub} {word} is not allowed here"
+    secret = [w for w in file_arguments(["git", sub, *rest]) if names_secret(w)]
+    if secret:
+        return "a command does not name a credential file: " + " ".join(secret)
+    if sub in {"show", "diff", "log", "status"}:
+        return patch_reason(root, sub, rest)
+    return None
+
+
+def foreign_gh_reason(root, words):
+    args = [w for w in words[1:] if not w.startswith("-")]
+    pair = ("api",) if args[:1] == ["api"] else tuple(args[:2])
+    if pair not in FOREIGN_GH:
+        return "gh " + " ".join(pair) + " can change the repository or the pull request; only read commands run here"
+    if pair == ("api",):
+        flags = words[1:]
+        for index, word in enumerate(flags):
+            if re.match(r"-[fF]", word) or word.split("=", 1)[0] in {"--field", "--raw-field", "--input"}:
+                return "gh api runs only a read request here"
+            if word.startswith("-X") or word.split("=", 1)[0] == "--method":
+                value = word[2:] if word.startswith("-X") and len(word) > 2 else \
+                    word.split("=", 1)[1] if "=" in word else (flags[index + 1] if index + 1 < len(flags) else "")
+                if value.upper().lstrip("=") != "GET":
+                    return "gh api runs only a GET request here"
+        if any(re.search(r"\bmutation\b", w) for w in words):
+            return "gh api runs only a read request here"
+    if pair == ("auth", "status") and any(w in {"-t", "--show-token"} or re.fullmatch(r"-[a-z]*t[a-z]*", w)
+                                          for w in words[1:]):
+        return "gh auth status does not print the token here"
+    if pair == ("pr", "diff") and "--name-only" not in words:
+        return "`gh pr diff` runs only with --name-only: a patch can print a credential file"
+    return None
+
+
+def foreign_ai_dev_reason(words):
+    args, skip, kept = words[1:], False, []
+    for word in args:
+        if skip:
+            skip = False
+        elif word == "--root":
+            skip = True
+        elif not word.startswith("--root="):
+            kept.append(word)
+    if tuple(kept) in FOREIGN_AI_DEV:
+        return None
+    return "ai-dev changes the run or the project; only `ai-dev flow status` and `ai-dev check` run here"
 
 
 def shell_reason(root, state, role, command):
@@ -637,6 +923,16 @@ def command(root, event):
     argument = str(event.get("command_args") or "").strip()
     session = str(event.get("session_id") or "")
     words = argument.split()
+    # Only the harness event of a slash command that the user typed attests the origin. A Skill-tool call of
+    # the model fires no such event (native probe, evidence.md), and a harness that does not attest binds nothing.
+    typed = event.get("hook_event_name") == "UserPromptExpansion" and event.get("expansion_type") == "slash_command"
+    state, _ = workflow.load(root)
+    owner = workflow.read_owner(root, state["run_id"]) if state and state["status"] in {"active", "suspended"} else None
+    if owner and name != "resume" and (name in {"approve", "stop"} or name in workflow.definitions()) \
+            and session != owner["owner"]["session_id"]:
+        raise workflow.Refused(
+            f"/v2-{name} is refused here: another session owns run {state['run_id']}. Use it in the owner session, "
+            "or type /v2-resume in this session to take the run over.")
     if name == "approve":
         if words[:1] == ["exception"] and len(words) >= 3:
             record = workflow.approve_exception(root, words[1], " ".join(words[2:]), session_id=session)
@@ -651,9 +947,17 @@ def command(root, event):
         workflow.suspend(root, abort=words[:1] == ["abort"])
         return "The run is stopped. Its checkpoint and counters are kept."
     if name == "resume":
-        state = workflow.resume(root)
-        return f"Run {state['run_id']} resumed. Run `ai-dev flow status` and continue from its phase."
+        observed = owner["revision"] if owner else None
+        reconcile = words[:1] == ["reconcile"]
+        state = workflow.resume(root, session_id=session, typed=typed, observed_revision=observed,
+                                reconcile=reconcile)
+        taken = workflow.read_owner(root, state["run_id"])
+        note = ""
+        if taken and taken["owner"]["session_id"] == session and taken["owner"]["bound_by"] != "start" and \
+                (not owner or owner["revision"] != taken["revision"]):
+            note = " This session now owns the run."
+        return f"Run {state['run_id']} resumed.{note} Run `ai-dev flow status` and continue from its phase."
     if name not in workflow.definitions():
         return None
-    state = workflow.start(root, name, argument, session_id=session)
+    state = workflow.start(root, name, argument, session_id=session, typed=typed)
     return f"Run {state['run_id']} started. Run `ai-dev flow status` and follow it."

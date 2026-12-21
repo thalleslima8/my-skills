@@ -3,7 +3,7 @@
 **The hooks are not an operating-system security boundary.** They refuse tool calls of the harness. They do
 not isolate processes, the network or the file system.
 
-This page describes release 2.0.1 with Claude Code.
+This page describes release 2.0.1 with Claude Code, and the execution context of spec 002 (unreleased).
 
 ## When the hooks enforce
 
@@ -50,6 +50,83 @@ The guard compares the branch that the run **recorded**, not the current checkou
 to another branch after the run records its own branch, the guard does not see it. `ai-dev flow deliver`
 checks the current branch. If `origin/HEAD` is not set, the framework uses `main` or `master` when one of
 them exists. Set it with `git remote set-head origin -a`, and protect the default branch on the server.
+
+## Execution context and its limits
+
+Since the change of spec 002, the hooks apply to the **execution context** of a tool event, not to every session
+of the project. The harness gives the session identifier. A model statement never sets it.
+
+| Context | How it is known | What applies |
+|---|---|---|
+| owner | The session that typed the command that started the run, or that took it over with `/v2-resume` | Every restriction above, unchanged. A role that this session launched has its role limits |
+| foreign | Another session of the same project, while the run has an owner | Ordinary permissions of the harness for local work, and the denials below |
+| unknown | No owner file, a damaged or other-run owner file, or an event without a session identifier | Every restriction above, for every session. Nothing is promoted |
+
+A run that started before this change has no owner file, so every session is `unknown` until someone types
+`/v2-resume` in the session that should own it. The owner file is `.ai-dev-state/owner.json`. `session.json` does
+not change. To go back to the global guard, delete `owner.json` or install 2.0.1: version 2.0.1 does not read it.
+
+**Local work in another session.** A second session can start the application (`docker`, `npm`, `func`), read
+its logs and stop it while the run is active. The hook does not classify a program by its name and has no list of
+allowed programs for this case.
+
+**Local work in the owner session.** The owner session keeps the shell limits of the run. The system does not guess
+that a request in that session is unrelated to the work, so `docker`, `npm` and `func` are refused there. Use
+another session of the project, a separate worktree, a terminal outside the harness, or `/v2-stop` and a later
+`/v2-resume`.
+
+A foreign session is refused:
+
+- A write tool on the control set (`.ai-dev-state`, `.ai-dev`, `.claude`, `.mcp.json`, `.git`, credential files,
+  the approvals store), on `specs/`, or inside the approved scope paths of the run.
+- Any `git` subcommand other than `status`, `diff`, `log`, `show`, `rev-parse` and `branch --show-current`, and any
+  option of these that can write or run a program (`--output`, `--ext-diff`, `--textconv`, `-c`, `-C`, `--git-dir`).
+  An option that is not on the list is refused.
+- `gh` commands that change a repository or a pull request, `gh api` with a method other than `GET` or with a
+  field or input option in any spelling, and `gh auth status` with a token option.
+- `ai-dev` commands other than `flow status`, `check`, `--version` and `--help`.
+- A `GIT_` or `GH_` variable in front of `git` or `gh`.
+- The same commands inside `sh -c`, `bash -lc`, `eval`, a quoted payload or a wrapper (`env`, `timeout`, `sudo`,
+  `xargs`, `setsid` and others): the scan looks for these programs at any position of a command line. It reads
+  text. It finds nothing that a script, an alias or a program that the user installed starts by itself.
+- The launch of a `v2-` role, and any call by a `v2-` role of a previous owner.
+- A read of a credential file by a read tool, by `git show` and by a program that prints files (`cat`, `type`,
+  `grep` and others on the list).
+- A typed `/v2-approve`, `/v2-stop` or workflow start. Type `/v2-resume` in the session to take the run over.
+
+### Prevention and detection
+
+The hook sees the tool input. It does not see what a program does. The system uses two different mechanisms. **Do
+not read detection as prevention.**
+
+- **Prevented** (the harness refuses the call): the items in the list above.
+- **Detected, not prevented:** a program that changes the control set. The framework records a fingerprint of the
+  checkpoint, the hook and policy files, the approvals store, the approved sections of the specification, the
+  branch and HEAD. A gate (`next`, `verify`, `deliver`, `branch`, an approval and `/v2-resume`) refuses while the
+  files differ from what the framework last wrote, and names the changed paths. `ai-dev flow status` shows them as
+  `drift`. A writer updates only the part that it wrote. Only `/v2-resume reconcile`, typed by the owner, accepts
+  the present state, and the owner file records it.
+- **Neither prevented nor detected:**
+  - A program that runs with the operating-system permissions of the user can rewrite the owner file, the
+    fingerprint and the approvals store together, or delete the owner file. The system does not claim to detect
+    this. The human approval of a digest and the delivery gates remain the last control.
+  - A program of any context, including the owner, reads any file that the user can read, for example `.env` or
+    `local.settings.json`. Its output, such as logs, can show a secret to the model. The protection of credentials
+    is by file name, for the read tools and the recognized commands only. `local.settings.json` is not on the
+    name list. The system does not clean program output.
+  - A collision of ports, containers or databases between two sessions. It shows as a failure of the verification
+    of the owner.
+  - The time between the decision of the hook and the execution of the call.
+  - The session identifier is the one that the harness gives. Nothing here defends against a harness that gives a
+    wrong one.
+  - A suspended run has no hook restriction, as before. Its fingerprint is checked at `/v2-resume`.
+  - `git` or `gh` that a script (`npm run`, a Makefile) starts inside a foreign command.
+  - A change of `.git/config` and of `.claude/settings.local.json`. The fingerprint covers `.git/hooks` and the
+    hook and policy files, not these two (the harness and Git write them in normal use).
+- **Takeover.** `/v2-resume` typed in another session takes the run over, also while it is active. The previous
+  owner stays in the history and becomes a foreign context. Its roles are refused at once. Its open launches are
+  listed in the history and are not adopted. A Skill-tool call of the model does not fire the event of a typed
+  command, so a model cannot take over a run (native probe, `specs/002-workflow-context-isolation/evidence.md`).
 
 ## Project commands run without the guard
 

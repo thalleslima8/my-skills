@@ -41,11 +41,11 @@ Out: Babylog code or data; blanket permission grants; generalized parallel workf
 
 Status: proposed by the Architect under the delegation of PD-C07 and PD-C08 (2026-12-21); reversible; it changes no approved behavior. Source: `workflow.start` stores no owner today; `guard.pre_tool` applies to every session while the run is active; `delivery` already binds launches to the `session_id` of the harness event.
 
-- Owner: the checkpoint records `owner = {session_id, bound_by, bound_at}` and an append-only `owners` history. The value comes only from the harness event of a typed `/v2-` command (`/v2-<workflow>` at start, `/v2-resume` at handoff). A prompt, a model statement or an environment variable never sets it.
+- Owner: an owner file next to the checkpoint records `owner = {session_id, bound_by, bound_at}` and an append-only `owners` history. The value comes only from the harness event of a typed `/v2-` command (`/v2-<workflow>` at start, `/v2-resume` at handoff or takeover). A prompt, a model statement or an environment variable never sets it.
 - Context resolution of a tool event, in this order: `owner` when the event `session_id` equals the owner and the call is the main session or a launched role of the run (the launch ticket binds `agent_id`); `foreign` when the event has a `session_id` that differs from the owner; `unknown` when the `session_id` is missing, or the checkpoint has no owner (legacy run).
 - Legacy and unknown: a checkpoint without `owner` keeps today's behavior for every session until a typed `/v2-resume` binds the owner. An `unknown` context never gets more authority than today.
-- Handoff: ownership changes only by a typed `/v2-resume` in another session. The previous owner is kept in `owners`. A second run cannot start while one is active or suspended (unchanged).
-- Additive data: `session.json` gains optional fields `owner` and `owners`. Rollback to 2.0.1 ignores them and restores the global guard, which is the stricter behavior.
+- Handoff: ownership changes only by a typed `/v2-resume` in another session, on a suspended run or as a takeover of an active run. The previous owner is kept in `owners` and becomes `foreign`. A second run cannot start while one is active or suspended (unchanged).
+- Additive data (amended by spec 002, DEC-002-06): owner and history live in a separate file; `session.json` does not change. Version 2.0.1 rejects unknown fields in `session.json` and does not read the new file, so a rollback restores the global guard, which is the stricter behavior. The earlier text that put `owner` and `owners` in `session.json` was incorrect.
 
 Both epics use this contract and nothing else for identity. C3 adds lineage and decision records on top of it. C7 uses it for applicability.
 

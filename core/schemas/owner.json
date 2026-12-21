@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Owner of one native workflow run and the fingerprint of its control set (.ai-dev-state/owner.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "run_id", "revision", "owner", "owners", "fingerprint"],
+  "properties": {
+    "version": {"type": "integer", "const": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 1},
+    "owner": {"$ref": "#/$defs/binding"},
+    "owners": {"type": "array", "items": {"$ref": "#/$defs/ended"}},
+    "fingerprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checkpoint", "files", "approvals", "branch", "head", "allowed_commits"],
+      "properties": {
+        "checkpoint": {"type": "string", "minLength": 1},
+        "files": {"type": "object", "additionalProperties": {"type": "string"}},
+        "approvals": {"type": "string", "minLength": 1},
+        "spec": {"type": "object", "additionalProperties": {"type": "string"}},
+        "branch": {"type": "string"},
+        "head": {"type": "string", "minLength": 1},
+        "allowed_commits": {"type": "integer", "minimum": 0}
+      }
+    },
+    "reconciled": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "by", "paths"],
+        "properties": {
+          "at": {"type": "string"},
+          "by": {"type": "string"},
+          "paths": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "bound_by", "bound_at"],
+      "properties": {
+        "session_id": {"type": "string", "minLength": 1},
+        "bound_by": {"type": "string", "enum": ["start", "resume", "takeover"]},
+        "bound_at": {"type": "string", "minLength": 1}
+      }
+    },
+    "ended": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "bound_by", "bound_at", "ended_at", "ended_by"],
+      "properties": {
+        "session_id": {"type": "string", "minLength": 1},
+        "bound_by": {"type": "string", "enum": ["start", "resume", "takeover"]},
+        "bound_at": {"type": "string", "minLength": 1},
+        "ended_at": {"type": "string", "minLength": 1},
+        "ended_by": {"type": "string", "minLength": 1},
+        "open_tickets": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

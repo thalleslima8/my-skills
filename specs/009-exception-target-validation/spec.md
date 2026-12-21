@@ -2,7 +2,7 @@
 
 Spec: 009-exception-target-validation
 Kind: full
-Status: Draft
+Status: Approved at digest 116b0ea242845ba666de97b3e542753a72b124c0e393976bd94a45da13bbdda8 (DEC-009-06); implemented and merged into the integration branch (a301d2d)
 
 ## Context
 
