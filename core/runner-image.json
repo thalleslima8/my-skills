@@ -2,7 +2,8 @@
   "source": "docker.io/library/python",
   "tag": "3.13-slim-bookworm",
   "platform": "linux/amd64",
-  "digest": "sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
-  "resolved_by": "GitHub Actions run 47666571818 (ubuntu-24.04): docker buildx imagetools inspect, linux/amd64 manifest; re-verified on every isolation job run",
+  "digest": "sha256:2250ab58be81eeb3fc8bf1aed26c0cf3f3067a82646d2d769e032613e7432d7f",
+  "resolved_by": "GitHub Actions run 50632687362 (ubuntu-24.04): docker buildx imagetools inspect, linux/amd64 manifest; re-verified on every isolation job run",
+  "provenance": "Official image built from docker-library/python commit 152874b138f0b1c4699fbdcb52b174608cfbfff5 (image annotations; official-images lists the commit for the tag and repo-info records this digest). No cryptographic signature was verified.",
   "note": "The digest is resolved from the official registry by the isolation CI job and recorded here. The tag is never used at runtime."
 }

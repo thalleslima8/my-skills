@@ -1,8 +1,47 @@
 # Contributing
 
-This repository distributes three kinds of Claude Code artifact: **command**, **agent** and **skill**. They solve different problems — picking the wrong kind is the most common reason an artifact "exists but nobody uses it" or fires at the wrong time.
+## Version 2 changes
 
-All content in this repository (docs, prompts, frontmatter, manifests) is written in English.
+For v2, change the canonical source in `core/`: procedures in skills, authority in policies, artifact
+shapes in schemas and order in workflows. Do not edit generated provider files. Run
+`python -m unittest discover -s tests/v2`. Keep user guides in step with the implementation; the
+[documentation index](README.md) lists them. See [Architecture](architecture.md).
+
+The rest of this guide is about the v1 plugins. A change under `plugins/` or `.claude-plugin/` needs the
+procedure in [Legacy surface maintenance](v2/legacy-maintenance.md).
+
+## Language and naming policy
+
+English is the language of all framework-owned artifacts, v1 and v2: source code, identifiers, prompts,
+agent instructions, skills, workflows, policies, schemas, documentation, CLI messages and reports. Use
+ASD-STE100 principles where practical. Commit messages and pull request descriptions are in English.
+
+The policy does not apply to:
+
+- replies to a user, which can use the user's language;
+- artifacts for a consumer project, which use the language of that project;
+- language support and multilingual test data (for example, Portuguese EARS words and fixtures);
+- compatibility references that read existing consumer projects (for example, `DEVE`);
+- historical records and third-party licenses. Do not rewrite them.
+
+| Item | Convention |
+|---|---|
+| Agent | English singular role name |
+| Skill, workflow, slash command, directory | English kebab-case, unless an external contract needs another form |
+| Python function and variable | snake_case |
+| Python class | PascalCase |
+| Constant | UPPER_SNAKE_CASE |
+| Normative keywords | MUST, SHOULD, MAY |
+
+Do not rename an identifier that complies without a documented reason. A change to a public identifier
+or a persisted contract needs maintainer approval, a compatibility plan and a migration note. Known
+exceptions are in the [language audit](v2/language-audit.md).
+
+## Version 1 artifact kinds
+
+This repository distributes three kinds of Claude Code artifact in v1: **command**, **agent** and **skill**. They solve different problems — picking the wrong kind is the most common reason an artifact "exists but nobody uses it" or fires at the wrong time.
+
+See the language and naming policy above.
 
 ## Command — when the user explicitly chooses to enter a working mode
 
@@ -20,7 +59,7 @@ Use `agents/` when:
 - Each call is **isolated** — the agent does not need to remember earlier conversation, only the prompt it received.
 - There is no need for a "session" (no multi-turn initialization, no accumulated context control) — the agent answers and returns its opinion.
 
-Example in this repository: `arquiteto` and `analyst` exist as agents because `/flow` needs an isolated opinion from each, without one seeing the other's answer. If someone wants to talk directly to the architect in a long session, the `/arquiteto` command still exists for that — a command and an agent can coexist and reuse the same persona.
+Example in this repository: `architect` and `analyst` exist as agents because `/flow` needs an isolated opinion from each, without one seeing the other's answer. If someone wants to talk directly to the architect in a long session, the `/architect` command still exists for that — a command and an agent can coexist and reuse the same persona.
 
 `spike` is an agent for the same reason: `/flow`'s execution mode calls it with no human in the middle. It is not a copy of the `/spike` command: the agent holds only what an implementer needs when nobody is there to answer (its input blocks, the rule register, the definition of done, the `DONE` / `BLOCKED` / `HANDOFF` blocks), and the command holds the session a person converses with. Rules the two share are stated in both, in each one's own terms; when you change one, check the other.
 
