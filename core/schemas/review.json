@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One review record of the final candidate of a full specification (ledger next to the approvals store)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "at", "spec_id", "role", "digest", "run", "brief", "policy", "agent_id", "outcome", "kind",
+               "base", "origin", "covered", "shape"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "at": {"type": "string", "minLength": 1},
+    "spec_id": {"type": "string", "minLength": 1},
+    "role": {"type": "string", "enum": ["analyst", "architect"]},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "run": {"type": "string", "minLength": 1},
+    "brief": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "policy": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "agent_id": {"type": "string", "minLength": 1},
+    "outcome": {"type": "string", "enum": ["findings", "no-findings"]},
+    "kind": {"type": "string", "enum": ["full", "delta"]},
+    "base": {"type": ["string", "null"]},
+    "origin": {"type": ["string", "null"]},
+    "covered": {"type": "array", "items": {"type": "string"}},
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["other", "ids"],
+      "properties": {
+        "other": {"type": "object", "additionalProperties": {"type": "string"}},
+        "ids": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["level", "sha", "section", "refs"],
+            "properties": {
+              "level": {"type": "string", "enum": ["MUST", "SHOULD", "MAY"]},
+              "sha": {"type": "string"},
+              "section": {"type": "string", "enum": ["requirements", "acceptance"]},
+              "refs": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        }
+      }
+    }
+  }
+}

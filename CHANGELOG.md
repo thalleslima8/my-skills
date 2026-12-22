@@ -29,6 +29,14 @@ v2, after the tag `v2.1.0` exists. The CLI and the schemas do not change.
   accepts the change. This detects a change. It does not prevent one made by a program. See
   `docs/security.md#execution-context-and-its-limits`.
 
+- Review of the final candidate (spec 004). A full specification is not approved until the Analyst and the
+  Architect reviewed its exact baseline digest. A new `spec-review` phase follows `draft`. A review ledger
+  (`<approvals key>.reviews.json`, next to the approvals store) holds one record of each role for a digest.
+  The engine refuses the approval from the typed `/v2-approve`, from a direct call and from `ai-dev flow next`
+  when a record is missing. A small change after a full review can use a delta review, with a closure that the
+  engine computes. Approvals before this change stay valid and are not shown as reviewed. A run in the
+  `spec-review` phase fails closed in 2.0.1. The ledger detects a change. It does not prevent one.
+
 ### Renamed
 
 - v1 `workflow` plugin: `/architect` and the `architect` agent are the canonical names. `/arquiteto` and
