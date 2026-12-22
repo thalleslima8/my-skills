@@ -32,7 +32,7 @@ All 44 original acceptance criteria appear exactly once as primary criteria and 
 | C6-A | Closed 2026-12-21. Merged by PR #10 into the integration branch as `a301d2d2e70dd88cf6593b08533bd2d01c4aa20c`. 497 tests OK, 8 skipped; two independent reviews. No merge to `master`. | [evidence](../../../specs/009-exception-target-validation/evidence.md) |
 | C7 | Closed 2026-12-21. Spec 002 approved (framework baseline digest `8fcdfc0e5dd9`). Merged by PR #11 into the integration branch as `b3a6855f1e0b6084f1aae2537cf80a9d058d268d`. 552 tests OK, 8 skipped; NH-1 to NH-5 with real sessions; one independent review and one fix round. No merge to `master`. | [evidence](../../../specs/002-workflow-context-isolation/evidence.md) |
 | C1 | Closed 2026-12-22. Spec 004 approved (baseline digest `92c89b9637aa`). Merged by PR #12 into the integration branch as `65540af15e210801d86eefb877486caf356973ae`. 579 tests OK, 8 skipped; NH-1 to NH-3 with real sessions; one independent review and one fix batch. No merge to `master`. | [evidence](../../../specs/004-final-baseline-review/evidence.md) |
-| C3 | Specification in progress (spec 005) | [spec](../../../specs/005-execution-continuity/spec.md) |
+| C3 | Specification ready for approval (spec 005, baseline digest `0d6b00c916b7`): one independent assessment, one consolidated batch and one targeted verification (both APPROVE) | [spec](../../../specs/005-execution-continuity/spec.md) |
 | C6-B, C2, C4, C5 | Not started | — |
 
 ### Residual risks carried to integrated validation (C5, spec 008)
