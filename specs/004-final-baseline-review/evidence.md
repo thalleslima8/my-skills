@@ -1,18 +1,18 @@
 # Evidence
 
-Candidate revision: `fa3685a74dcea3c6628e72a98b4bb741edde4e7d` on `feature/c1-final-baseline-review` (code and tests). The evidence file and the progress text were added after it. Specification: baseline digest `92c89b9637aaa4ed37d0bf352004e2b5f14af428e6101cbb9eae37d8f6fe7151`, approved by the maintainer with PD-C02 and PD-C05.
+Candidate revision: the head of `feature/c1-final-baseline-review` that carries this file. Code and tests of the native runs: `fa3685a74dcea3c6628e72a98b4bb741edde4e7d`; the review fix batch came after it. Specification: baseline digest `92c89b9637aaa4ed37d0bf352004e2b5f14af428e6101cbb9eae37d8f6fe7151`, approved by the maintainer with PD-C02 and PD-C05.
 
 ## Automated results
 
 | Check | Result |
 |---|---|
-| `python -m unittest discover -s tests/v2` | 579 tests, 8 skipped. The first run had 13 failures, all in the new test file: the new record schema used a keyword (`maxLength`) that the repository validator does not know. The schema was corrected (`pattern`). The two test modules that cover the change (`test_final_review`, `test_spec_review`) were then run again: 71 tests OK. The other 566 tests of the first run passed |
+| `python -m unittest discover -s tests/v2` | Final run on the revision after the review fix batch: 579 tests OK, 8 skipped. An earlier run had 13 failures, all in the new test file: the record schema used a keyword (`maxLength`) that the repository validator does not know. It was corrected before this run |
 | `scripts/legacy_guard.py check` | OK, 41 files |
 | `plugins/workflow/skills/api/tests` | 147 tests OK, 9 skipped |
 | `tests/packaging/smoke.py` | Not run: it needs an installed wheel |
 | GitHub CI | Not run on the integration branch (the workflow runs for pull requests to `master`) |
 
-The full suite was not run again after the schema correction. The correction touches only the new record schema, and the 71 tests that use it passed.
+The review fix batch (a coherent base for a delta review, a clear refusal for a damaged ledger, wording) is covered by this final run.
 
 ## Acceptance
 

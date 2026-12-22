@@ -9,4 +9,4 @@ Plan: [plan.md](plan.md). Each task is verified before the next one starts.
 - [x] T5: documentation (`docs/security.md`, `docs/troubleshooting.md`, `CHANGELOG.md`, initiative progress).
 - [x] T6: full suite, legacy guard, plugin tests.
 - [x] T7: native-harness evidence NH-1 to NH-3 in `evidence.md`.
-- [ ] T8: one independent review, one batch of corrections, one targeted verification.
+- [x] T8: one independent review, one batch of corrections, one targeted verification.
