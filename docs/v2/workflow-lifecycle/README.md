@@ -31,8 +31,9 @@ All 44 original acceptance criteria appear exactly once as primary criteria and 
 | D0 | Accepted 2026-12-21 | [decisions](decisions.md) |
 | C6-A | Closed 2026-12-21. Merged by PR #10 into the integration branch as `a301d2d2e70dd88cf6593b08533bd2d01c4aa20c`. 497 tests OK, 8 skipped; two independent reviews. No merge to `master`. | [evidence](../../../specs/009-exception-target-validation/evidence.md) |
 | C7 | Closed 2026-12-21. Spec 002 approved (framework baseline digest `8fcdfc0e5dd9`). Merged by PR #11 into the integration branch as `b3a6855f1e0b6084f1aae2537cf80a9d058d268d`. 552 tests OK, 8 skipped; NH-1 to NH-5 with real sessions; one independent review and one fix round. No merge to `master`. | [evidence](../../../specs/002-workflow-context-isolation/evidence.md) |
-| C1 | Specification approved (baseline digest `92c89b9637aa`), implemented and verified on `feature/c1-final-baseline-review`; one independent review, one fix batch and the final verification done (579 tests OK, NH-1 to NH-3 with real sessions). Draft PR open against the integration branch; no merge to `master` | [spec](../../../specs/004-final-baseline-review/spec.md) |
-| C6-B, C3, C2, C4, C5 | Not started | — |
+| C1 | Closed 2026-12-22. Spec 004 approved (baseline digest `92c89b9637aa`). Merged by PR #12 into the integration branch as `65540af15e210801d86eefb877486caf356973ae`. 579 tests OK, 8 skipped; NH-1 to NH-3 with real sessions; one independent review and one fix batch. No merge to `master`. | [evidence](../../../specs/004-final-baseline-review/evidence.md) |
+| C3 | Specification in progress (spec 005) | [spec](../../../specs/005-execution-continuity/spec.md) |
+| C6-B, C2, C4, C5 | Not started | — |
 
 ### Residual risks carried to integrated validation (C5, spec 008)
 
@@ -58,6 +59,18 @@ Potentially blocking, carried to C5:
 - RR-002-7: GitHub CI does not run for pull requests to the integration branch. `tests/packaging/smoke.py` did not run. Both must pass when the integration branch goes to `master`.
 
 Not blocking: the session identifier is trusted as the harness gives it; the time between a hook decision and the execution is not closed; a suspended run has no hook restriction; `.git/config` and `.claude/settings.local.json` are outside the fingerprint. They are stated in `docs/security.md`.
+
+### Residual risks of C1 (spec 004)
+
+Potentially blocking, carried to C5 (spec 008):
+
+- RR-004-1: the review ledger is not signed. A program that runs as the user can rewrite it (with a valid record id) together with the approvals store. This is detected only by the id of an altered record and is not prevented. C5 decides whether to protect the ledger and the approvals store outside the reach of the user's programs, or to accept the risk with a stated reason. It shares its answer with RR-002-1.
+- RR-004-2: `Kind` is outside the baseline digest (BL-004-2). A reduced specification that has every full section can change to full with no new digest, and the review gate then reads the current kind. C5 shall decide whether the kind is stored in the approval record.
+- RR-004-3: the ledger proves that two launched agents delivered a report for the digest. It does not prove the quality of the review. A review with findings still satisfies the gate (BL-004-1). C5 shall state this limit for release.
+- RR-004-4: the native evidence is headless, on Windows, with one harness version, and the takeover run is one timing-dependent run. C5 repeats NH-1 to NH-3 together with the C7 runs (RR-002-5).
+- RR-004-5: the ledger write is tested with threads only (BL-004-7); GitHub CI and `tests/packaging/smoke.py` did not run (as RR-002-7).
+
+Non-blocking items are BL-004-1 to BL-004-7 in the [backlog](backlog.md).
 
 ## Delivery order
 
