@@ -30,8 +30,9 @@ All 44 original acceptance criteria appear exactly once as primary criteria and 
 |---|---|---|
 | D0 | Accepted 2026-12-21 | [decisions](decisions.md) |
 | C6-A | Closed 2026-12-21. Merged by PR #10 into the integration branch as `a301d2d2e70dd88cf6593b08533bd2d01c4aa20c`. 497 tests OK, 8 skipped; two independent reviews. No merge to `master`. | [evidence](../../../specs/009-exception-target-validation/evidence.md) |
-| C7 | Spec approved 2026-12-21 (digest `fb2230b42cae`). Implemented on `feature/c7-context-isolation`: 552 tests OK, 8 skipped; NH-1 to NH-5 with real sessions; one independent review and one fix round. Draft pull request to the integration branch. Not merged. | [evidence](../../../specs/002-workflow-context-isolation/evidence.md) |
-| C6-B, C1, C3, C2, C4, C5 | Not started | — |
+| C7 | Closed 2026-12-21. Spec 002 approved (framework baseline digest `8fcdfc0e5dd9`). Merged by PR #11 into the integration branch as `b3a6855f1e0b6084f1aae2537cf80a9d058d268d`. 552 tests OK, 8 skipped; NH-1 to NH-5 with real sessions; one independent review and one fix round. No merge to `master`. | [evidence](../../../specs/002-workflow-context-isolation/evidence.md) |
+| C1 | Specification approved (baseline digest `92c89b9637aa`), implemented and verified on `feature/c1-final-baseline-review`; one independent review, one fix batch and the final verification done (579 tests OK, NH-1 to NH-3 with real sessions). Draft PR open against the integration branch; no merge to `master` | [spec](../../../specs/004-final-baseline-review/spec.md) |
+| C6-B, C3, C2, C4, C5 | Not started | — |
 
 ### Residual risks carried to integrated validation (C5, spec 008)
 
@@ -41,6 +42,22 @@ All 44 original acceptance criteria appear exactly once as primary criteria and 
 - RR-009-4: a rule with a character outside `A-Za-z0-9._-`, or over 64 characters, cannot be excepted by the command (accepted by the maintainer; no spec amendment).
 - RR-009-5: wording and robustness items accepted without a round: `_blocked_gates` can name a gate that no exception unblocks; `_criterion_lines` raises a non-`Refused` error if the spec file is deleted while `spec_id` is set; a triage item without a rule prints `rule None`; one test computes its baseline in a fragile way.
 - RR-009-6: `tests/packaging/smoke.py` ran against the installed package, not a wheel of this branch.
+
+### Residual risks of C7 (spec 002)
+
+Security risks that can block a release are gates of C5 (spec 008): C5 shall decide each one, with evidence, before release readiness. Risks that do not block go to the [initiative backlog](backlog.md).
+
+Potentially blocking, carried to C5:
+
+- RR-002-1: a program that runs as the user can rewrite the owner file, the fingerprint and the approvals store together, or delete the owner file. This is neither prevented nor detected. The last controls are the human approval of a digest and the delivery gates. C5 decides whether to protect the approvals store and the owner record with a means outside the reach of the user's programs, or to accept the risk with a stated reason.
+- RR-002-2: credential protection works by file name and only for the read tools and recognized commands. A program of any context reads any file that the user can read. Program output (logs) can show a secret to the model. `local.settings.json` is not on the name list. C5 shall decide the name list and a statement of the limit for release.
+- RR-002-3: the scan of a foreign shell line reads text. It finds nothing that a script, an alias or an installed program starts by itself. An unknown form of nesting can still hide `git`, `gh` or `ai-dev`. C5 shall run an adversarial test of the scanner with the supported shells.
+- RR-002-4: the harness gives the same event for a typed command and for pasted text that is the first token of a prompt. Takeover of an active run needs only that event. C5 shall decide whether takeover of an active run needs a second confirmation.
+- RR-002-5: the evidence of the real harness is headless, on Windows, with one harness version. C5 shall repeat NH-1 to NH-5 in an interactive session, on Linux and macOS, and on the supported harness versions.
+- RR-002-6: the fix round of C7 had no second review, and concurrency is tested with threads of one process. The two-process takeover is not tested.
+- RR-002-7: GitHub CI does not run for pull requests to the integration branch. `tests/packaging/smoke.py` did not run. Both must pass when the integration branch goes to `master`.
+
+Not blocking: the session identifier is trusted as the harness gives it; the time between a hook decision and the execution is not closed; a suspended run has no hook restriction; `.git/config` and `.claude/settings.local.json` are outside the fingerprint. They are stated in `docs/security.md`.
 
 ## Delivery order
 

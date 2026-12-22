@@ -167,6 +167,27 @@ also apply outside a run:
 
 Check in your Claude Code version that each pattern refuses Read, Grep and Glob.
 
+## Review of the final candidate
+
+A full specification needs a review of the exact candidate before its approval is recorded (spec 004). The
+approval of a digest is refused unless the review ledger holds one record of the Analyst and one of the
+Architect for that baseline digest. Both come from distinct agents of one run and carry the same brief and
+policy digests. The check sits in the code that records the approval, so the typed `/v2-approve`, a direct
+call and `ai-dev flow next` all meet it.
+
+What this gives and what it does not give:
+
+- It binds digests and identifiers. It shows that two launched agents delivered a report for the exact
+  digest through the harness record. It does not show that a model reviewed well.
+- The ledger is written by the engine and is not signed. A record carries the digest of its own content, so
+  a change made outside the engine can be seen. It is **detected, not prevented**: a process with your user
+  rights can rewrite the file, as it can the approvals store.
+- A report of a previous owner after a `/v2-resume` takeover is not recorded.
+- A reduced specification and a reduced direct task keep their rules. An approval of a specification before
+  this change stays valid. It is not shown as reviewed, and its first amendment needs a full review.
+- A small change after a full review can use a delta review. The engine computes the identifiers that the
+  report shall cover, and it requires a full review when any doubt remains.
+
 ## Approval records
 
 `/v2-approve` is recorded when the harness reports a command that you typed. The record is **not signed and

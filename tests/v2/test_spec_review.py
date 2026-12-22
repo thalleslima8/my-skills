@@ -629,6 +629,7 @@ class MediationTest(delivery.DeliveryCase):
         self.flow("compare", self.comparison())
         self.flow("next")
         self.write(SPEC, native.reduced_spec("001-greeting", criterion="Given x, when y, then z."))
+        self.assertEqual(self.flow("next")["phase"], "spec-review")  # spec 004: a reduced one needs no review
         self.assertEqual(self.flow("next")["phase"], "approval")
 
     def test_reassess_is_only_for_the_assessment_phases(self):

@@ -20,6 +20,7 @@ import subprocess
 
 import delivery
 import flowpolicy
+import review
 import specs
 import threading
 import time
@@ -438,6 +439,65 @@ def _store_approval(root, record):
     return record
 
 
+def _review_path(root):
+    return _approval_path(root).with_suffix(".reviews.json")
+
+
+def reviews(root):
+    path = _review_path(root)
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    except (OSError, ValueError):
+        raise Refused("the review ledger cannot be read; restore it or review the candidate again") from None
+    if not isinstance(rows, list):
+        raise Refused("the review ledger is not a list; restore it or review the candidate again")
+    return rows
+
+
+def _store_review(root, record):
+    """Append one review record. Only the engine calls this, under the run lock and then the approvals lock."""
+    record = {**record, "at": now()}
+    record["id"] = review.record_id(record)
+    schema_check("review", record)
+    path = _review_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _approvals_locked(root):
+        atomic_write(path, (json.dumps(reviews(root) + [record], indent=2, sort_keys=True) + "\n").encode())
+    return record
+
+
+def review_gap(root, spec_id, digest):
+    """Why the candidate has no review of both roles, or None (REQ-001). Only a full specification needs one."""
+    need = review.coverage(reviews(root), spec_id, digest)
+    return ("the final candidate was not reviewed: " + "; ".join(need)
+            + ". Launch v2-analyst and v2-architect for this digest in the spec-review phase of a /v2-spec run") if need else None
+
+
+def _fixed_basis(state):
+    """The brief and policy digests that the first specialist launch of the run fixed, or None."""
+    rows = [state.get("comparison") or {}] + [t["inputs"] for t in state.get("tickets", [])
+                                               if t["role"] in review.ROLES]
+    return next(({"brief": r["brief"], "policy": r["policy"]} for r in rows if r.get("brief") and r.get("policy")),
+                None)
+
+
+def _basis(root, state):
+    """The brief and policy digests of a new run: the request, the rules, the questions and the policy files."""
+    rules = []
+    for pattern in ("AGENTS.md", "CLAUDE.md", ".claude/rules/**/*.md", "docs/standards/**/*.md"):
+        for path in sorted(Path(root).glob(pattern)):
+            if path.is_file() and not path.is_symlink():
+                rules.append([path.relative_to(root).as_posix(), sha(_read_bytes(path))])
+    questions = specs.parse(specs.read_spec(root, state["spec_id"]))["open_questions"] if state.get("spec_id") else []
+    policy = [[p.relative_to(CORE).as_posix(), sha(p.read_bytes())]
+              for p in sorted([*(CORE / "policies").glob("*.json"), *(CORE / "skills" / "mediate-decisions").rglob("*")])
+              if p.is_file()]
+    version = json.loads((CORE / "manifest.json").read_text(encoding="utf-8"))["version"]
+    return {"brief": sha(json.dumps({"request": sha(state["request"].encode()), "rules": rules,
+                                     "questions": sorted(questions)}, sort_keys=True).encode()),
+            "policy": sha(json.dumps({"files": policy, "version": version}, sort_keys=True).encode())}
+
+
 def approve_spec(root, spec_id, digest_prefix, *, session_id, basis="command"):
     with _run_locked(root):
         return _approve_spec(root, spec_id, digest_prefix, session_id=session_id, basis=basis)
@@ -480,6 +540,8 @@ def _approve_spec(root, spec_id, digest_prefix, *, session_id, basis="command"):
     digest = specs.baseline_digest(specs.read_spec(root, spec_id))
     if len(digest_prefix) < 12 or not digest.startswith(digest_prefix):
         raise Refused(f"the digest does not match the current specification; it is {digest[:12]}")
+    if result["kind"] == "full" and (gap := review_gap(root, spec_id, digest)):
+        raise Refused(gap)
     record = _store_approval(root, {"type": "spec", "spec_id": spec_id, "digest": digest, "basis": basis,
                                     "session_id": session_id})
     if result["status"] == "Draft":
@@ -832,8 +894,11 @@ def _commit(root, state, digest):
 def open_launch(root, *, call_id, role, session_id, turn_id, transcript):
     state, digest = _active(root)
     if state:
+        inputs = launch_inputs(root, state, role)
+        if state["entry"] == "spec" and state.get("spec_id") and role in review.ROLES:
+            inputs = {**inputs, **(_fixed_basis(state) or _basis(root, state))}  # fixed at the first launch
         delivery.open_ticket(state, call_id=call_id, role=role, session_id=session_id, turn_id=turn_id,
-                             transcript=transcript, inputs=launch_inputs(root, state, role))
+                             transcript=transcript, inputs=inputs)
         save(root, state, digest)
 
 
@@ -935,11 +1000,38 @@ def _apply(root, state, ticket):
     return f"the {role} result was not recorded: {problem}"
 
 
+def _record_review(root, state, ticket, role, outcome, message):
+    """Write the ledger record of one review report. Return the reason when it cannot be recorded."""
+    text = specs.read_spec(root, state["spec_id"])
+    digest, kind = specs.baseline_digest(text), specs.parse(text)["kind"]
+    if kind != "full":
+        return "only a full specification has a review record"
+    asked = review.requested(list(_blocks(message)))
+    if asked is None:
+        return "the review mode is not valid; add " + review.SHAPE_HELP
+    fields = {}
+    if asked[0] == "delta":
+        try:
+            base, origin = review.delta_base(reviews(root), state["spec_id"], role, asked[1], digest)
+            need = review.closure(base["shape"], origin["shape"], review.shape(text))
+        except review.Gap as gap:
+            return "the delta review is refused, so a full review is needed: " + str(gap)
+        if set(need) - set(asked[2]):
+            return "the delta review does not cover " + ", ".join(sorted(set(need) - set(asked[2])))
+        fields = {"mode": "delta", "base": base["digest"], "origin": origin["digest"], "covered": asked[2]}
+    basis = _fixed_basis(state)
+    _store_review(root, review.make(spec_id=state["spec_id"], role=role, digest=digest, run=state["run_id"],
+                                    brief=basis["brief"], policy=basis["policy"], agent=ticket["agent"],
+                                    outcome=outcome, text=text, **fields))
+    return None
+
+
 def _record(root, state, ticket, role, message):
     launched_on = ticket["inputs"].get("content")
     content = snapshot(root, state) if launched_on is None else launched_on
     stale = launched_on is not None and launched_on != snapshot(root, state)
-    assessing = role in {"analyst", "architect"} and ticket["phase"] == "assess"
+    assessing = role in review.ROLES and ticket["phase"] in {"assess", *review.PHASES}
+    finalizing = assessing and state["entry"] == "spec" and ticket["phase"] in review.PHASES
     outcome = assessment_of(message) if assessing else None
     if assessing and outcome is None:
         return "it is not a valid assessment; end with " + ASSESSMENT_SHAPE
@@ -947,6 +1039,14 @@ def _record(root, state, ticket, role, message):
         current = reviewed_inputs(root, state)
         if current["spec"] is None or any(ticket["inputs"].get(k) != v for k, v in current.items()):
             return "the reviewed inputs changed, or no specification was attached when the role was launched"
+        basis = _fixed_basis(state) or {}
+        for key in ("brief", "policy"):
+            if (finalizing or key in ticket["inputs"]) and ticket["inputs"].get(key) != basis.get(key):
+                return f"the {key} digest of the launch is not the {key} digest of the run"
+    if finalizing:
+        problem = _record_review(root, state, ticket, role, outcome, message)
+        if problem:
+            return problem
     reviewing = role in delivery.REVIEW_ROLES
     superseded = reviewing and delivery.superseded(state, ticket)
     stale = stale or superseded
@@ -971,7 +1071,7 @@ def _record(root, state, ticket, role, message):
     state["roles"] = state["roles"] + [{"role": role, "phase": ticket["phase"], "agent_id": ticket["agent"],
                                         "ticket": ticket["call"], "at": now(),
                                         "content": sha(json.dumps(content, sort_keys=True).encode())}]
-    if assessing:
+    if assessing and not finalizing:
         old = state.get("assessments", {}).get(role)
         if old and old.get("digest") != sha(message.encode()):
             note(state, "replaced", role, ticket["call"], "a later accepted assessment", old.get("digest"))
@@ -1185,7 +1285,8 @@ def compare(root, relative):
                 and row.get("result") in {"consensus", "resolved"}):
             raise Refused("every question needs an id, a decision and the result consensus or resolved; "
                           "an open conflict is not recorded")
-    save(root, {**state, "comparison": {"reports": linked, "questions": [
+    save(root, {**state, "comparison": {"reports": linked, **(_fixed_basis(state) or {}),
+                                        "questions": [
         {"id": str(r["id"]), "result": r["result"], "decision": str(r["decision"])} for r in rows]}}, digest)
 
 
@@ -1198,6 +1299,14 @@ def reassess(root):
     note(state, "reassess", "orchestrator", "", "assessments and comparison are discarded")
     state = {k: v for k, v in state.items() if k not in {"assessments", "comparison", "tickets"}}
     save(root, {**state, "phase": "assess"}, digest)
+
+
+def _missing_review(root, state):
+    """A full specification needs a review of the current digest before approval (REQ-001)."""
+    text = specs.read_spec(root, state["spec_id"])
+    if specs.parse(text)["kind"] != "full":
+        return []
+    return review.coverage(reviews(root), state["spec_id"], specs.baseline_digest(text))
 
 
 def _missing_evidence(state):
@@ -1684,10 +1793,15 @@ def missing(root, state):
         if phase == "specify" and not need and not is_approved(root, state["spec_id"]):
             if not (entry == "task" and initial_request_covers(state["request"], result)):
                 need.append(_approve_line(root, state))
+    elif phase == "spec-review":
+        need += _missing_evidence(state)
+        if not state.get("spec_id"):
+            return need + [NO_SPEC]
+        need += _missing_review(root, state)
     elif phase == "approval":
         need += _missing_evidence(state) if entry == "spec" else []
         if not is_approved(root, state["spec_id"]):
-            need.append(_approve_line(root, state))
+            need += _missing_review(root, state) or [_approve_line(root, state)]
     elif phase == "diagnose":
         if "diagnosis" not in state:
             need.append("record the diagnosis with `ai-dev flow diagnose`")
@@ -1838,6 +1952,8 @@ def status(root):
               "roles_run": sorted({r["role"] for r in state["roles"]})}
     if "blocker" in state:
         result["blocker"] = state["blocker"]
+    if state["entry"] == "spec" and state["status"] == "active" and state.get("spec_id"):
+        result["review"] = _missing_review(root, state) or "both roles reviewed the current digest"
     if state["entry"] == "spec" and state["status"] == "active":
         result["assessments"] = {role: state["assessments"][role]["digest"][:12]
                                  for role in ("analyst", "architect") if valid_assessment(root, state, role)}

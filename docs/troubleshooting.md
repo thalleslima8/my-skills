@@ -67,6 +67,10 @@ name only. That is not a validation. `check` verifies the pin, the cache and the
 | `the control set changed outside the framework: ...` | A program or a person changed a hook file, the approvals store, the checkpoint, the branch or HEAD. Check the listed paths. Restore them, or type `/v2-resume reconcile` in the owner session to accept them. The framework does not accept them by itself |
 | `/v2-stop` or another command says `the checkpoint changed outside the framework` | Every write of the run state first checks that `session.json` is the one that the framework wrote. Check the file, then type `/v2-resume reconcile` in the owner session, then repeat the command |
 | `the ownership changed while this command ran` | Two sessions typed `/v2-resume` at the same time. One won. Type it again if you still want the run |
+| `the final candidate was not reviewed: the analyst has no review of the digest ...` | Run the `spec-review` phase, or the same launches in the `approval` phase: launch `v2-analyst` and `v2-architect` for the digest that `ai-dev flow status` prints. Each report ends with the assessment block. The approval waits for both |
+| `the delta review is refused, so a full review is needed: ...` | Read the reason. Report again without the delta block, or fix the missing identifiers named in the message |
+| `the brief digest of the launch is not the brief digest of the run` | The checkpoint changed outside the engine. The digests are fixed at the first specialist launch and are not read again from the files. Run `ai-dev flow reassess` or start a new run to compute them again. A rule change in the middle of a run is not detected |
+| `unknown phase in the checkpoint: spec-review` after a rollback | Release 2.0.1 does not know this phase. Return the run to a phase before it, or end the run with `/v2-stop abort`. See [Return to 2.0.0](migration.md#return-to-200) |
 | `$: unexpected field` after a rollback | See [Return to 2.0.0](migration.md#return-to-200) |
 
 ## Refused tool calls
