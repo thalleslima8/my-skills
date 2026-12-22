@@ -1,3 +1,12 @@
 # Decisions
 
-Status: Pending. Applicable proposals: PD-C07 PD-C10. See [initiative decision register](../../docs/v2/workflow-lifecycle/decisions.md). Record later decisions, authority, rationale and supersession here; this file is not an approval.
+Status: PD-C07 and PD-C10 are resolved in the specification as proposed by the Architect and become binding when the maintainer approves its digest. PD-C08 stays delegated. See the [initiative decision register](../../docs/v2/workflow-lifecycle/decisions.md). This file is not a specification approval.
+
+- DEC-005-01 (consolidated assessment of c8775f2, Analyst BLOCK with B1-B9, Architect BLOCK with B1-B6; all blocking findings applied in one batch): requirements are testable, the scope paths are narrowed and named, and the persistence, privacy, compatibility, order and capability rules are stated.
+- DEC-005-02 (conflict resolved, reversible, Architect): the Analyst proposed a typed command as the only way to answer; the Architect proposed the capture of prompts of the main session with asymmetric authority. The specification takes the second: a captured prompt may bind or restrict, and a waiver needs a typed command that extends `/v2-approve`. No new command is added (PD-C08).
+- DEC-005-03 (conflict resolved, reversible, Architect): the Analyst proposed a pointer to a new `cli` hook; the Architect proposed two new core modules (`continuity.py`, `decisions.py`) and named schemas. The specification takes the modules, so `workflow.py` does not grow further, and keeps `cli/ai_dev.py` for the typed decision only.
+- DEC-005-04 (Architect, reversible): the reproduction of EDGE-18 and the capability probe are slice S0 of the plan and evidence of the acceptance. They are not a condition of approval, because the fallback is safe whatever the cause is.
+- DEC-005-05 (PD-C07, pending the maintainer): sidecars, no field in `session.json`; archive key, order and recovery; keep every archive, never delete one automatically; excerpt and digest of an answer, no transcript; legacy runs resume with a visible gap.
+- DEC-005-06 (PD-C10, pending the maintainer): the contract in the resolutions of the specification. SendMessage stays denied; urgent freeze at the next tool call; deferrable delivery at a checkpoint with the sequential fallback; mandatory blocks acceptance; unknown capability means unsupported.
+- DEC-005-07 (accepted limit, shares the answer of C5): the sidecars are unsigned. A program that runs as the user can rewrite them (RR-002-1, RR-004-1).
+- Not blocking, routed to the plan or the backlog: the path-to-criterion mapping, the `status` view of lineage, a prune command, re-reading rule files per launch (BL-004-6), a capability matrix in the documentation, a two-process archive test.
