@@ -31,7 +31,7 @@ All 44 original acceptance criteria appear exactly once as primary criteria and 
 | D0 | Accepted 2026-12-21 | [decisions](decisions.md) |
 | C6-A | Closed 2026-12-21. Merged by PR #10 into the integration branch as `a301d2d2e70dd88cf6593b08533bd2d01c4aa20c`. 497 tests OK, 8 skipped; two independent reviews. No merge to `master`. | [evidence](../../../specs/009-exception-target-validation/evidence.md) |
 | C7 | Closed 2026-12-21. Spec 002 approved (framework baseline digest `8fcdfc0e5dd9`). Merged by PR #11 into the integration branch as `b3a6855f1e0b6084f1aae2537cf80a9d058d268d`. 552 tests OK, 8 skipped; NH-1 to NH-5 with real sessions; one independent review and one fix round. No merge to `master`. | [evidence](../../../specs/002-workflow-context-isolation/evidence.md) |
-| C1 | Specification approved (baseline digest `92c89b9637aa`), implemented and verified on `feature/c1-final-baseline-review`; independent review in progress | [spec](../../../specs/004-final-baseline-review/spec.md) |
+| C1 | Specification approved (baseline digest `92c89b9637aa`), implemented and verified on `feature/c1-final-baseline-review`; one independent review and one fix batch done; final targeted verification in progress | [spec](../../../specs/004-final-baseline-review/spec.md) |
 | C6-B, C3, C2, C4, C5 | Not started | — |
 
 ### Residual risks carried to integrated validation (C5, spec 008)

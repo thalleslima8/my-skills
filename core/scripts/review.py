@@ -143,17 +143,17 @@ def requested(message_blocks):
 
 def delta_base(records, spec_id, role, prefix, digest):
     """The base and the origin records of a delta review, or a Gap that requires a full review."""
-    def of(role_name, name):
-        return next((r for r in records if valid(r) and r["spec_id"] == spec_id and r["role"] == role_name
-                     and r["digest"] == name), None)
+    def of(role_name, name):  # the last record, as `coverage` reads it
+        return next((r for r in reversed(records) if valid(r) and r["spec_id"] == spec_id
+                     and r["role"] == role_name and r["digest"] == name), None)
     names = {r["digest"] for r in records if valid(r) and r["spec_id"] == spec_id and r["digest"].startswith(prefix)}
     if len(names) != 1:
         raise Gap("the base digest names no review of this specification, so a full review is needed")
     name = names.pop()
     if name == digest:
         raise Gap("the base and the target are the same digest")
-    if any(of(r, name) is None for r in ROLES):
-        raise Gap("the base was not reviewed by both roles, so a full review is needed")
+    if any(of(r, name) is None for r in ROLES) or coverage(records, spec_id, name):
+        raise Gap("the base was not reviewed by both roles in one run with one brief, so a full review is needed")
     base = of(role, name)
     origin = base if base["kind"] == "full" else of(role, base["origin"])
     if origin is None:

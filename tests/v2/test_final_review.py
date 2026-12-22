@@ -339,7 +339,7 @@ class DeltaTest(Flow):
 
 
 class BriefTest(Flow):
-    def test_the_brief_is_fixed_at_the_first_launch_and_a_changed_policy_rejects_a_report(self):
+    def test_the_brief_is_fixed_at_the_first_launch_and_reused(self):
         self.at_review()
         basis = {k: self.state()["comparison"][k] for k in ("brief", "policy")}
         self.reviewed(roles=("analyst",))

@@ -36,4 +36,5 @@ Disposable synthetic project built by `scratchpad/nh/setup_real.py` from the wor
 - The ledger and the digests prove that two launched agents delivered a report for the digest. They do not prove that a model reviewed well.
 - Concurrency of the ledger write relies on the approvals lock. It is tested with the existing thread-based approvals test, not with two processes.
 - The native runs are headless, on Windows, with one harness version. The NH-3 race is timing dependent. The run that is reported here is one run, with the ticket state shown above.
+- The brief and policy digests are fixed at the first specialist launch of a run and are not read again from the files. A rule change in the middle of a run is not detected; `ai-dev flow reassess` computes them again (an absorbed change cannot dodge the gate, because both records of a candidate must carry equal digests).
 - The delta closure adds every other requirement of the same section (DEC-004-09). A delta review therefore covers all requirements after any requirement change. This is conservative, not wrong.

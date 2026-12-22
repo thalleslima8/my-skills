@@ -19,3 +19,10 @@ Process rule from 2026-12-21: each epic has one independent review, one consolid
 | BL-002-6 | C7 | Put `.git/config` in the fingerprint when a stable list of its legitimate writers exists | review of spec 002 |
 | BL-002-7 | C7 | A launched role after a takeover: a clearer message to the new owner about pending launches | spec 002 plan |
 | BL-002-8 | C7 | A test of `gh` and `git` wrappers on PowerShell and `cmd` syntax beyond `-Command` and `/c` | review of spec 002 |
+| BL-004-1 | C1 | A review `outcome` of findings still satisfies the gate and serves as a delta base; decide whether a protected finding outside the closure stays blocking | review of spec 004 |
+| BL-004-2 | C1 | `Kind` is outside the baseline digest: a reduced specification approved at a digest that has every full section can change to full with no new review. Store the kind in the approval record | review of spec 004 |
+| BL-004-3 | C1 | The closure of a changed criterion does not add the other requirements of its section; decide one reading and test it | review of spec 004 |
+| BL-004-4 | C1 | A review record is written before the rest of `_record` and `save`; an error after it leaves a record for an unrecorded ticket (low impact) | review of spec 004 |
+| BL-004-5 | C1 | `docs/workflows.md` phase diagram still shows draft to approval (outside the scope paths of spec 004) | review of spec 004 |
+| BL-004-6 | C1 | A rule change in the middle of a run is not detected; `reassess` computes the digests again. Decide whether to read the files again at each launch | review of spec 004 |
+| BL-004-7 | C1 | A two-process test of the ledger write | spec 004 plan |

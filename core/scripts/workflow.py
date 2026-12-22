@@ -445,7 +445,13 @@ def _review_path(root):
 
 def reviews(root):
     path = _review_path(root)
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    except (OSError, ValueError):
+        raise Refused("the review ledger cannot be read; restore it or review the candidate again") from None
+    if not isinstance(rows, list):
+        raise Refused("the review ledger is not a list; restore it or review the candidate again")
+    return rows
 
 
 def _store_review(root, record):
@@ -464,7 +470,7 @@ def review_gap(root, spec_id, digest):
     """Why the candidate has no review of both roles, or None (REQ-001). Only a full specification needs one."""
     need = review.coverage(reviews(root), spec_id, digest)
     return ("the final candidate was not reviewed: " + "; ".join(need)
-            + ". Launch v2-analyst and v2-architect for this digest in the spec-review phase") if need else None
+            + ". Launch v2-analyst and v2-architect for this digest in the spec-review phase of a /v2-spec run") if need else None
 
 
 def _fixed_basis(state):
