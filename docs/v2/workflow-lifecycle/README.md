@@ -32,8 +32,9 @@ All 44 original acceptance criteria appear exactly once as primary criteria and 
 | C6-A | Closed 2026-12-21. Merged by PR #10 into the integration branch as `a301d2d2e70dd88cf6593b08533bd2d01c4aa20c`. 497 tests OK, 8 skipped; two independent reviews. No merge to `master`. | [evidence](../../../specs/009-exception-target-validation/evidence.md) |
 | C7 | Closed 2026-12-21. Spec 002 approved (framework baseline digest `8fcdfc0e5dd9`). Merged by PR #11 into the integration branch as `b3a6855f1e0b6084f1aae2537cf80a9d058d268d`. 552 tests OK, 8 skipped; NH-1 to NH-5 with real sessions; one independent review and one fix round. No merge to `master`. | [evidence](../../../specs/002-workflow-context-isolation/evidence.md) |
 | C1 | Closed 2026-12-22. Spec 004 approved (baseline digest `92c89b9637aa`). Merged by PR #12 into the integration branch as `65540af15e210801d86eefb877486caf356973ae`. 579 tests OK, 8 skipped; NH-1 to NH-3 with real sessions; one independent review and one fix batch. No merge to `master`. | [evidence](../../../specs/004-final-baseline-review/evidence.md) |
-| C3 | Specification ready for approval (spec 005, baseline digest `0d6b00c916b7`): one independent assessment, one consolidated batch and one targeted verification (both APPROVE) | [spec](../../../specs/005-execution-continuity/spec.md) |
-| C6-B, C2, C4, C5 | Not started | — |
+| C3 | Closed 2026-12-23. Spec 005 baseline digest `0d6b00c916b7`; the authentic approval record was not located in this session, so the approval is not verified. Merged by PR #13 into the integration branch as `c6816fa92a8472de2ca64f421f60e109a972ff01`. 609 tests OK, 8 skipped; NH-2 to NH-4 with real sessions, NH-1 shown through NH-2; one independent review and one fix batch. Three parts of MUST criteria were waived (DEC-005-14). No merge to `master`. | [evidence](../../../specs/005-execution-continuity/evidence.md) |
+| C2 | Specification ready for approval (spec 006, baseline digest `4e18f419ba75`): two independent assessments, one consolidated batch, one targeted verification and one extra correction with a final check (both APPROVE). D-1 and D-2 decided by the maintainer 2026-12-23; waits for the approval of the digest | [spec](../../../specs/006-review-convergence/spec.md) |
+| C6-B, C4, C5 | Not started | — |
 
 ### Residual risks carried to integrated validation (C5, spec 008)
 
@@ -71,6 +72,22 @@ Potentially blocking, carried to C5 (spec 008):
 - RR-004-5: the ledger write is tested with threads only (BL-004-7); GitHub CI and `tests/packaging/smoke.py` did not run (as RR-002-7).
 
 Non-blocking items are BL-004-1 to BL-004-7 in the [backlog](backlog.md).
+
+### Residual risks of C3 (spec 005)
+
+C5 (spec 008) classifies each item. A residual risk is not an implementation obligation by default.
+
+Mandatory verification, carried to C5:
+
+- RR-005-3: the native evidence is headless, on Windows, with one harness version. The NH-1 capability probe was shown only through the NH-2 runs. C5 repeats NH-1 to NH-4 together with the C7 and C1 runs (RR-002-5, RR-004-4).
+- RR-005-4: concurrency is tested with threads only, and GitHub CI and `tests/packaging/smoke.py` did not run (as RR-002-7).
+
+Residual risks subject to the acceptance policy: C5 implements the control or accepts the risk with a stated reason and the authority that the policy requires.
+
+- RR-005-1: the sidecars (`baseline.json`, the archive, the decision register, the evidence ledger) are unsigned. A program that runs as the user can rewrite them. It shares its answer with RR-002-1 and RR-004-1.
+- RR-005-2: three parts of MUST criteria were waived in the review of spec 005 (DEC-005-14): AC-021 (BL-005-6), AC-022 (BL-005-7) and the two-process and crash-injection test of AC-009 (BL-005-8).
+
+Optional improvements: BL-005-1 to BL-005-9 in the [backlog](backlog.md). They are not reopened.
 
 ## Delivery-oriented roadmap refinement
 
