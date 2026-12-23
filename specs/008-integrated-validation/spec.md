@@ -74,6 +74,12 @@ Given multiple review rounds
 When metrics are produced
 Then count actual recorded accepted/rejected events and human decisions without private logs or invented token consumption; mark unavailable measures unavailable
 
+## Test efficiency and productivity refinement (proposed)
+
+Include actual test-suite optimization in scope, not measurement alone. Profile the current suite (reported Windows baseline: 607 passing tests in 1,718 seconds; reproduce on a comparable revision/environment). Identify expensive and redundant integration setup; move isolated rule checks to unit tests where equivalent, reuse immutable fixtures/releases safely, and parallelize independent tests where isolation permits. Keep representative integration and native coverage and all mandatory gates. Establish a bounded improvement target after profiling, implement the highest-value changes, and compare before/after wall-clock timings under comparable conditions. Record coverage/contract equivalence, remaining bottlenecks and any limitations; do not claim a speedup without evidence. Start profiling before the final integrated validation where practical, without reopening completed epics.
+
+Extend REQ-018/AC-018 to report available delivery lead time, review rounds, human interventions, test wall time and token consumption where actually available. Evaluate focused feedback during development and reuse of equivalent final CI evidence. Prefer simple changes with measurable benefit; no new telemetry infrastructure solely for these metrics. Triage carried residual risks once: resolve release blockers, document explicitly accepted risks, and defer optional improvements without automatic successor obligations.
+
 ## Dependencies
 
 D0 discovery; final release requires C1–C4, C6, C7.

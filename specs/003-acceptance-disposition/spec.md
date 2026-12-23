@@ -107,6 +107,10 @@ Given concurrent approval, closure, amendment, resume or publication-readiness c
 When processed
 Then use atomic consistent context, reject stale or conflicting authority and never grant publication because of a closure-only disposition; include external enforcement limits in the report
 
+## Closure refinement (proposed)
+
+Prefer the smallest safe closure mechanism using existing C2/C3 records and transitions. Distinguish optional backlog items, accepted residual risks and unresolved mandatory acceptance. Do not turn every deferred item into a successor obligation. A blocked delivery may be reported and execution stopped without false acceptance or automatic restart; any closure-only exception remains subject to PD-C12 and cannot authorize publication. Validate the distinction using AC-029 and AC-032; preserve protected gates.
+
 ## Dependencies
 
 C6-A; approved C2/C3 contracts, coordinated with C4; PD-C12 explicit authorization.

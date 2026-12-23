@@ -8,6 +8,10 @@ Candidate release: v2.1.0, pending PD-C09.
 
 The 20 field observations expose gaps in review integrity, convergence, execution continuity, amendments, exception feedback, acceptance lifecycle and policy applicability. The current architecture and all approved mandatory controls remain in force until a specific change is approved. The goal is predictable, efficient workflow execution with sufficient, verifiable specifications and safe continuity, not perfection or unrestricted agent control.
 
+## Delivery-oriented direction
+
+Optimize the whole development loop for simplicity, speed and productivity, while preserving reliable delivery and existing mandatory protections. The approved specification is the delivery boundary, not a mandate to eliminate every conceivable gap. Deliver in spirals: complete a usable increment, learn from it, and prioritize optional improvements in later increments. The Orchestrator owns convergence and delivery decisions within delegated authority; specialists advise and verify independently. Prefer existing instructions and contracts over new runtime machinery; add deterministic enforcement only where an observable mandatory guarantee requires it. Measure actual delivery cost and improve the test feedback loop, not merely the number of controls.
+
 ## Initiative scope
 
 In: the eight draft specifications for seven epics indexed in README.md, their shared contracts, compatibility, diagnostics, measurement and integrated validation. The referenced discovery assessment distinguishes confirmed source behavior from hypotheses.
