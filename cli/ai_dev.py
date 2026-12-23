@@ -368,7 +368,8 @@ def terminal_confirmation():
 def pinned_modules(scripts, names):
     """Import host modules from the verified cache, apart from the CLI's own copies."""
     related = {"runtime", "engine", "reference_host", "simulator", "approvals", "runner", "usage",
-               "flowpolicy", "epics", "specs", "workflow", "guard", "delivery"}
+               "flowpolicy", "epics", "specs", "workflow", "guard", "delivery", "continuity", "decisions",
+               "review"}
     saved = {n: sys.modules.pop(n) for n in list(sys.modules) if n in related}
     sys.path.insert(0, str(scripts))
     try:
@@ -464,7 +465,8 @@ def run_hook(args):
     event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     root = project_root(args.root or Path(os.environ.get("CLAUDE_PROJECT_DIR") or event["cwd"]))
     if args.event == "prompt":
-        return prompt_hint(root, event)
+        hint = prompt_hint(root, event)
+        return hint or capture_decision(root, event)
     if args.event != "command" and not (root / SESSION).exists():
         return None  # no run: the framework does not restrict ordinary use
     cache = pinned_release(root)
@@ -484,6 +486,25 @@ def run_hook(args):
     if context is None:
         return None
     return {"hookSpecificOutput": {"hookEventName": "UserPromptExpansion", "additionalContext": context}}
+
+
+def capture_decision(root, event):
+    """While a specialist runs, a prompt of the main session is a human answer. A failure is shown, never silent."""
+    if not (root / SESSION).exists() or not str(event.get("prompt") or "").strip():
+        return None
+    try:
+        cache = pinned_release(root)
+        workflow, = pinned_modules(cache / "core/scripts", ("workflow",))
+        found = getattr(workflow, "capture_prompt", None)
+        did = found(root, session_id=str(event.get("session_id") or ""), prompt_id=str(event.get("prompt_id") or ""),
+                    text=str(event.get("prompt"))) if found else None
+    except (OSError, ValueError, KeyError) as error:
+        return {"systemMessage": "my-skills v2: the answer was not recorded as a decision: " + str(error)}
+    if not did:
+        return None
+    note = (f"my-skills v2: this answer is decision {did[:12]} while a specialist runs. Tell the user to set it with "
+            f"/v2-approve decision {did[:12]} urgent|deferrable|irrelevant if it is not mandatory and deferrable.")
+    return {"systemMessage": note, "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": note}}
 
 
 def prompt_hint(root, event):

@@ -10,3 +10,8 @@ Status: PD-C07 and PD-C10 are resolved in the specification as proposed by the A
 - DEC-005-06 (PD-C10, pending the maintainer): the contract in the resolutions of the specification. SendMessage stays denied; urgent freeze at the next tool call; deferrable delivery at a checkpoint with the sequential fallback; mandatory blocks acceptance; unknown capability means unsupported.
 - DEC-005-07 (accepted limit, shares the answer of C5): the sidecars are unsigned. A program that runs as the user can rewrite them (RR-002-1, RR-004-1).
 - Not blocking, routed to the plan or the backlog: the path-to-criterion mapping, the `status` view of lineage, a prune command, re-reading rule files per launch (BL-004-6), a capability matrix in the documentation, a two-process archive test.
+- DEC-005-08 (plan, reversible): a pending decision targets the roles that have an open ticket at receipt. The class is deferrable and the decision is mandatory until a typed command changes it.
+- DEC-005-09 (plan, reversible): the freeze denies every tool call of the role except the reads and the handback. The reads stay so that the role can finish and report.
+- DEC-005-10 (plan, reversible): the run id of a new run has a random part. Two starts in one second gave the same id, which would let the sidecars of a run look like those of its successor.
+- DEC-005-11 (plan, reversible): the evidence ledger has one record for each passed criterion of a review, derived at the gates. A path that changed makes the record stale; a changed criterion digest makes it stale.
+- DEC-005-12 (plan, reversible): `late` is recorded for an answer that is captured on a closed run; a typed disposition for a decision of a closed run is refused and recorded.

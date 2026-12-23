@@ -1,229 +1,71 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Evidence records of one run (.ai-dev-state/evidence.json)",
   "type": "object",
+  "additionalProperties": false,
   "required": [
     "version",
-    "revision",
-    "criteria",
-    "findings",
-    "isolated_tests_verified",
-    "full_review_verified",
-    "open_critical_decisions",
-    "must_exceptions",
-    "approvals"
+    "run_id",
+    "records"
   ],
   "properties": {
     "version": {
-      "const": 1,
-      "type": "integer"
+      "type": "integer",
+      "const": 1
     },
-    "revision": {
+    "run_id": {
       "type": "string",
-      "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+      "minLength": 1
     },
-    "criteria": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "id",
-          "status",
-          "references"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pass",
-              "fail",
-              "missing"
-            ]
-          },
-          "references": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "uniqueItems": true
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    "findings": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "id",
-          "severity",
-          "status",
-          "late"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "severity": {
-            "type": "string",
-            "enum": [
-              "critical",
-              "high",
-              "medium",
-              "low"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "open",
-              "closed"
-            ]
-          },
-          "late": {
-            "type": "boolean"
-          },
-          "level": {
-            "type": "string",
-            "enum": [
-              "must",
-              "should",
-              "may",
-              "advisory"
-            ]
-          },
-          "rule": {
-            "type": "string",
-            "minLength": 1
-          },
-          "deviation": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "accepted_by",
-              "reason"
-            ],
-            "properties": {
-              "accepted_by": {
-                "type": "string",
-                "const": "architect"
-              },
-              "reason": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    "isolated_tests_verified": {
-      "type": "boolean"
-    },
-    "full_review_verified": {
-      "type": "boolean"
-    },
-    "open_critical_decisions": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "minLength": 1
-      },
-      "uniqueItems": true
-    },
-    "must_exceptions": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "minLength": 1
-      },
-      "uniqueItems": true
-    },
-    "approvals": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "rule",
-          "decision",
-          "maintainer",
-          "repository",
-          "revision",
-          "reason",
-          "signature"
-        ],
-        "properties": {
-          "rule": {
-            "type": "string",
-            "minLength": 1
-          },
-          "decision": {
-            "type": "string",
-            "pattern": "^DA-[0-9]{3,}$"
-          },
-          "maintainer": {
-            "type": "string",
-            "minLength": 1
-          },
-          "repository": {
-            "type": "string",
-            "minLength": 1
-          },
-          "revision": {
-            "type": "string",
-            "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          },
-          "signature": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    "test_failures": {
+    "records": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "test",
-          "classification"
+          "id",
+          "kind",
+          "criterion",
+          "criterion_digest",
+          "paths",
+          "status",
+          "ticket"
         ],
         "properties": {
-          "test": {
+          "id": {
             "type": "string",
             "minLength": 1
           },
-          "classification": {
+          "kind": {
             "type": "string",
             "enum": [
-              "A",
-              "B",
-              "C"
+              "review"
             ]
           },
-          "decision": {
+          "criterion": {
             "type": "string",
-            "pattern": "^DA-[0-9]{3,}$"
+            "minLength": 1
           },
-          "resolved": {
-            "type": "boolean"
+          "criterion_digest": {
+            "type": "string",
+            "minLength": 1
+          },
+          "paths": {
+            "type": "object"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "stale",
+              "unknown"
+            ]
+          },
+          "ticket": {
+            "type": "string"
           }
         }
       }
     }
-  },
-  "additionalProperties": false
+  }
 }

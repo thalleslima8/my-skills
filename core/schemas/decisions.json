@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Register of human decisions of one run (.ai-dev-state/decisions.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "run_id",
+    "events"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "seq",
+          "at",
+          "decision",
+          "event"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "received",
+              "bound",
+              "delivered",
+              "acknowledged",
+              "applied",
+              "superseded",
+              "rejected",
+              "undeliverable",
+              "late",
+              "waived",
+              "classified",
+              "refused"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "session": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "baseline": {
+            "type": "string"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "urgent",
+              "deferrable",
+              "irrelevant"
+            ]
+          },
+          "mandatory": {
+            "type": "boolean"
+          },
+          "ticket": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "attempted": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

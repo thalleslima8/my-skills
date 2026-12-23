@@ -71,6 +71,12 @@ name only. That is not a validation. `check` verifies the pin, the cache and the
 | `the delta review is refused, so a full review is needed: ...` | Read the reason. Report again without the delta block, or fix the missing identifiers named in the message |
 | `the brief digest of the launch is not the brief digest of the run` | The checkpoint changed outside the engine. The digests are fixed at the first specialist launch and are not read again from the files. Run `ai-dev flow reassess` or start a new run to compute them again. A rule change in the middle of a run is not detected |
 | `unknown phase in the checkpoint: spec-review` after a rollback | Release 2.0.1 does not know this phase. Return the run to a phase before it, or end the run with `/v2-stop abort`. See [Return to 2.0.0](migration.md#return-to-200) |
+| `the governing specification changed: pinned ..., now ...` | The specification changed after the run pinned it, also if the new content was approved. Check the change, then type `/v2-resume reconcile` in the owner session |
+| `a mandatory human decision is pending (...)` | An answer was recorded while a specialist ran. Launch the role again with the decision in its brief, or type `/v2-approve decision <id> applied`, `waived` or `irrelevant` |
+| `a human decision applies to this role. Put it in the brief ...` | Launch the role again and include the printed decision id in its brief |
+| `an urgent human decision applies to this role` | The role is frozen at its next tool call. Hand back its report, then launch it again with the decision in the brief |
+| `the run is closed: the decision is late` | A decision for a finished run changes nothing. Start the work again, then type the decision again |
+| `the archive ... differs from its manifest` or `decisions.json is not valid` | A file in `.ai-dev-state/` changed outside the framework. The framework does not replace it. Restore it from the archive, or stop the run |
 | `$: unexpected field` after a rollback | See [Return to 2.0.0](migration.md#return-to-200) |
 
 ## Refused tool calls
