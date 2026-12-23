@@ -1,3 +1,11 @@
 # Decisions
 
-Status: Pending. Applicable proposals: PD-C04 PD-C06 PD-C10. See [initiative decision register](../../docs/v2/workflow-lifecycle/decisions.md). Record later decisions, authority, rationale and supersession here; this file is not an approval.
+Status: PD-C04 and PD-C06 are proposed in the specification and become binding when the maintainer approves its digest. See the [initiative decision register](../../docs/v2/workflow-lifecycle/decisions.md). This file is not a specification approval. PD-C10 was resolved with spec 005.
+
+- DEC-006-01 (consolidated assessment of candidate `f0f5924d42ad`, Analyst BLOCK with F-1 to F-4, Architect BLOCK with B1 to B3; all blocking findings applied in one batch, candidate `74cbe09e937f`); one extra correction after the targeted verification (Analyst F-1: `advance` still presents the approval line; Architect F-1, F-2: `reassess` and `compare` carry and merge the records, closure by the raising role), candidate `4e18f419ba75`: the round boundary and the per-digest count; "blocking" is exactly "protected"; the typed approval does not close a protected finding; the owner comes from a closed category list; findings come from the accepted specialist report, not from a `compare` file; the records live in a free object that `compare` merges and `reassess` keeps; no persistent blocker for a specification round.
+- DEC-006-02 (Architect, reversible): the spec-review round uses `limits.review_fix`, because a `spec` run has no implement phase and the counter is otherwise unused there. No new counter, so `session.json` does not change.
+- DEC-006-03 (Architect, reversible): the history cap, `superseded_by` and the record of the lower severity view are cut. The earlier row stays unchanged and the new row names it; the higher severity stays.
+- DEC-006-04 (Architect, reversible): delivery is verified by scenarios. The only pre-authorized code change there is the text of the `_count` blocker.
+- DEC-006-05 (conflict resolved, Architect): the Analyst asked that approval record the open findings in a new field; the Architect asked for no gate. The specification lists them in the approval line and `status` and writes no field.
+- Not blocking, routed to the plan: the form and the precondition of the `compare` extension, the printed form in `status`, the refusal wording.
+- DEC-006-07 (maintainer, 2026-12-23): D-1 and D-2 are approved as in the initiative register, with the clarifications there. They need no change of the specification text; the digest stays `4e18f419ba75`.

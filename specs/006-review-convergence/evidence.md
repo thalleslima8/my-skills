@@ -1,3 +1,12 @@
-# Evidence
+# Evidence: spec 006, review convergence
 
-Status: Not validated. Source analysis S2, S6–S10 is linked in [discovery](../../docs/v2/workflow-lifecycle/discovery.md). Baseline: e2f23a6de22dcd133db0ffe60458daa290b74951. No implementation test, independent review or native runtime reproduction is claimed. Record exact candidate revision, criteria, commands/results and limitations when evidence exists.
+Status: specification stage only. No implementation exists.
+
+| Step | Candidate digest | Result |
+| --- | --- | --- |
+| Independent assessment (Analyst, Architect, same brief) | `f0f5924d42ad` | Both BLOCK: Analyst F-1 to F-4, Architect B1 to B3 |
+| Consolidated batch and targeted verification | `74cbe09e937f` | Analyst BLOCK (F-1), Architect BLOCK (F-1, F-2) |
+| One extra correction and final check | `4e18f419ba75` | Both APPROVE, no blocking finding |
+
+Structural check (`specs.parse`): no error. Decisions: [decisions.md](decisions.md).
+Protocol budget used: one assessment, one batch, one verification, one extra round. Not exceeded.
