@@ -92,6 +92,10 @@ Given an unverified technical hypothesis
 When drafting
 Then record its evidence grade and route a material spike; do not represent it as reproduced or silently widen scope
 
+## Delivery convergence refinement (proposed)
+
+Extend REQ-004 and AC-004 to implementation review and PR feedback, not only specification refinement. The Orchestrator shall classify findings against approved scope, evidence, regressions and material risk, arbitrate disagreements within delegated authority, and close the run when applicable delivery gates and definition of done are satisfied. Default to one broad review, one consolidated correction batch and targeted verification; an exhausted budget with genuine blockers yields a consolidated NO-GO and bounded human decision, not automatic restart. New material evidence remains actionable. Optional findings are deferred or discarded, not mandatory edits. Extend REQ-013/AC-013 to reversible delivery decisions and REQ-014/AC-014 to hypotheses raised during implementation. Verify these behaviors with representative scenarios, including conflicting external PR feedback, optional-only findings and a genuine blocker. Prefer existing agent instructions and workflow limits; justify any new deterministic mechanism. Use risk-proportionate review and test depth without bypassing mandatory gates.
+
 ## Dependencies
 
 D0; C1 review manifest; coordinate C3 decision model.
