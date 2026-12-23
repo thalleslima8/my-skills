@@ -106,7 +106,7 @@ def reconcile_pin(root, state, text, approval_id, *, by, at):
 # Evidence ledger (REQ-015) ----------------------------------------------------
 
 def read_evidence(root, state):
-    return read(root, "evidence.json", "evidence", state["run_id"]) or {
+    return read(root, "evidence.json", "evidence-ledger", state["run_id"]) or {
         "version": 1, "run_id": state["run_id"], "records": []}
 
 
@@ -129,22 +129,22 @@ def refresh_evidence(root, state, text, snapshot_now):
             ledger["records"].append(record)
             added = True
     if added:
-        write(root, "evidence.json", "evidence", ledger)
+        write(root, "evidence.json", "evidence-ledger", ledger)
     return ledger
 
 
 def mark_stale(root, state, changed):
-    ledger = read(root, "evidence.json", "evidence", state["run_id"])
+    ledger = read(root, "evidence.json", "evidence-ledger", state["run_id"])
     if not ledger:
         return
     for record in ledger["records"]:
         if record["criterion"] in changed and record["status"] == "valid":
             record["status"] = "stale"
-    write(root, "evidence.json", "evidence", ledger)
+    write(root, "evidence.json", "evidence-ledger", ledger)
 
 
 def stale_records(root, state):
-    ledger = read(root, "evidence.json", "evidence", state["run_id"])
+    ledger = read(root, "evidence.json", "evidence-ledger", state["run_id"])
     return sorted({r["criterion"] for r in ledger["records"] if r["status"] == "stale"}) if ledger else []
 
 
@@ -162,7 +162,7 @@ def carry(record, text, snapshot_now, *, verified):
 
 # Archive and lineage (REQ-009) -------------------------------------------------
 
-SIDECARS = (("owner.json", None), ("baseline.json", "baseline"), ("evidence.json", "evidence"),
+SIDECARS = (("owner.json", None), ("baseline.json", "baseline"), ("evidence.json", "evidence-ledger"),
             ("decisions.json", "decisions"))
 
 

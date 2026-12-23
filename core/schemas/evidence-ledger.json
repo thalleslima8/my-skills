@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Evidence records of one run (.ai-dev-state/evidence.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "run_id",
+    "records"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "criterion",
+          "criterion_digest",
+          "paths",
+          "status",
+          "ticket"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "review"
+            ]
+          },
+          "criterion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "criterion_digest": {
+            "type": "string",
+            "minLength": 1
+          },
+          "paths": {
+            "type": "object"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "stale",
+              "unknown"
+            ]
+          },
+          "ticket": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

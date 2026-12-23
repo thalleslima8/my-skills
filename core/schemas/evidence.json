@@ -1,71 +1,229 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Evidence records of one run (.ai-dev-state/evidence.json)",
   "type": "object",
-  "additionalProperties": false,
   "required": [
     "version",
-    "run_id",
-    "records"
+    "revision",
+    "criteria",
+    "findings",
+    "isolated_tests_verified",
+    "full_review_verified",
+    "open_critical_decisions",
+    "must_exceptions",
+    "approvals"
   ],
   "properties": {
     "version": {
-      "type": "integer",
-      "const": 1
+      "const": 1,
+      "type": "integer"
     },
-    "run_id": {
+    "revision": {
       "type": "string",
-      "minLength": 1
+      "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
     },
-    "records": {
+    "criteria": {
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "id",
-          "kind",
-          "criterion",
-          "criterion_digest",
-          "paths",
           "status",
-          "ticket"
+          "references"
         ],
         "properties": {
           "id": {
             "type": "string",
             "minLength": 1
           },
-          "kind": {
+          "status": {
             "type": "string",
             "enum": [
-              "review"
+              "pass",
+              "fail",
+              "missing"
             ]
           },
-          "criterion": {
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "severity",
+          "status",
+          "late"
+        ],
+        "properties": {
+          "id": {
             "type": "string",
             "minLength": 1
           },
-          "criterion_digest": {
+          "severity": {
             "type": "string",
-            "minLength": 1
-          },
-          "paths": {
-            "type": "object"
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
           },
           "status": {
             "type": "string",
             "enum": [
-              "valid",
-              "stale",
-              "unknown"
+              "open",
+              "closed"
             ]
           },
-          "ticket": {
-            "type": "string"
+          "late": {
+            "type": "boolean"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "must",
+              "should",
+              "may",
+              "advisory"
+            ]
+          },
+          "rule": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deviation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accepted_by",
+              "reason"
+            ],
+            "properties": {
+              "accepted_by": {
+                "type": "string",
+                "const": "architect"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "isolated_tests_verified": {
+      "type": "boolean"
+    },
+    "full_review_verified": {
+      "type": "boolean"
+    },
+    "open_critical_decisions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "must_exceptions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "approvals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rule",
+          "decision",
+          "maintainer",
+          "repository",
+          "revision",
+          "reason",
+          "signature"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision": {
+            "type": "string",
+            "pattern": "^DA-[0-9]{3,}$"
+          },
+          "maintainer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "repository": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "test_failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "test",
+          "classification"
+        ],
+        "properties": {
+          "test": {
+            "type": "string",
+            "minLength": 1
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "decision": {
+            "type": "string",
+            "pattern": "^DA-[0-9]{3,}$"
+          },
+          "resolved": {
+            "type": "boolean"
           }
         }
       }
     }
-  }
+  },
+  "additionalProperties": false
 }
