@@ -37,6 +37,16 @@ v2, after the tag `v2.1.0` exists. The CLI and the schemas do not change.
   engine computes. Approvals before this change stay valid and are not shown as reviewed. A run in the
   `spec-review` phase fails closed in 2.0.1. The ledger detects a change. It does not prevent one.
 
+- Execution continuity (spec 005). The governing specification is pinned in `.ai-dev-state/baseline.json`, and a
+  change blocks the gates until `/v2-resume reconcile`, with or without an owner file. A terminal run is archived
+  once, with a lineage entry, before a new run starts. `/v2-resume adopt <archive>` classifies prior work as
+  reusable, impacted, pending or unrelated and sets the original base, with no file change. Evidence records
+  depend on the digest of each criterion. A register of human decisions (`decisions.json`) records an answer
+  that arrives while a specialist runs, keeps receipt, delivery, acknowledgement and application as separate
+  states, freezes an urgent decision at the next tool call of the role and blocks a report while a mandatory
+  decision is not acknowledged. `/v2-approve decision <id> <class|waived|applied>` sets it. The files are not
+  signed. The interruption of a running tool and a message to a running subagent are unsupported.
+
 ### Renamed
 
 - v1 `workflow` plugin: `/architect` and the `architect` agent are the canonical names. `/arquiteto` and

@@ -107,6 +107,12 @@ def pre_tool(root, event):
     role = event.get("agent_type")
     if workflow.context_of(root, state, event) == "foreign":
         return foreign_pre_tool(root, state, event)
+    if role and tool != HANDBACK_TOOL and tool not in READ_TOOLS:
+        waiting = workflow.frozen(root, state, role.removeprefix("v2-"))
+        if waiting:
+            return deny("an urgent human decision applies to this role (" + ", ".join(w[:12] for w in waiting)
+                        + "): its writes are frozen until it is acknowledged. Hand back the report; the orchestrator "
+                        "launches the role again with the decision in the brief")
     if tool in READ_TOOLS:
         try:
             reason = read_reason(root, tool, data)
@@ -128,7 +134,12 @@ def pre_tool(root, event):
                 reason += local_work_help(root, state, event)
         elif tool in AGENT_TOOLS:
             reason = agent_reason(state, role, data)
+            carried = []
             if reason is None:
+                reason, carried = workflow.brief_decisions(root, state, str(data.get("subagent_type")).removeprefix("v2-"),
+                                                           str(data.get("prompt") or ""))
+            if reason is None:
+                workflow.decisions_delivered(root, carried, event.get("tool_use_id"))
                 workflow.open_launch(root, call_id=event.get("tool_use_id"),
                                      role=str(data.get("subagent_type")).removeprefix("v2-"),
                                      session_id=event.get("session_id"), turn_id=event.get("prompt_id"),
@@ -938,14 +949,23 @@ def command(root, event):
             record = workflow.approve_exception(root, words[1], " ".join(words[2:]), session_id=session)
             return (f"The user approved an exception for rule {words[1]} on the current content. "
                     f"It covers: {', '.join(record['targets'])}.")
+        if words[:1] == ["decision"] and len(words) == 3:
+            result = workflow.decide(root, words[1], words[2], session_id=session, typed=typed)
+            return f"The user set decision {words[1]} to {words[2]}. Its state is {result}."
         if len(words) == 2:
             workflow.approve_spec(root, words[0], words[1], session_id=session)
             return (f"The user approved specification {words[0]} (baseline {words[1]}). "
                     "Run `ai-dev flow status`.")
-        raise workflow.Refused("use /v2-approve <spec-id> <digest> or /v2-approve exception <rule> <reason>")
+        raise workflow.Refused("use /v2-approve <spec-id> <digest>, /v2-approve exception <rule> <reason> or "
+                               "/v2-approve decision <id> <urgent|deferrable|irrelevant|waived|applied>")
     if name == "stop":
         workflow.suspend(root, abort=words[:1] == ["abort"])
         return "The run is stopped. Its checkpoint and counters are kept."
+    if name == "resume" and words[:1] == ["adopt"] and len(words) == 2:
+        found = workflow.adopt(root, words[1], session_id=session, typed=typed)
+        rows = "; ".join(f"{k} {len(v)}" for k, v in found["paths"].items())
+        return (f"Adopted the work of archive {found['archive']}: base {found['base_revision'][:12]}; {rows}. "
+                "No file was changed and no evidence was promoted.")
     if name == "resume":
         observed = owner["revision"] if owner else None
         reconcile = words[:1] == ["reconcile"]

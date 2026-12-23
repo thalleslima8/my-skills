@@ -188,6 +188,27 @@ What this gives and what it does not give:
 - A small change after a full review can use a delta review. The engine computes the identifiers that the
   report shall cover, and it requires a full review when any doubt remains.
 
+## Execution continuity and human decisions
+
+Spec 005 adds files in `.ai-dev-state/`: `baseline.json` (the pinned governing specification), `lineage.json` and
+`archive/<key>/` (terminal runs), `evidence.json` and `decisions.json` (the register of human decisions). The
+state of a run in `session.json` does not change.
+
+- **Not signed.** The engine writes them. A program that runs as your user can rewrite them, as it can the
+  approvals store and the review ledger. This is the limit of RR-002-1 and RR-004-1, and C5 decides it.
+- **Pinned baseline.** A change of the governing specification blocks the gates, with or without an owner file,
+  also when the new content was approved. `/v2-resume reconcile` accepts it and records both digests.
+- **Archive.** A terminal run is archived once, by the run id and the digest of its checkpoint, before a new run
+  starts. Nothing is deleted automatically. The archive keeps no prompt or transcript.
+- **Decisions.** While a specialist runs, a prompt of the owner session is recorded as a decision: the digest and
+  an excerpt of 1000 characters at most, after the redaction of secrets. A prompt may bind or restrict a decision
+  (urgent, deferrable). A waiver of a mandatory decision needs a typed `/v2-approve decision <id> waived`.
+- **What is enforced.** An urgent decision denies the tool calls of the affected role at its next call. Delivery
+  happens at a launch brief, a handback or a stop gate. A report is not accepted while a mandatory decision that
+  applies to the role is not acknowledged.
+- **What is not enforced.** A running tool call is not cancelled, a subagent that makes no tool call is not
+  reached, and `SendMessage` stays denied. `ai-dev flow status` lists these capabilities.
+
 ## Approval records
 
 `/v2-approve` is recorded when the harness reports a command that you typed. The record is **not signed and

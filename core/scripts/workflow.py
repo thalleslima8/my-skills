@@ -18,6 +18,8 @@ import secrets
 import shutil
 import subprocess
 
+import continuity
+import decisions
 import delivery
 import flowpolicy
 import review
@@ -308,8 +310,35 @@ def _head_moved(root, fingerprint):
     return "HEAD"
 
 
+def _approval_id(root, spec_id):
+    digest = specs.baseline_digest(specs.read_spec(root, spec_id))
+    return next((a["id"] for a in reversed(approvals(root))
+                 if a["type"] == "spec" and a["spec_id"] == spec_id and a["digest"] == digest), "")
+
+
+def _pinned(root, state):
+    """The governing baseline of an approved specification is pinned apart from the owner file (REQ-008)."""
+    if not state.get("spec_id") or state["entry"] == "spec":
+        return
+    try:
+        text = specs.read_spec(root, state["spec_id"])
+        pin = continuity.read_pin(root, state)
+    except (OSError, ValueError) as error:
+        raise Refused(f"the pinned baseline cannot be read: {error}") from None
+    if pin is None:
+        if is_approved(root, state["spec_id"]):
+            continuity.write_pin(root, state, text, _approval_id(root, state["spec_id"]), late=True)
+        return
+    moved = continuity.pin_drift(root, state, text)
+    if moved:
+        raise Refused(f"the governing specification changed: pinned {moved[0][:12]}, now {moved[1][:12]}, "
+                      "also if the new content was approved. " + DRIFT_HELP)
+    continuity.refresh_evidence(root, state, text, snapshot(root, state))
+
+
 def require_clean(root, state):
     """Refuse a gate while the control set differs from what the framework last wrote."""
+    _pinned(root, state)
     owner = read_owner(root, state["run_id"])
     if not owner:
         return
@@ -518,6 +547,8 @@ def _note_approval(root, spec_id=None):
     if not state or state["status"] not in {"active", "suspended"}:
         return
     parts = {"approvals": _approvals_digest(root)}
+    if spec_id and spec_id == state.get("spec_id") and state["entry"] != "spec" and not continuity.read_pin(root, state):
+        continuity.write_pin(root, state, specs.read_spec(root, spec_id), _approval_id(root, spec_id))
     if spec_id and spec_id == state.get("spec_id"):
         parts["spec"] = {**(read_owner(root, state["run_id"]) or {"fingerprint": {}})["fingerprint"].get("spec", {}),
                          **_spec_baselines(root, state)}
@@ -688,7 +719,7 @@ def start(root, entry, argument, *, session_id, typed=False):
         base = git(root, "merge-base", word, "HEAD").strip()
     elif not argument and entry != "review":
         raise Refused(f"/v2-{entry} needs {definitions()[entry]['argument']}")
-    state = {"version": 1, "run_id": entry + "-" + sha(f"{now()} {session_id} {argument}".encode())[:10],
+    state = {"version": 1, "run_id": entry + "-" + sha(f"{now()} {session_id} {argument} {secrets.token_hex(4)}".encode())[:10],
              "entry": entry, "status": "active", "phase": definitions()[entry]["phases"][0]["id"],
              "request": argument, "branch": current_branch(root), "base_revision": base,
              "start_files": {} if entry == "review" else changed_files(root, base),
@@ -703,9 +734,15 @@ def start(root, entry, argument, *, session_id, typed=False):
                           + specs.baseline_digest(specs.read_spec(root, spec_id))[:12])
         state["spec_id"] = spec_id
         _settle(root, spec_id)
+    try:
+        continuity.archive(root)  # the predecessor and its lineage exist before the successor is written
+    except continuity.Gap as error:
+        raise Refused(str(error)) from None
     new = save(root, state, digest)
     if typed and session_id:
         _bind(root, state, new, session_id, "start")
+    if state.get("spec_id") and entry != "spec" and is_approved(root, state["spec_id"]):
+        continuity.write_pin(root, state, specs.read_spec(root, state["spec_id"]), _approval_id(root, state["spec_id"]))
     return state
 
 
@@ -745,10 +782,19 @@ def resume(root, *, session_id="", typed=False, observed_revision=None, reconcil
     if owner and binding and observed_revision is not None and observed_revision != owner["revision"]:
         raise Refused("the ownership changed while this command ran; type /v2-resume again if you still want it")
     changed = drift_of(root, state, owner) if owner else []
+    moved = None
+    if state.get("spec_id") and state["entry"] != "spec":
+        moved = continuity.pin_drift(root, state, specs.read_spec(root, state["spec_id"]))
+        if moved and not reconcile:
+            raise Refused(f"the governing specification changed: pinned {moved[0][:12]}, now {moved[1][:12]}. "
+                          + DRIFT_HELP)
     if changed and not reconcile:
         raise Refused("the control set changed outside the framework: " + ", ".join(changed[:12])
                       + (" and more" if len(changed) > 12 else "") + ". " + DRIFT_HELP)
     state = {**state, "status": "active"}
+    if moved and reconcile:
+        continuity.reconcile_pin(root, state, specs.read_spec(root, state["spec_id"]),
+                                 _approval_id(root, state["spec_id"]), by=session_id, at=now())
     if changed or (reconcile and not owner):
         new = save(root, state, digest, rebaseline=True)
         if owner:
@@ -794,6 +840,183 @@ def branch(root):
     save(root, {**state, "branch": name}, digest)
     _note_components(root, state, branch=name, head=head(root))
     return name
+
+
+# Adoption of prior work and human decisions (spec 005) ----------------------------
+
+def _governing_digest(root, state):
+    return specs.baseline_digest(specs.read_spec(root, state["spec_id"])) if state.get("spec_id") else ""
+
+
+@transaction
+def adopt(root, prefix, *, session_id, typed):
+    """Classify the work of an archived run and set its original base. Writes no product file and promotes no evidence."""
+    state, digest = require(root)
+    if not (typed and session_id):
+        raise Refused("adoption is a typed command of the owner session: /v2-resume adopt <archive>")
+    owner = read_owner(root, state["run_id"])
+    if owner and owner["owner"]["session_id"] != session_id:
+        raise Refused("adoption belongs to the owner session of the run")
+    if not state.get("spec_id"):
+        raise Refused("adoption needs the specification of the new run: attach it first")
+    require_clean(root, state)
+    keys = [e["key"] for e in continuity.read_lineage(root)["entries"] if len(prefix) >= 8 and e["key"].startswith(prefix)]
+    if len(keys) != 1:
+        raise Refused("name one archived run by at least 8 characters of its key (see lineage.json)")
+    try:
+        old = continuity.read_archived(root, keys[0], "session.json")
+        evidence = continuity.read_archived(root, keys[0], "evidence.json") or {"records": []}
+    except continuity.Gap as error:
+        raise Refused(str(error)) from None
+    base = old["base_revision"]
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", str(base)):
+        raise Refused("the archived base revision is not an object id")
+    if git(root, "merge-base", "--is-ancestor", base, "HEAD", check=False) is None:
+        raise Refused("the original base revision is not in the current history")
+    text = specs.read_spec(root, state["spec_id"])
+    now_files = changed_files(root, base)
+    current = continuity.criteria(text)
+    known = {}
+    for record in evidence["records"]:
+        changed = current.get(record["criterion"]) != record["criterion_digest"]
+        for path, value in record["paths"].items():
+            row = known.setdefault(path, {"digest": value, "changed_criteria": []})
+            if changed:
+                row["changed_criteria"].append(record["criterion"])
+    rows = continuity.classify(now_files, load_spec(root, state)["scope_paths"], known, now_files, scope_match)
+    status = {r["id"]: continuity.carry(r, text, now_files, verified=True) for r in evidence["records"]}
+    lineage = continuity.read_lineage(root)
+    for entry in lineage["entries"]:
+        if entry["key"] == keys[0]:
+            entry["adopted"] = sorted(set(entry.get("adopted", [])) | {state["run_id"]})
+    continuity.write(root, "lineage.json", "lineage", lineage)
+    save(root, {**state, "base_revision": base}, digest)
+    return {"archive": keys[0], "base_revision": base, "paths": rows, "evidence": status}
+
+
+def _targets(state):
+    return sorted({t["role"] for t in delivery.tickets(state) if t["status"] == "open"})
+
+
+@transaction
+def capture_prompt(root, *, session_id, prompt_id, text):
+    """UserPromptSubmit of the main session while a specialist runs: record the answer once (AC-019)."""
+    state, _ = load(root)
+    if not state or not (text or "").strip() or text.lstrip().startswith("/v2-"):
+        return None
+    if context_of(root, state, {"session_id": session_id}) == "foreign":
+        return None
+    closed = state["status"] in {"completed", "aborted"}
+    if state["status"] != "active" and not closed:
+        return None
+    roles = [] if closed else _targets(state)
+    if not roles and not closed:
+        return None
+    try:  # an answer after the closure is `late` and changes no closed run (AC-020)
+        did, new = decisions.capture(root, state["run_id"], session_id=session_id, prompt_id=prompt_id or "",
+                                     text=text, source="prompt", baseline=_governing_digest(root, state),
+                                     targets=roles, closed=closed)
+    except continuity.Gap as error:
+        raise Refused(str(error)) from None
+    return did if new else None
+
+
+@transaction
+def decide(root, prefix, disposition, *, session_id, typed):
+    """`/v2-approve decision <id> <urgent|deferrable|irrelevant|waived|applied>`."""
+    state, _ = load(root)
+    if not state:
+        raise Refused("there is no run")
+    register = decisions.load(root, state["run_id"])
+    did = decisions.find(register, prefix)
+    if not did:
+        raise Refused("name one decision by at least 8 characters of its id (`ai-dev flow status` lists them)")
+    source = "typed" if typed and session_id else "prompt"
+    try:
+        if state["status"] in {"completed", "aborted"}:
+            decisions.refuse(root, state["run_id"], did, disposition,
+                             "the run is closed: the decision is late and changes nothing; reopen the work first")
+        elif disposition in decisions.CLASSES:
+            decisions.classify(root, state["run_id"], did, disposition, source=source)
+        elif disposition in {"waived", "applied"}:
+            decisions.transition(root, state["run_id"], did, disposition, source=source, reason="typed disposition")
+        else:
+            raise Refused("the disposition is urgent, deferrable, irrelevant, waived or applied")
+    except continuity.Gap as error:
+        raise Refused(str(error)) from None
+    return decisions.state_of(decisions.load(root, state["run_id"]), did)
+
+
+def frozen(root, state, role):
+    """The urgent decisions that freeze a role until it acknowledges them (REQ-021)."""
+    try:
+        return decisions.urgent(decisions.load(root, state["run_id"]), role)
+    except continuity.Gap:
+        return ["register"]  # an unreadable register fails closed for the affected role
+
+
+def brief_decisions(root, state, role, prompt):
+    """What a launch brief of `role` shall carry. Return (missing text or None, ids to mark delivered)."""
+    try:
+        register = decisions.load(root, state["run_id"])
+    except continuity.Gap as error:
+        return str(error), []
+    rows = decisions.deliverable(register, role) + [
+        (d, decisions.info_of(register, d)) for d in decisions.urgent(register, role)
+        if decisions.state_of(register, d) in {"bound", "undeliverable", "delivered"}]
+    missing_rows = [(d, i) for d, i in dict(rows).items() if d[:12] not in prompt]
+    if missing_rows:
+        return ("a human decision applies to this role. Put it in the brief with its id, then launch again: "
+                + "; ".join(f"{d[:12]} (digest {i['digest'][:12]}): {i['excerpt'][:300]}" for d, i in missing_rows),
+                [])
+    return None, [d for d, _ in dict(rows).items() if decisions.state_of(register, d) != "delivered"]
+
+
+@transaction
+def decisions_delivered(root, ids, call_id):
+    state, _ = _active(root)
+    if not state:
+        return
+    for did in ids:
+        decisions.transition(root, state["run_id"], did, "delivered", ticket=call_id or "")
+
+
+def _decision_gate(root, state, ticket, role, message):
+    """Acknowledge decisions that the report names, then refuse a report while one still waits (REQ-020)."""
+    try:
+        register = decisions.load(root, state["run_id"])
+        for value in _blocks(message):
+            ack = value.get("decision_ack")
+            if not isinstance(ack, dict):
+                continue
+            did = decisions.find(register, str(ack.get("id") or ""))
+            info = decisions.info_of(register, did) if did else None
+            given = str(ack.get("digest") or "!")
+            sent = [e for e in decisions.events_of(register, did) if e["event"] == "delivered"]
+            if not did or role not in info["targets"] or len(given) < 12 or not info["digest"].startswith(given) \
+                    or decisions.state_of(register, did) != "delivered" \
+                    or (sent and sent[-1].get("ticket") and sent[-1]["ticket"] != ticket["call"]):
+                continue
+            decisions.transition(root, state["run_id"], did, "acknowledged", ticket=ticket["call"])
+            register = decisions.load(root, state["run_id"])
+        waiting = [d for d, _ in decisions.pending(register, role) if decisions.state_of(register, d) != "acknowledged"]
+    except continuity.Gap as error:
+        return str(error)
+    if waiting:
+        return ("a mandatory decision applies to this role and is not acknowledged: "
+                + ", ".join(d[:12] for d in waiting) + ". Launch the role again with the decision in the brief")
+    return None
+
+
+def _decisions_applied(root, state, ticket):
+    register = decisions.load(root, state["run_id"])
+    for did in dict.fromkeys(e["decision"] for e in register["events"]):
+        events = decisions.events_of(register, did)
+        acked = [e for e in events if e["event"] == "acknowledged"]
+        # applied needs a later accepted record of a targeted role, never the report that acknowledged (AC-019)
+        if decisions.state_of(register, did) == "acknowledged" and acked and acked[-1].get("ticket") != ticket["call"] \
+                and ticket["role"] in decisions.info_of(register, did)["targets"]:
+            decisions.transition(root, state["run_id"], did, "applied", source="engine")
 
 
 # Role records from harness events ------------------------------------------
@@ -1027,6 +1250,9 @@ def _record_review(root, state, ticket, role, outcome, message):
 
 
 def _record(root, state, ticket, role, message):
+    problem = _decision_gate(root, state, ticket, role, message)
+    if problem:
+        return problem
     launched_on = ticket["inputs"].get("content")
     content = snapshot(root, state) if launched_on is None else launched_on
     stale = launched_on is not None and launched_on != snapshot(root, state)
@@ -1078,6 +1304,7 @@ def _record(root, state, ticket, role, message):
         state.setdefault("assessments", {})[role] = {
             "agent_id": ticket["agent"], "outcome": outcome, "inputs": ticket["inputs"],
             "lines": sorted(_lines(message))[:200], "digest": sha(message.encode())}
+    _decisions_applied(root, state, ticket)
     return None
 
 
@@ -1768,6 +1995,15 @@ def missing(root, state):
     need += [f"the delivery of v2-{role} is not confirmed; wait for its report. If it cannot arrive, ask the user "
              "to type /v2-resume, then launch it again"
              for role in dict.fromkeys(t["role"] for t in delivery.pending(state))]
+    try:
+        waiting = decisions.pending(decisions.load(root, state["run_id"]))
+        stale = continuity.stale_records(root, state) if phase in {"review", "deliver"} else []
+    except continuity.Gap as error:
+        return need + [str(error)]
+    need += [f"a mandatory human decision is pending ({d[:12]}, {i['class']}): the role shall acknowledge it, or type "
+             f"/v2-approve decision {d[:12]} applied|waived|irrelevant" for d, i in waiting]
+    if stale:
+        need.append("evidence is stale after a changed criterion (" + ", ".join(stale) + "): verify and review again")
     if phase in {"verify", "review", "deliver"} and state.get("failure", {}).get("unclassified"):
         need.append("classify the failed test run: ai-dev flow classify <new|A|B|C> <note>")
     if phase == "assess":
@@ -1942,6 +2178,25 @@ def _move(root, spec_id, target):
         specs.set_status(root, spec_id, target)
 
 
+CAPABILITIES = {"freeze": "supported: a deny at the next tool call of the affected role",
+                "deliver": "supported: the launch brief, the handback and the stop gate; sequential fallback otherwise",
+                "inject": "unsupported: no probe confirmed it", "interrupt": "unsupported: a running tool is not cancelled"}
+
+
+def continuity_status(root, state):
+    try:
+        pin = continuity.read_pin(root, state)
+        register = decisions.load(root, state["run_id"])
+        lineage = continuity.read_lineage(root)
+    except continuity.Gap as error:
+        return {"problem": str(error)}
+    value = {"pinned": bool(pin) or state["entry"] == "spec" or not state.get("spec_id"),
+             "pinned_late": bool(pin and pin["pinned_late"]), "archives": len(lineage["entries"]),
+             "gaps": [e["key"] for e in lineage["entries"] if e["gap"]],
+             "decisions": decisions.summary(register), "capabilities": CAPABILITIES}
+    return value
+
+
 def status(root):
     state, _ = load(root)
     if not state:
@@ -1952,6 +2207,7 @@ def status(root):
               "roles_run": sorted({r["role"] for r in state["roles"]})}
     if "blocker" in state:
         result["blocker"] = state["blocker"]
+    result["continuity"] = continuity_status(root, state)
     if state["entry"] == "spec" and state["status"] == "active" and state.get("spec_id"):
         result["review"] = _missing_review(root, state) or "both roles reviewed the current digest"
     if state["entry"] == "spec" and state["status"] == "active":
