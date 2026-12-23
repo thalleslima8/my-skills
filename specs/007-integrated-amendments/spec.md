@@ -81,6 +81,10 @@ Given a decision that changes approved functional scope
 When received or delivered during execution
 Then require the amendment lifecycle before impacted implementation proceeds; acceptance of the message alone never authorizes scope expansion
 
+## Scope protection refinement (proposed)
+
+Default to incremental delivery: new optional needs and improvements belong in the backlog for a later prioritized increment. An amendment is appropriate only for an indispensable change to the current delivery or an explicit maintainer decision to change scope. Extend AC-023 to verify that optional findings do not trigger amendments or invalidate unaffected work. Prefer the simplest safe amendment mechanism using C1–C3 contracts; do not add a second orchestration system.
+
 ## Dependencies
 
 C1, C2, C3 identity and contracts; C7 context coordination.
