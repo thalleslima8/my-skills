@@ -16,6 +16,17 @@ Status: Entries are proposals unless an Approved record follows them. Approved: 
 - PD-C12: Decide whether development closure with pending acceptance is supported; define closure vs draft PR vs merge/publication gates, eligible/non-waivable categories, authority, scope, expiry and carry-forward of obligations; default deny publication without applicable evidence. Approve the C6 design only after policy and enforcement validation.
 - PD-C13: Approve trusted execution-context applicability instead of a project-wide policy switch; define ordinary/auxiliary context authority, shared-resource conflict rules, explicit context switches, local operation profiles, harness capability checks, and safe fallback. Preserve deny-by-default for managed execution and fail closed where isolation is not enforceable.
 
+## Delivery-oriented refinements for maintainer review
+
+- PD-C04: apply bounded convergence to specification, implementation and PR feedback; close on satisfied definition of done, escalate genuine blockers without automatic restart.
+- PD-C06: Orchestrator arbitrates in-scope delivery decisions; human authority over scope, protected risk and approvals remains unchanged.
+- PD-C03: prefer backlog and later increments over optional amendments.
+- PD-C05: use targeted verification and equivalent evidence reuse within approved freshness rules; do not silently supersede the C1 approval.
+- PD-C12: choose the simplest safe closure-only disposition, preserving evidence truth and publication gates.
+- C5: require measurable test-suite optimization and operational productivity assessment, with target set after profiling.
+
+These refinements are proposed planning changes, not exact-digest approvals or implementation authorization.
+
 ## Approved records
 
 Authority: the maintainer, in the chat message of 2026-12-21 that accepted D0. The proposals above stay as written.
