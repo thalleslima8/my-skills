@@ -7,7 +7,7 @@ Spec baseline digest: `0d6b00c916b7159404532c4226372e773d8cb9d83c6ec1326ac556c43
 
 | Check | Result |
 | --- | --- |
-| `python -m unittest discover -s tests/v2` | 607 tests, OK, 8 skipped |
+| `python -m unittest discover -s tests/v2` | 609 tests, OK, 8 skipped |
 | `tests/v2/test_continuity.py` | 28 tests, OK |
 | `python scripts/legacy_guard.py check` | legacy surface matches the lock (41 files) |
 | `plugins/workflow/skills/api/tests` | 147 tests, OK, 9 skipped |
