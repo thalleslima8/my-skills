@@ -118,12 +118,16 @@ def refresh_evidence(root, state, text, snapshot_now):
     known = {r["id"] for r in ledger["records"]}
     reviewed = state["review"].get("reviewed") if state.get("review") else None
     added = False
+    seen = _reviews_seen(state)
     for name, row in sorted(result.items()):
         if row.get("status") != "pass" or name not in current or not isinstance(reviewed, dict):
             continue
+        if any(r["criterion"] == name and r["status"] == "stale" and seen <= r.get("fence", -1)
+               for r in ledger["records"]):
+            continue  # the pass is the old review of the old text: a new review is needed (AC-015)
         record = {"kind": "review", "criterion": name, "criterion_digest": current[name],
                   "paths": {p: d for p, d in sorted(reviewed.items())}, "status": "valid",
-                  "ticket": state["run_id"]}
+                  "ticket": state["run_id"], "review_no": seen}
         record["id"] = _sha(json.dumps(record, sort_keys=True).encode())
         if record["id"] not in known:
             ledger["records"].append(record)
@@ -133,6 +137,10 @@ def refresh_evidence(root, state, text, snapshot_now):
     return ledger
 
 
+def _reviews_seen(state):
+    return sum(1 for h in state.get("history", []) if h.get("event") == "criteria")
+
+
 def mark_stale(root, state, changed):
     ledger = read(root, "evidence.json", "evidence-ledger", state["run_id"])
     if not ledger:
@@ -140,12 +148,16 @@ def mark_stale(root, state, changed):
     for record in ledger["records"]:
         if record["criterion"] in changed and record["status"] == "valid":
             record["status"] = "stale"
+            record["fence"] = _reviews_seen(state)
     write(root, "evidence.json", "evidence-ledger", ledger)
 
 
 def stale_records(root, state):
     ledger = read(root, "evidence.json", "evidence-ledger", state["run_id"])
-    return sorted({r["criterion"] for r in ledger["records"] if r["status"] == "stale"}) if ledger else []
+    if not ledger:
+        return []
+    valid = {r["criterion"] for r in ledger["records"] if r["status"] == "valid"}
+    return sorted({r["criterion"] for r in ledger["records"] if r["status"] == "stale"} - valid)
 
 
 def carry(record, text, snapshot_now, *, verified):

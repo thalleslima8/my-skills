@@ -31,3 +31,7 @@ Process rule from 2026-12-21: each epic has one independent review, one consolid
 | BL-005-3 | C3 | A failed prompt capture is silent (`|| true`); make it visible in `status` and state the lock-timeout behavior inside a hook | verification of spec 005 |
 | BL-005-4 | C3 | Confirm that the harness gives `session_id` and `prompt_id` for the capture (NH-2) and add a compatibility fixture for 2.0.1 with the sidecars | verification of spec 005 |
 | BL-005-5 | C3 | `status` shows gaps, `pinned_late` and the capability state; state that adoption cannot see the sidecars | verification of spec 005 |
+| BL-005-6 | C3 | Mark the work after a decision receipt as unverified evidence (AC-021) | review of spec 005 |
+| BL-005-7 | C3 | Test the irrelevant queued decision and the sequential follow-up where the adapter has no checkpoint (AC-022) | review of spec 005 |
+| BL-005-8 | C3 | Add a two-process archive test with crash injection (AC-009); heal a missing archive step in `resume` and `status` | review of spec 005 |
+| BL-005-9 | C3 | Mark `delivered` at `SubagentStart`, cap captured decisions per run, handle a silent re-pin after a deleted baseline, HMAC the decision digest or document its limit, document the frozen first relaunch | review of spec 005 |

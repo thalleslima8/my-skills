@@ -869,6 +869,8 @@ def adopt(root, prefix, *, session_id, typed):
     except continuity.Gap as error:
         raise Refused(str(error)) from None
     base = old["base_revision"]
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", str(base)):
+        raise Refused("the archived base revision is not an object id")
     if git(root, "merge-base", "--is-ancestor", base, "HEAD", check=False) is None:
         raise Refused("the original base revision is not in the current history")
     text = specs.read_spec(root, state["spec_id"])
@@ -902,14 +904,18 @@ def capture_prompt(root, *, session_id, prompt_id, text):
     state, _ = load(root)
     if not state or not (text or "").strip() or text.lstrip().startswith("/v2-"):
         return None
-    if state["status"] != "active" or context_of(root, state, {"session_id": session_id}) == "foreign":
+    if context_of(root, state, {"session_id": session_id}) == "foreign":
         return None
-    roles = _targets(state)
-    if not roles:
+    closed = state["status"] in {"completed", "aborted"}
+    if state["status"] != "active" and not closed:
         return None
-    try:
+    roles = [] if closed else _targets(state)
+    if not roles and not closed:
+        return None
+    try:  # an answer after the closure is `late` and changes no closed run (AC-020)
         did, new = decisions.capture(root, state["run_id"], session_id=session_id, prompt_id=prompt_id or "",
-                                     text=text, source="prompt", baseline=_governing_digest(root, state), targets=roles)
+                                     text=text, source="prompt", baseline=_governing_digest(root, state),
+                                     targets=roles, closed=closed)
     except continuity.Gap as error:
         raise Refused(str(error)) from None
     return did if new else None
@@ -985,8 +991,11 @@ def _decision_gate(root, state, ticket, role, message):
                 continue
             did = decisions.find(register, str(ack.get("id") or ""))
             info = decisions.info_of(register, did) if did else None
-            if not did or role not in info["targets"] or not info["digest"].startswith(str(ack.get("digest") or "!")) \
-                    or decisions.state_of(register, did) != "delivered":
+            given = str(ack.get("digest") or "!")
+            sent = [e for e in decisions.events_of(register, did) if e["event"] == "delivered"]
+            if not did or role not in info["targets"] or len(given) < 12 or not info["digest"].startswith(given) \
+                    or decisions.state_of(register, did) != "delivered" \
+                    or (sent and sent[-1].get("ticket") and sent[-1]["ticket"] != ticket["call"]):
                 continue
             decisions.transition(root, state["run_id"], did, "acknowledged", ticket=ticket["call"])
             register = decisions.load(root, state["run_id"])
@@ -1002,8 +1011,11 @@ def _decision_gate(root, state, ticket, role, message):
 def _decisions_applied(root, state, ticket):
     register = decisions.load(root, state["run_id"])
     for did in dict.fromkeys(e["decision"] for e in register["events"]):
-        if decisions.state_of(register, did) == "acknowledged" and any(
-                e["event"] == "acknowledged" and e.get("ticket") == ticket["call"] for e in decisions.events_of(register, did)):
+        events = decisions.events_of(register, did)
+        acked = [e for e in events if e["event"] == "acknowledged"]
+        # applied needs a later accepted record of a targeted role, never the report that acknowledged (AC-019)
+        if decisions.state_of(register, did) == "acknowledged" and acked and acked[-1].get("ticket") != ticket["call"] \
+                and ticket["role"] in decisions.info_of(register, did)["targets"]:
             decisions.transition(root, state["run_id"], did, "applied", source="engine")
 
 

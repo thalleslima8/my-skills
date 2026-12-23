@@ -263,6 +263,28 @@ class LineageTest(Flow):
         self.assertEqual(self.flow("status")["continuity"]["gaps"], [self.sidecar("lineage.json")["entries"][0]["key"]])
 
 
+class StaleFenceTest(unittest.TestCase):
+    def test_an_old_pass_does_not_revalidate_a_stale_record(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".ai-dev-state").mkdir()
+            state = {"run_id": "r1", "history": [{"event": "criteria"}],
+                     "review": {"criteria": {"AC-001": {"status": "pass"}}, "reviewed": {"a.py": "x"}}}
+            text = "unused"
+            patch = mock.patch.object(continuity, "criteria", return_value={"AC-001": "d1"})
+            patch.start()
+            self.addCleanup(patch.stop)
+            continuity.refresh_evidence(root, state, text, {})
+            self.assertEqual(continuity.stale_records(root, state), [])
+            continuity.mark_stale(root, state, ["AC-001"])
+            continuity.refresh_evidence(root, state, text, {})  # the same old pass
+            self.assertEqual(continuity.stale_records(root, state), ["AC-001"])
+            state["history"].append({"event": "criteria"})  # a new review
+            continuity.refresh_evidence(root, state, text, {})
+            self.assertEqual(continuity.stale_records(root, state), [])
+
+
 class DecisionFlow(Flow):
     """A human answer while a specialist runs (AC-019 to AC-022, AC-024)."""
 
@@ -343,8 +365,21 @@ class DecisionFlow(Flow):
         ids = self.launch("analyst", turn="p4", prompt=f"Do the work. Decision {did}: use the other API.")
         self.stopped(ids, report)
         self.result(ids)
-        self.assertEqual(decisions.state_of(self.register(), full), "applied")
+        self.assertEqual(decisions.state_of(self.register(), full), "acknowledged")  # not applied by its own report
         self.assertIn("analyst", self.state()["assessments"])
+        self.attested("v2-approve", "decision " + did + " applied")
+        self.assertEqual(decisions.state_of(self.register(), full), "applied")
+
+    def test_a_short_digest_does_not_acknowledge(self):
+        self.running()
+        self.prompt("Use the other API.")
+        did = decisions.summary(self.register())[0]["id"]
+        full = decisions.load(self.root, self.state()["run_id"])["events"][0]["decision"]
+        report = native.assessment() + "\n\n```json\n" + json.dumps(
+            {"decision_ack": {"id": did, "digest": decisions.digest("Use the other API.")[:1]}}) + "\n```"
+        ids = self.launch("analyst", turn="p4", prompt=f"Do the work. Decision {did}: use the other API.")
+        self.stopped(ids, report)
+        self.assertNotEqual(decisions.state_of(self.register(), full), "acknowledged")
 
     def test_a_report_is_refused_while_a_decision_is_not_acknowledged_and_history_is_kept(self):
         ids = self.running()

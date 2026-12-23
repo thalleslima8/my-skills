@@ -29,20 +29,36 @@ the existing `core/schemas/evidence.json`. Fixed in `7b9cf33` (DEC-005-13).
 Real Claude Code 2.1.352, headless, Windows, disposable project built from the
 working tree.
 
-- NH-4 (drift): spec changed and approved outside the run. Typed `/v2-resume` was
+- NH-4 (resume after a changed specification): spec changed and approved outside the run. Typed `/v2-resume` was
   refused with "the governing specification changed: pinned 16df010ff42b, now
   763b422ebe74". Typed `/v2-resume reconcile` was accepted. `baseline.json` records
   old and new digests and changed criterion `AC-001`. PASS.
-- NH-2 (archive and lineage): `/v2-stop abort`, then `/v2-spec`. One lineage entry
+- NH-3 (terminal run, new run, archive and lineage): `/v2-stop abort`, then `/v2-spec`. One lineage entry
   (reason `aborted`, gap false). The archive holds MANIFEST.json, baseline.json,
   owner.json, session.json. The successor run is active. PASS.
-- NH-1 (decisions): a prompt sent during a background analyst run was captured
+- NH-2 (typed decision and captured prompt, freeze): a prompt sent during a background analyst run was captured
   (received, bound, mandatory). Typed `/v2-approve decision <id> urgent` worked.
   Launch without the id was denied. Launch with the id was delivered. Report with
   `decision_ack` was acknowledged. An earlier ticket was rejected with "a mandatory
   decision applies to this role and is not acknowledged". PASS.
-- Freeze: an architect Write was denied while an urgent decision was unacknowledged,
+- NH-2 freeze: an architect Write was denied while an urgent decision was unacknowledged,
   and the file was not created. PASS.
+
+## Not covered (waived, see DEC-005-14 and BL-005-6 to BL-005-9)
+
+- NH-1 capability probe (the deny at a subagent next `PreToolUse`, the handback and stop gates) was shown only through the NH-2 runs. The reproduction of EDGE-18 (a prompt reaches only the main session) is recorded. A separate probe run was not done.
+- AC-021 "work after the receipt is unverified evidence": not implemented in C3.
+- AC-022 queued irrelevant decision and sequential follow-up without a checkpoint: not tested.
+- AC-009 two-process and crash-injection test: not done.
+- The separate states delivered, acknowledged and superseded were exercised through the real harness only for one decision.
+
+## Review corrections (one batch)
+
+- Stale evidence cannot return to valid from the old review pass (fence by review count).
+- A decision is `applied` only by a later accepted record of a targeted role or by a typed command.
+- An acknowledgement needs at least 12 digest characters and the ticket that received the delivery.
+- A prompt after the closure is recorded as `late`.
+- `adopt` accepts only a full object id as base revision.
 
 ## Limitations
 
