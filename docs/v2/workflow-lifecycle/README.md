@@ -72,6 +72,10 @@ Potentially blocking, carried to C5 (spec 008):
 
 Non-blocking items are BL-004-1 to BL-004-7 in the [backlog](backlog.md).
 
+## Delivery-oriented roadmap refinement
+
+Preserve integrated C6-A, C7, C1 and C3. Refine the remaining drafts before approval: C2 owns delivery convergence and Orchestrator arbitration; C4 protects scope and defaults to spiral delivery; C6-B simplifies closure and acceptance disposition; C5 owns actual test-suite optimization and integrated validation. Keep the existing epic structure and candidate v2.1.0. Prioritize simplicity, speed and productivity with mandatory protections intact. No new epic or major version is required. Profile test cost early, and distinguish release-blocking residual risks from optional backlog items.
+
 ## Delivery order
 
 D0 validates all field observations and confirms scope/contract decisions. C7 and the narrow C6-A correction are urgent; C7 must coordinate its run identity contracts with C3. C6-A is an independent corrective specification and must be approved separately; C6-B remains conditional on explicit policy decisions. C1, C3 and C2 follow shared-contract readiness; C4 depends on all three. C6-B follows acceptance policy and state contracts. C5 starts discovery and measurement at D0, and final integrated validation follows implementation of all approved increments.
